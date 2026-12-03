@@ -40,7 +40,8 @@ if ($LASTEXITCODE -ne 0) { throw "Installation des dépendances impossible" }
 # le code d'AstroForge vient de app.asar (extrait au démarrage) : on le retire du runtime
 & "$py\python.exe" -m pip uninstall -y astroforge
 # PySide6 : modules Addons / WebEngine / Pdf inutiles (≈ 450 Mo) ; Essentials suffit
-& "$py\python.exe" -m pip uninstall -y PySide6 PySide6_Addons
+& "$py\python.exe" "$here\strip_pyside.py" "$py\Lib\site-packages"
+if ($LASTEXITCODE -ne 0) { throw "Allègement de PySide6 impossible" }
 & "$py\python.exe" -c "import PySide6.QtWidgets, PySide6.QtUiTools, numpy, scipy, cv2, astropy, photutils, onnxruntime; print('imports OK')"
 if ($LASTEXITCODE -ne 0) { throw "Imports impossibles après installation" }
 $uic = Join-Path $py "Lib\site-packages\PySide6\uic.exe"
