@@ -64,7 +64,7 @@ class MainWindow:
         from .tools_menu import build_tools_menu
         self.menu_tools = build_tools_menu(self)
         self._build_language_menu()
-        self.act_updates = QAction("Rechercher une mise à jour…", self.win)
+        self.act_updates = QAction("Mise à jour d'AstroForge…", self.win)
         self.act_updates.triggered.connect(self._check_updates)
         bar = self.win.menuBar()
         for m in bar.actions():
@@ -80,6 +80,17 @@ class MainWindow:
             i18n.translate_widget_tree(self.win)
 
     def _check_updates(self):
+        # installation Electron : le lanceur affiche son panneau Mise à jour
+        # (recherche sur GitHub, zip choisi à la main, retour arrière)
+        from .app import launcher_path
+        launcher = launcher_path()
+        if launcher:
+            import subprocess
+            try:
+                subprocess.Popen([launcher, "--maj"], close_fds=True)
+            except OSError as e:
+                QMessageBox.warning(self.win, "Mise à jour", f"Lanceur introuvable : {e}")
+            return
         from .. import updates
         url = updates.update_url()
         if not url:

@@ -1,0 +1,206 @@
+name: AstroForge — build Electron et release
+
+on:
+  push:
+    branches: [main]
+    tags: ['astroforge-v*']
+    paths: ['AstroForge/Sources/**', 'AstroForge/Electron/**', '.github/workflows/astroforge.yml']
+  pull_request:
+    paths: ['AstroForge/Sources/**', 'AstroForge/Electron/**', '.github/workflows/astroforge.yml']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publier une release avec ce tag (ex. astroforge-v2.1.1) — laisser vide pour une simple compilation"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  PY_VERSION: "3.12.15"
+  PBS_TAG: "20261021"
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: AstroForge/Sources/pyproject.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: AstroForge/Electron/package-lock.json
+      - name: Bibliothèques système (Qt, Electron, Xvfb)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1 \
+            libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libgtk-3-0t64 libgbm1 libasound2t64 >/dev/null
+      - name: AstroForge (Python) et ses dépendances
+        run: python -m pip install -e "AstroForge/Sources[astro,dev]"
+      - name: Tests AstroForge (pytest, dont la suite de bout en bout)
+        working-directory: AstroForge/Sources
+        run: python -m pytest -q
+      - name: Lanceur Electron — tests (mise à jour, extraction du code)
+        working-directory: AstroForge/Electron
+        run: |
+          npm ci
+          npm test
+      - name: Lanceur Electron + AstroForge réel (Xvfb)
+        working-directory: AstroForge/Electron
+        run: |
+          bash tools/prepare_py.sh
+          SHOTS=$RUNNER_TEMP/shots ASTROFORGE_PYTHON=$(which python) xvfb-run -a -s "-screen 0 1280x900x24" node test/ui_smoke.js | tee $RUNNER_TEMP/ui.log
+          grep -q "ui_smoke : .* contrôles OK" $RUNNER_TEMP/ui.log
+      - name: Captures du test d'interface
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: astroforge-captures-lanceur
+          path: ${{ runner.temp }}/shots/*.png
+          if-no-files-found: ignore
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/astroforge-v') && github.ref_name || inputs.release_tag }}
+    defaults:
+      run:
+        working-directory: AstroForge/Electron
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: AstroForge/Electron/package-lock.json
+      - run: npm ci
+      - name: Contrôle du tag et de la version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $py = Select-String -Path ../Sources/astroforge/__init__.py -Pattern '__version__ = "(.+)"' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          if ($version -ne $py) { throw "Version du lanceur ($version) différente de celle d'AstroForge ($py)" }
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -ne "astroforge-v$version") { throw "Le tag $env:RELEASE_TAG ne correspond pas à la version $version" }
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Test réel du script d'installation des mises à jour (Windows)
+        run: node test/test_installation_windows.js
+      - name: Python embarqué (python-build-standalone + dépendances)
+        shell: pwsh
+        run: ./tools/build_runtime.ps1 -PyVersion $env:PY_VERSION -PbsTag $env:PBS_TAG
+      - name: Code Python d'AstroForge (app.asar) et interfaces pré-générées
+        shell: bash
+        env:
+          PYTHON: runtime/python/python.exe
+        run: bash tools/prepare_py.sh "$UIC"
+      - name: Compilation (electron-builder, dossier portable)
+        run: npm run build:win
+      - name: Auto-test sur Windows (AstroForge.exe --selftest)
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP "af_donnees"
+          $env:ASTROFORGE_DATA_DIR = $data
+          $p = Start-Process -FilePath "dist/win-unpacked/AstroForge.exe" -ArgumentList "--selftest" -Wait -PassThru
+          Get-Content "$data/lanceur/selftest.log" -ErrorAction SilentlyContinue
+          Get-Content "$data/lanceur/journal.log" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Auto-test en échec (code $($p.ExitCode))" }
+          if (-not (Test-Path "$data/lanceur/demarrage_ok.txt")) { throw "Marqueur de démarrage absent" }
+      - name: Démarrage réel de l'interface (AstroForge.exe, fenêtre Qt)
+        shell: pwsh
+        run: |
+          $data = Join-Path $env:RUNNER_TEMP "af_donnees_ui"
+          $env:ASTROFORGE_DATA_DIR = $data
+          $p = Start-Process -FilePath "dist/win-unpacked/AstroForge.exe" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 120; $i++) {
+            Start-Sleep -Seconds 1
+            if (Select-String -Path "$data/lanceur/journal.log" -Pattern "Fenêtre AstroForge affichée" -Quiet -ErrorAction SilentlyContinue) { $ok = $true; break }
+          }
+          Get-Content "$data/lanceur/journal.log" -ErrorAction SilentlyContinue
+          Get-Content "$data/lanceur/sortie_astroforge.log" -ErrorAction SilentlyContinue
+          Get-Process | Where-Object { $_.Path -like "*win-unpacked*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { throw "La fenêtre d'AstroForge ne s'est pas affichée en 2 minutes" }
+          if (-not (Test-Path "dist/win-unpacked/astroforge-cli.cmd")) { throw "astroforge-cli.cmd non créé" }
+          & "./dist/win-unpacked/astroforge-cli.cmd" info
+          if ($LASTEXITCODE -ne 0) { throw "astroforge-cli.cmd info : code $LASTEXITCODE" }
+          Remove-Item "dist/win-unpacked/astroforge-cli.cmd"
+      - name: Assemblage du dossier AstroForge
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Move-Item dist/win-unpacked package/AstroForge
+          Copy-Item LISEZMOI.md package/AstroForge/
+          Copy-Item build/icon.ico package/AstroForge/AstroForge.ico
+          foreach ($d in @("AstroForge_donnees")) { if (Test-Path "package/AstroForge/$d") { Remove-Item -Recurse -Force "package/AstroForge/$d" } }
+          # chemins courts : au plus 165 caractères depuis le dossier d'extraction (« AstroForge\… »)
+          $base = (Resolve-Path package).Path.Length + 1
+          $long = Get-ChildItem package -Recurse -File | ForEach-Object { $_.FullName.Length - $base } | Measure-Object -Maximum
+          Write-Host "Chemin le plus long dans le zip : $($long.Maximum) caractères"
+          if ($long.Maximum -gt 165) { throw "Chemin trop long ($($long.Maximum))" }
+          Get-ChildItem package/AstroForge | Select-Object Name, Length
+          Write-Host "Programmes .exe livrés :"
+          Get-ChildItem package/AstroForge -Recurse -Filter *.exe | ForEach-Object { $_.FullName.Substring($base) }
+      - name: Archives zip (complète et mise à jour)
+        shell: pwsh
+        run: |
+          $name = "AstroForge-$env:VERSION-windows-x64.zip"
+          Push-Location package
+          7z a -tzip -mx=7 -bso0 "../$name" AstroForge
+          Pop-Location
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -Encoding ascii "$name.sha256"
+          "ZIP_NAME=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          # zip de mise à jour : uniquement AstroForge\resources\app.asar (lanceur + code Python), aucun programme .exe
+          $upd = "AstroForge-$env:VERSION-mise-a-jour.zip"
+          New-Item -ItemType Directory -Force -Path maj/AstroForge/resources | Out-Null
+          Copy-Item package/AstroForge/resources/app.asar maj/AstroForge/resources/
+          Compress-Archive -Path maj/AstroForge -DestinationPath $upd -CompressionLevel Optimal
+          $h2 = (Get-FileHash $upd -Algorithm SHA256).Hash.ToLower()
+          "$h2  $upd" | Out-File -Encoding ascii "$upd.sha256"
+          "UPD_NAME=$upd" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Get-ChildItem *.zip | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AstroForge-windows
+          compression-level: 0
+          path: |
+            AstroForge/Electron/${{ env.ZIP_NAME }}
+            AstroForge/Electron/${{ env.ZIP_NAME }}.sha256
+            AstroForge/Electron/${{ env.UPD_NAME }}
+            AstroForge/Electron/${{ env.UPD_NAME }}.sha256
+      - name: Publication de la release
+        if: env.RELEASE_TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: AstroForge ${{ env.VERSION }}
+          make_latest: false
+          files: |
+            AstroForge/Electron/${{ env.ZIP_NAME }}
+            AstroForge/Electron/${{ env.ZIP_NAME }}.sha256
+            AstroForge/Electron/${{ env.UPD_NAME }}
+            AstroForge/Electron/${{ env.UPD_NAME }}.sha256
+            AstroForge/Electron/LISEZMOI.md
+          body: |
+            ## AstroForge ${{ env.VERSION }} — version Electron pour Windows
+
+            Traitement d'images astronomiques : ciel profond (calibration, alignement, empilement, drizzle, multi-nuits, mosaïques, comètes, empilement en direct), planétaire et solaire (multipoint, dérotation, WinJUPOS), astrométrie et annotation, finition (GHS, masques, bande étroite), IA locale, ligne de commande. Interface en français et en anglais. Python 3.12 et toutes les bibliothèques sont inclus.
+
+            **Première installation (portable, sans installateur) :** créez un dossier court exclu de l'antivirus (ex. `C:\Outils\AstroForge`), téléchargez-y **${{ env.ZIP_NAME }}**, décompressez-le sur place puis lancez `AstroForge\AstroForge.exe`. Aucun droit administrateur n'est nécessaire.
+
+            **Mise à jour d'une installation existante :** dans AstroForge, Aide › Mise à jour d'AstroForge… → « Installer depuis un fichier .zip… » avec **${{ env.UPD_NAME }}** (sans programme .exe), ou « Rechercher une mise à jour » pour la télécharger depuis GitHub. `AstroForge.exe` n'est pas remplacé, donc l'antivirus n'a pas de nouveau programme à analyser.
+
+            Testé automatiquement sur Windows avant publication : vérification complète de l'installation (`AstroForge.exe --selftest` : bibliothèques, fichiers FITS/XISF/TIFF, alignement, empilement, interface et outils), ouverture réelle de la fenêtre et ligne de commande.
+
+            ⚠️ Version non signée : si Norton (« Unproven ») ou SmartScreen bloque le programme, excluez le dossier **avant** d'y télécharger le zip — voir LISEZMOI.md.

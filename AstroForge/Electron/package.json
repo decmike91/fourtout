@@ -1,0 +1,76 @@
+{
+  "name": "astroforge",
+  "productName": "AstroForge",
+  "version": "2.1.0",
+  "description": "AstroForge — traitement d'images astronomiques (lanceur Electron et code Python)",
+  "main": "src/main/main.js",
+  "author": {
+    "name": "decmike91",
+    "url": "https://github.com/decmike91"
+  },
+  "license": "MIT",
+  "scripts": {
+    "prepare-py": "bash tools/prepare_py.sh",
+    "start": "electron .",
+    "test": "node test/test_updater.js && node test/test_code.js && node test/test_installation_windows.js",
+    "test:ui": "xvfb-run -a node test/ui_smoke.js",
+    "build:win": "electron-builder --win dir --x64 --publish never",
+    "build:linux": "electron-builder --linux dir --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "^26.0.12",
+    "playwright-core": "^1.65.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/decmike91/fourtout.git",
+    "directory": "AstroForge/Electron"
+  },
+  "astroforge": {
+    "electron": "45.6.0",
+    "runtime": "py3.12.15-r1",
+    "note": "Une mise à jour par app.asar n'est acceptée que si le moteur Electron et le Python embarqué (runtime) sont identiques à ceux installés ; sinon zip complet."
+  },
+  "build": {
+    "appId": "fr.astroforge.app",
+    "productName": "AstroForge",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "py/**/*",
+      "build/icon.png",
+      "package.json",
+      "!py/**/__pycache__/**",
+      "!py/**/*.pyc"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime/python",
+        "to": "python",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true
+    },
+    "linux": {
+      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "executableName": "AstroForge",
+    "copyright": "© 2026 decmike91 — licence MIT",
+    "electronLanguages": ["fr", "en-US"],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    }
+  }
+}

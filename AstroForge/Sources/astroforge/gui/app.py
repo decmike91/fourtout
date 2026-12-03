@@ -23,6 +23,27 @@ def _open_files(win, paths):
     return None
 
 
+def launcher_path() -> str | None:
+    """Programme du lanceur Electron (AstroForge.exe) quand AstroForge a été
+    démarré par lui, sinon None."""
+    import os
+    p = os.environ.get("ASTROFORGE_LAUNCHER", "").strip()
+    return p if p and os.path.exists(p) else None
+
+
+def _signal_ready():
+    """Prévient le lanceur Electron que la fenêtre est affichée (il masque
+    alors sa fenêtre de démarrage)."""
+    import os
+    f = os.environ.get("ASTROFORGE_READY_FILE")
+    if f:
+        try:
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write(str(os.getpid()))
+        except OSError:
+            pass
+
+
 def main(argv=None) -> int:
     from PySide6.QtWidgets import QApplication
     argv = list(sys.argv if argv is None else argv)
@@ -35,7 +56,9 @@ def main(argv=None) -> int:
         return 0
     win.show()
     _open_files(win, [a for a in argv[1:] if not a.startswith("-")])
-    if "--no-update-check" not in argv:
+    _signal_ready()
+    # sous le lanceur Electron, c'est lui qui gère les mises à jour
+    if "--no-update-check" not in argv and not launcher_path():
         try:
             from ..updates import check_in_background
             check_in_background(win.win)

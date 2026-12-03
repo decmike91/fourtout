@@ -180,3 +180,24 @@ def test_prebuilt_ui_used_when_cache_elsewhere(tmp_path, monkeypatch):
     py, base, root = loader._generate("main_window.ui")
     assert py == str(pre / "ui_MainWindow.py") and root == "QMainWindow"
     assert not (tmp_path / "cache_vide").exists()
+
+
+def test_launcher_integration(tmp_path, monkeypatch, main_window):
+    """Lancement par le lanceur Electron : signal « fenêtre prête » et menu
+    Mise à jour qui rouvre le lanceur avec --maj."""
+    from astroforge.gui import app as A
+    ready = tmp_path / "pret.txt"
+    monkeypatch.setenv("ASTROFORGE_READY_FILE", str(ready))
+    A._signal_ready()
+    assert ready.read_text() == str(os.getpid())
+    monkeypatch.delenv("ASTROFORGE_LAUNCHER", raising=False)
+    assert A.launcher_path() is None
+    fake = tmp_path / "AstroForge.exe"
+    fake.write_text("x")
+    monkeypatch.setenv("ASTROFORGE_LAUNCHER", str(fake))
+    assert A.launcher_path() == str(fake)
+    calls = []
+    import subprocess
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **k: calls.append(args))
+    main_window._check_updates()
+    assert calls == [[str(fake), "--maj"]]

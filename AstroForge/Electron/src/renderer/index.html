@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<title>AstroForge</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="../../build/icon.png" alt="" class="logo">
+  <div>
+    <h1>AstroForge</h1>
+    <div class="sous" id="version">…</div>
+  </div>
+  <nav>
+    <button class="onglet actif" data-p="accueil">Démarrage</button>
+    <button class="onglet" data-p="maj" id="o-maj">Mise à jour</button>
+  </nav>
+</header>
+
+<main>
+  <section id="p-accueil" class="panneau actif">
+    <div class="carte" id="etat">
+      <div class="ligne"><span class="spin" id="spin"></span><strong id="etat-titre">Démarrage d'AstroForge…</strong></div>
+      <p id="etat-texte">La première ouverture d'une nouvelle version prépare le code Python : cela peut prendre jusqu'à une minute.</p>
+      <pre id="etat-details" hidden></pre>
+      <div class="actions" id="etat-actions" hidden>
+        <button id="b-relancer" class="principal">Relancer AstroForge</button>
+        <button id="b-journal2">Voir le journal</button>
+      </div>
+    </div>
+    <div class="grille">
+      <button id="b-nouvelle">Nouvelle fenêtre AstroForge</button>
+      <button id="b-raccourci">Raccourci sur le Bureau</button>
+      <button id="b-donnees">Dossier des données</button>
+      <button id="b-journal">Journal</button>
+    </div>
+    <p class="note" id="msg-accueil"></p>
+  </section>
+
+  <section id="p-maj" class="panneau">
+    <div class="carte">
+      <dl class="infos">
+        <dt>Version installée</dt><dd id="m-actuelle">…</dd>
+        <dt>Moteur</dt><dd id="m-moteur">…</dd>
+        <dt>Version précédente</dt><dd id="m-precedente">—</dd>
+      </dl>
+    </div>
+    <div class="carte">
+      <div class="ligne">
+        <label><input type="radio" name="src" value="github" checked> GitHub (internet)</label>
+        <label><input type="radio" name="src" value="dossier"> Dossier (réseau)</label>
+        <button id="m-choisir" class="petit" hidden>Choisir…</button>
+      </div>
+      <div class="note" id="m-dossier"></div>
+      <label class="note"><input type="checkbox" id="m-auto"> Rechercher automatiquement au démarrage</label>
+      <div class="actions">
+        <button id="m-check" class="principal">Rechercher une mise à jour</button>
+        <button id="m-telecharger" hidden>Télécharger</button>
+        <button id="m-fichier">Installer depuis un fichier .zip…</button>
+      </div>
+      <progress id="m-prog" max="1" value="0" hidden></progress>
+      <p id="m-resultat" class="note"></p>
+      <p id="m-limite" class="note" hidden></p>
+      <div class="actions">
+        <button id="m-installer" class="principal" hidden>Installer et redémarrer</button>
+        <button id="m-forcer" hidden>Fermer AstroForge et installer</button>
+        <button id="m-annuler" hidden>Annuler</button>
+        <button id="m-retour" hidden>Revenir à la version précédente</button>
+      </div>
+    </div>
+    <p class="note">Une mise à jour ne remplace que <code>resources\app.asar</code> (le code d'AstroForge, sans programme .exe) : AstroForge.exe, vos réglages et l'exclusion antivirus ne changent pas. Un retour automatique à l'ancienne version a lieu si la nouvelle ne démarre pas.</p>
+  </section>
+</main>
+
+<footer>
+  <span id="pied"></span>
+  <button id="b-masquer" class="petit">Masquer</button>
+</footer>
+<script src="renderer.js"></script>
+</body>
+</html>

@@ -1,5 +1,29 @@
 # Journal des versions
 
+## 2.1.0 — version Electron pour Windows (4 décembre 2026)
+- **Livraison Electron**, comme Vecto Plans et SPRE Terrain : dossier
+  portable zippé `AstroForge-2.1.0-windows-x64.zip` (sans installateur, sans
+  droits administrateur), compilé et testé sur Windows par GitHub Actions
+  (`.github/workflows/astroforge.yml`) et publié dans les Releases
+  `astroforge-vX.Y.Z` du dépôt.
+  - `AstroForge.exe` est le programme Electron (lanceur) ; il n'est jamais
+    remplacé par une mise à jour.
+  - `resources\app.asar` contient le lanceur et tout le code Python
+    d'AstroForge, extrait au démarrage dans `AstroForge_donnees\code`.
+  - `resources\python` : Python 3.12 et ses bibliothèques.
+- **Mise à jour depuis l'application** : Aide › Mise à jour d'AstroForge…
+  (recherche sur GitHub ou dans un dossier réseau, zip choisi à la main,
+  empreinte SHA-256, contrôle du moteur Electron et du Python embarqué,
+  installation au redémarrage, retour automatique à l'ancienne version si la
+  nouvelle ne démarre pas, retour manuel). Le zip de mise à jour ne contient
+  que `resources\app.asar` (aucun programme .exe).
+- Fenêtre de démarrage du lanceur : progression, cause et détail d'un échec
+  de démarrage, raccourci sur le Bureau, dossier des données, journal.
+- `astroforge-cli.cmd` (ligne de commande) créé à côté d'`AstroForge.exe` ;
+  `AstroForge.exe --selftest` vérifie toute l'installation.
+- Les données (réglages, profils, masters, modèles IA) sont dans
+  `AstroForge_donnees`, à côté du programme.
+
 ## 2.0.0 — compléments Windows (26 octobre 2026)
 - **Installeur Windows autonome** `AstroForge-2.0.0-windows-setup.exe` (NSIS) :
   Python 3.12 embarqué avec toutes les dépendances, installation pour tous

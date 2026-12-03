@@ -1,4 +1,4 @@
-# ASTROFORGE 2.0.0 - Traitement d'images astronomiques
+# ASTROFORGE 2.1.0 - Traitement d'images astronomiques
 
 Ciel profond (calibration, alignement, empilement, drizzle, multi-nuits,
 mosaïques, comètes, empilement en direct), planétaire et solaire
@@ -6,6 +6,22 @@ mosaïques, comètes, empilement en direct), planétaire et solaire
 bande étroite), IA locale, ligne de commande. Interface en français et en
 anglais. Licence MIT.
 
+VERSION WINDOWS (ELECTRON) - RECOMMANDÉE
+  Releases « AstroForge … » du dépôt (tag astroforge-vX.Y.Z) :
+    https://github.com/decmike91/fourtout/releases
+  AstroForge-<v>-windows-x64.zip     Dossier portable complet (sans installateur)
+  AstroForge-<v>-mise-a-jour.zip     Mise à jour légère (resources\app.asar seul)
+  Installation : dossier court exclu de l'antivirus (ex. C:\Outils\AstroForge),
+  y décompresser le zip, lancer AstroForge\AstroForge.exe.
+  Mise à jour : dans AstroForge, Aide > Mise à jour d'AstroForge...
+  Détails : Electron/LISEZMOI.md.
+
+  Electron/                      Lanceur Electron (package.json, src/, tests)
+                                 et préparation du Python embarqué (tools/)
+  .github/workflows/astroforge.yml  Compilation sous Windows, tests réels,
+                                 publication de la release sur tag astroforge-v*
+
+ANCIENNE VERSION 2.0.0 (installateur NSIS)
 CONTENU
   Windows/                       Installateur et version portable, découpés
                                  en morceaux de 95 Mo (GitHub refuse les

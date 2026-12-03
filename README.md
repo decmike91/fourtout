@@ -42,10 +42,10 @@ SOURCES
   Sources/icones/             Icône de l'application (PNG, ICO)
 
 AUTRES LOGICIELS DU DÉPÔT
-  AstroForge/                  AstroForge 2.0.0 - traitement d'images
-                               astronomiques (voir AstroForge/README.md ;
-                               installateur Windows et version portable
-                               dans AstroForge/Windows/)
+  AstroForge/                  AstroForge 2.1.0 - traitement d'images
+                               astronomiques, version Electron portable
+                               pour Windows (releases astroforge-v* ;
+                               voir AstroForge/README.md)
   AstroForge-rs/               AstroForge en Rust : interface Planétaire,
                                Planétaire IA (traitement automatique) et
                                Time-lapse multi-vidéos ; programmes Windows

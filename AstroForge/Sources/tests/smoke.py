@@ -1328,7 +1328,7 @@ def test_planetary_tone_layers():
     from astroforge.processing import profiles as P
     from astroforge.gui.main_window import MainWindow
     from astroforge import __version__
-    check("version 2.0.0", __version__ == "2.0.0")
+    check("version 2.1.0", __version__ == "2.1.0")
     a = np.linspace(0, 1, 49, dtype=np.float32).reshape(7, 7)
     check("tonalité neutre mono : identité numérique", np.array_equal(PL.adjust_tone(a), a))
     check("luminosité : ajout et écrêtage", np.allclose(PL.adjust_tone(a, .2), np.clip(a + .2, 0, 1)))
@@ -1864,7 +1864,7 @@ def test_finishing_ai_updates():
     from astroforge.core import sequence as Q
     from astroforge.gui import ai_updates_dialog as AU
     from astroforge.gui.main_window import MainWindow
-    check("version 2.0.0", __version__ == "2.0.0")
+    check("version 2.1.0", __version__ == "2.1.0")
 
     # ------------------------------------------------- noyau finishing
     rng = np.random.default_rng(7)
@@ -2098,7 +2098,7 @@ def test_color_detail():
     from astroforge.core import planetary as PL
     from astroforge.core import sequence as Q
     from astroforge.gui.main_window import MainWindow
-    check("version 2.0.0", __version__ == "2.0.0")
+    check("version 2.1.0", __version__ == "2.1.0")
 
     rng = np.random.default_rng(11)
     mono = rng.random((32, 32), dtype=np.float32) * .8
