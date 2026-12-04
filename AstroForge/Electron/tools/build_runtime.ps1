@@ -13,6 +13,9 @@ param(
   [string]$Extras = "astro,ia,raw"
 )
 $ErrorActionPreference = "Stop"
+# sorties de Python en UTF-8 (la console Windows de la CI est en cp1252)
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Resolve-Path "$here\.."
 $sources = Resolve-Path "$root\..\Sources"

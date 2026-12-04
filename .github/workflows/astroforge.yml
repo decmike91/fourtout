@@ -74,6 +74,7 @@ jobs:
       contents: write
     env:
       RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/astroforge-v') && github.ref_name || inputs.release_tag }}
+      PYTHONUTF8: "1"
     defaults:
       run:
         working-directory: AstroForge/Electron
