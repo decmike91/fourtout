@@ -1,7 +1,2 @@
 node_modules/
 dist/
-runtime/
-py/astroforge/
-py/models/
-py/check_install.py
-py/BUILD_ID

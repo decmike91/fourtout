@@ -2,82 +2,114 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>AstroForge</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <img src="../../build/icon.png" alt="" class="logo">
-  <div>
-    <h1>AstroForge</h1>
-    <div class="sous" id="version">…</div>
-  </div>
-  <nav>
-    <button class="onglet actif" data-p="accueil">Démarrage</button>
-    <button class="onglet" data-p="maj" id="o-maj">Mise à jour</button>
+  <img class="logo" src="../../build/icon.png" alt="">
+  <div class="titre"><b>AstroForge</b> <span id="version" class="doux"></span></div>
+  <nav id="onglets">
+    <button class="onglet actif" data-tab="deep" data-i18n>Ciel profond</button>
+    <button class="onglet" data-tab="planet" data-i18n>Planétaire</button>
+    <button class="onglet" data-tab="finish" data-i18n>Finition</button>
+    <button class="onglet" data-tab="tools" data-i18n>Outils</button>
+    <button class="onglet" data-tab="config" data-i18n>Configuration</button>
+    <button class="onglet" data-tab="update" data-i18n>Mise à jour</button>
+    <button class="onglet" data-tab="help" data-i18n>Aide</button>
   </nav>
+  <div class="droite">
+    <button id="b-open" title="Ctrl+O" data-i18n>Ouvrir…</button>
+    <button id="b-save" title="Ctrl+S" data-i18n>Enregistrer…</button>
+    <button id="b-undo" title="Ctrl+Z">↶</button>
+    <button id="b-redo" title="Ctrl+Y">↷</button>
+  </div>
 </header>
 
-<main>
-  <section id="p-accueil" class="panneau actif">
-    <div class="carte" id="etat">
-      <div class="ligne"><span class="spin" id="spin"></span><strong id="etat-titre">Démarrage d'AstroForge…</strong></div>
-      <p id="etat-texte">La première ouverture d'une nouvelle version prépare le code Python : cela peut prendre jusqu'à une minute.</p>
-      <pre id="etat-details" hidden></pre>
-      <div class="actions" id="etat-actions" hidden>
-        <button id="b-relancer" class="principal">Relancer AstroForge</button>
-        <button id="b-journal2">Voir le journal</button>
-      </div>
-    </div>
-    <div class="grille">
-      <button id="b-nouvelle">Nouvelle fenêtre AstroForge</button>
-      <button id="b-raccourci">Raccourci sur le Bureau</button>
-      <button id="b-donnees">Dossier des données</button>
-      <button id="b-journal">Journal</button>
-    </div>
-    <p class="note" id="msg-accueil"></p>
-  </section>
+<div id="corps">
+  <!-- panneau de gauche : contenu de l'onglet -->
+  <aside id="gauche">
+    <section class="panneau actif" id="p-deep"></section>
+    <section class="panneau" id="p-planet"></section>
+    <section class="panneau" id="p-finish"></section>
+    <section class="panneau" id="p-tools"></section>
+  </aside>
 
-  <section id="p-maj" class="panneau">
-    <div class="carte">
-      <dl class="infos">
-        <dt>Version installée</dt><dd id="m-actuelle">…</dd>
-        <dt>Moteur</dt><dd id="m-moteur">…</dd>
-        <dt>Version précédente</dt><dd id="m-precedente">—</dd>
-      </dl>
+  <!-- visionneuse -->
+  <div id="centre">
+    <div id="barre-vue">
+      <select id="v-docs" title="Image affichée"></select>
+      <button id="v-fit" data-i18n title="Ctrl+0">Ajuster</button>
+      <button id="v-100" title="Ctrl+1">1:1</button>
+      <button id="v-zin">＋</button><button id="v-zout">－</button>
+      <label class="case"><input type="checkbox" id="v-stf" checked> <span data-i18n>Étirement d'affichage</span></label>
+      <label class="case"><input type="checkbox" id="v-annot" checked> <span data-i18n>Annotations</span></label>
+      <span id="v-zoom" class="doux"></span>
+      <span id="v-pix" class="doux mono"></span>
     </div>
-    <div class="carte">
-      <div class="ligne">
-        <label><input type="radio" name="src" value="github" checked> GitHub (internet)</label>
-        <label><input type="radio" name="src" value="dossier"> Dossier (réseau)</label>
-        <button id="m-choisir" class="petit" hidden>Choisir…</button>
+    <div id="vue">
+      <canvas id="c-img"></canvas>
+      <canvas id="c-over"></canvas>
+      <div id="vide">
+        <div class="grand">AstroForge</div>
+        <p data-i18n>Ouvrez une image (Ctrl+O), glissez des fichiers ici, ou lancez un empilement depuis l'onglet Ciel profond ou Planétaire.</p>
       </div>
-      <div class="note" id="m-dossier"></div>
-      <label class="note"><input type="checkbox" id="m-auto"> Rechercher automatiquement au démarrage</label>
-      <div class="actions">
-        <button id="m-check" class="principal">Rechercher une mise à jour</button>
-        <button id="m-telecharger" hidden>Télécharger</button>
-        <button id="m-fichier">Installer depuis un fichier .zip…</button>
-      </div>
-      <progress id="m-prog" max="1" value="0" hidden></progress>
-      <p id="m-resultat" class="note"></p>
-      <p id="m-limite" class="note" hidden></p>
-      <div class="actions">
-        <button id="m-installer" class="principal" hidden>Installer et redémarrer</button>
-        <button id="m-forcer" hidden>Fermer AstroForge et installer</button>
-        <button id="m-annuler" hidden>Annuler</button>
-        <button id="m-retour" hidden>Revenir à la version précédente</button>
+      <div id="mode-info"></div>
+    </div>
+  </div>
+
+  <!-- panneau de droite -->
+  <aside id="droite">
+    <div class="bloc">
+      <div class="bloc-titre" data-i18n>Images ouvertes</div>
+      <div id="docs"></div>
+      <div class="ligne petit">
+        <button id="d-dup" data-i18n>Dupliquer</button>
+        <button id="d-close" data-i18n>Fermer</button>
       </div>
     </div>
-    <p class="note">Une mise à jour ne remplace que <code>resources\app.asar</code> (le code d'AstroForge, sans programme .exe) : AstroForge.exe, vos réglages et l'exclusion antivirus ne changent pas. Un retour automatique à l'ancienne version a lieu si la nouvelle ne démarre pas.</p>
-  </section>
-</main>
+    <div class="bloc">
+      <div class="bloc-titre" data-i18n>Histogramme</div>
+      <canvas id="c-hist" width="300" height="110"></canvas>
+    </div>
+    <div class="bloc">
+      <div class="bloc-titre" data-i18n>Informations</div>
+      <div id="infos" class="infos"></div>
+    </div>
+    <div class="bloc grow">
+      <div class="bloc-titre"><span data-i18n>Journal</span> <button id="j-clear" class="mini" data-i18n>Effacer</button></div>
+      <div id="journal" class="mono"></div>
+    </div>
+  </aside>
+
+  <!-- onglets plein écran -->
+  <section class="plein" id="p-config"></section>
+  <section class="plein" id="p-update"></section>
+  <section class="plein" id="p-help"></section>
+</div>
 
 <footer>
-  <span id="pied"></span>
-  <button id="b-masquer" class="petit">Masquer</button>
+  <span id="etat" data-i18n>Prêt.</span>
+  <div id="prog"><div id="prog-barre"></div></div>
+  <span id="prog-txt" class="doux"></span>
+  <button id="b-cancel" class="mini" hidden data-i18n>Annuler</button>
+  <span class="flex"></span>
+  <span id="mem" class="doux"></span>
 </footer>
+
+<div id="modal" hidden>
+  <div class="modal-boite">
+    <div class="modal-titre"><span id="modal-titre"></span><button id="modal-x" class="mini">✕</button></div>
+    <div id="modal-corps"></div>
+    <div id="modal-pied" class="ligne"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script src="i18n.js"></script>
+<script src="ui.js"></script>
+<script src="viewer.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

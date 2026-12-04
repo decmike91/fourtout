@@ -1,8 +1,8 @@
 {
   "name": "astroforge",
   "productName": "AstroForge",
-  "version": "2.1.1",
-  "description": "AstroForge — traitement d'images astronomiques (lanceur Electron et code Python)",
+  "version": "3.0.0",
+  "description": "AstroForge — traitement d'images astronomiques (application Electron autonome)",
   "main": "src/main/main.js",
   "author": {
     "name": "decmike91",
@@ -10,9 +10,8 @@
   },
   "license": "MIT",
   "scripts": {
-    "prepare-py": "bash tools/prepare_py.sh",
     "start": "electron .",
-    "test": "node test/test_updater.js && node test/test_code.js && node test/test_installation_windows.js",
+    "test": "node test/test_core.js && node test/test_tools.js && node test/test_updater.js && node test/test_installation_windows.js",
     "test:ui": "xvfb-run -a node test/ui_smoke.js",
     "build:win": "electron-builder --win dir --x64 --publish never",
     "build:linux": "electron-builder --linux dir --x64 --publish never"
@@ -29,8 +28,7 @@
   },
   "astroforge": {
     "electron": "45.6.0",
-    "runtime": "py3.12-psf-r2",
-    "note": "Une mise à jour par app.asar n'est acceptée que si le moteur Electron et le Python embarqué (runtime) sont identiques à ceux installés ; sinon zip complet."
+    "note": "Une mise à jour par app.asar n'est acceptée que si le moteur Electron est identique à celui installé ; sinon zip complet."
   },
   "build": {
     "appId": "fr.astroforge.app",
@@ -41,31 +39,39 @@
     },
     "files": [
       "src/**/*",
-      "py/**/*",
+      "data/**/*",
       "build/icon.png",
-      "package.json",
-      "!py/**/__pycache__/**",
-      "!py/**/*.pyc"
-    ],
-    "extraResources": [
-      {
-        "from": "runtime/python",
-        "to": "python",
-        "filter": ["**/*"]
-      }
+      "package.json"
     ],
     "win": {
-      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "signAndEditExecutable": true
     },
     "linux": {
-      "target": [{ "target": "dir", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
     "executableName": "AstroForge",
     "copyright": "© 2026 decmike91 — licence MIT",
-    "electronLanguages": ["fr", "en-US"],
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,

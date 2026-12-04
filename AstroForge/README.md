@@ -1,25 +1,25 @@
-# ASTROFORGE 2.1.0 - Traitement d'images astronomiques
+# ASTROFORGE 3.0.0 - Traitement d'images astronomiques
 
-Ciel profond (calibration, alignement, empilement, drizzle, multi-nuits,
-mosaïques, comètes, empilement en direct), planétaire et solaire
-(multipoint, dérotation, WinJUPOS), astrométrie, finition (GHS, masques,
-bande étroite), IA locale, ligne de commande. Interface en français et en
-anglais. Licence MIT.
+Ciel profond (calibration, alignement, empilement, drizzle, mosaïques,
+comètes, empilement en direct), planétaire et solaire (multipoint,
+WinJUPOS), astrométrie et annotation, finition (GHS, masques, bande
+étroite), scripts JavaScript. Interface en français et en anglais.
+Licence MIT.
 
-VERSION WINDOWS (ELECTRON) - RECOMMANDÉE
+VERSION WINDOWS (ELECTRON) - RECOMMANDÉE - AstroForge 3
+  Depuis la 3.0.0, AstroForge est entièrement réécrit en JavaScript/Electron :
+  un seul programme AstroForge.exe, sans Python (même structure que Vecto Plans).
   Releases « AstroForge … » du dépôt (tag astroforge-vX.Y.Z) :
     https://github.com/decmike91/fourtout/releases
   AstroForge-<v>-windows-x64.zip     Dossier portable complet (sans installateur)
   AstroForge-<v>-mise-a-jour.zip     Mise à jour légère (resources\app.asar seul)
-  Installation : dossier court exclu de l'antivirus (ex. C:\Outils\AstroForge),
-  y décompresser le zip, lancer AstroForge\AstroForge.exe.
-  Mise à jour : dans AstroForge, Aide > Mise à jour d'AstroForge...
+  Installation : décompresser le zip, lancer AstroForge\AstroForge.exe.
+  Mise à jour : onglet Mise à jour d'AstroForge.
   Détails : Electron/LISEZMOI.md.
 
-  Electron/                      Lanceur Electron (package.json, src/, tests)
-                                 et préparation du Python embarqué (tools/)
-  .github/workflows/astroforge.yml  Compilation sous Windows, tests réels,
-                                 publication de la release sur tag astroforge-v*
+  Electron/                      Application (package.json ; src/core : calcul,
+                                 src/engine : moteur, src/main, src/renderer ; tests)
+  Sources/                       Ancienne version Python 2.x (référence, non compilée)
 
 ANCIENNE VERSION 2.0.0 (installateur NSIS)
 CONTENU

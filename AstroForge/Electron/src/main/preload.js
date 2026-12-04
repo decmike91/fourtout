@@ -1,10 +1,16 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const inv = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
-contextBridge.exposeInMainWorld('api', {
-  info: inv('app:info'), lancer: inv('app:lancer'), masquer: inv('app:masquer'), quitter: inv('app:quitter'),
-  donnees: inv('app:donnees'), journal: inv('app:journal'), raccourci: inv('app:raccourci'), setConfig: inv('config:set'),
-  majEtat: inv('maj:etat'), majCheck: inv('maj:check'), majDossier: inv('maj:dossier'), majTelecharger: inv('maj:telecharger'),
-  majFichier: inv('maj:fichier'), majInstaller: inv('maj:installer'), majRetour: inv('maj:retour'), majAnnuler: inv('maj:annuler'),
-  on: (ch, fn) => { if (!['etat', 'panneau', 'maj-progress', 'maj-dispo'].includes(ch)) return; ipcRenderer.on(ch, (e, p) => fn(p)); }
+const EVENTS = ['engine-event', 'menu', 'open-files', 'maj-progress', 'maj-dispo'];
+contextBridge.exposeInMainWorld('af', {
+  engine: (cmd, args) => ipcRenderer.invoke('engine', cmd, args),
+  info: inv('app:info'), setConfig: inv('config:set'), ready: inv('app:ready'), pending: inv('app:pending'),
+  open: inv('dlg:open'), saveAs: inv('dlg:save'),
+  readText: inv('fs:readText'), writeText: inv('fs:writeText'), exists: inv('fs:exists'),
+  openPath: inv('shell:open'), showItem: inv('shell:show'), openUrl: inv('shell:url'),
+  gaia: inv('gaia:fetch'),
+  pathOf: (f) => { try { return webUtils.getPathForFile(f); } catch (e) { return null; } },
+  majEtat: inv('maj:etat'), majCheck: inv('maj:check'), majTelecharger: inv('maj:telecharger'), majFichier: inv('maj:fichier'),
+  majInstaller: inv('maj:installer'), majRetour: inv('maj:retour'),
+  on: (ch, fn) => { if (EVENTS.includes(ch)) ipcRenderer.on(ch, (e, p) => fn(p)); }
 });
