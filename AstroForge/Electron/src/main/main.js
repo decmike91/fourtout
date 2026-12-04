@@ -76,10 +76,13 @@ function startEngine() {
     send('engine-event', { type: 'crash', code });
   });
   engineReady = callEngine('ping', {});
-  if (CONFIG.gpu !== 'off') connectGpu().catch(e => log('Carte graphique : ' + e.message));
+  // la carte graphique est préparée après l'affichage de la fenêtre principale (ou tout de suite pour l'auto-test)
+  const go = () => { if (CONFIG.gpu !== 'off') connectGpu().catch(e => log('Carte graphique : ' + e.message)); };
+  if (win && !win.isDestroyed() && win.webContents.isLoading()) win.webContents.once('did-finish-load', go); else if (win || SELFTEST) go(); else gpuPending = go;
 }
 
 /* ---------- Carte graphique : fenêtre cachée WebGPU reliée au moteur par un port direct ---------- */
+let gpuPending = null;
 let gpuWin = null, gpuStatus = { ok: false, reason: CONFIG.gpu === 'off' ? 'désactivée dans la configuration' : 'initialisation…' };
 ipcMain.on('gpu:status', (e, st) => { gpuStatus = st; send('gpu-status', st); });
 async function connectGpu() {
@@ -376,9 +379,9 @@ app.whenReady().then(() => {
   try { for (const n of fs.readdirSync(TMP_DIR)) fs.rmSync(path.join(TMP_DIR, n), { recursive: true, force: true }); } catch (e) { /* ignoré */ }
   if (SELFTEST) { selftest(); return; }
   pendingFiles = fichiersArgs(ARGS);
-  startEngine();
   createWindow();
-  win.webContents.once('did-finish-load', () => marquerDemarrageReussi());
+  startEngine();
+  win.webContents.once('did-finish-load', () => { marquerDemarrageReussi(); if (gpuPending) { const g = gpuPending; gpuPending = null; g(); } });
   setTimeout(majAuto, 20000); setInterval(majAuto, 6 * 3600 * 1000);
 });
 app.on('window-all-closed', () => app.quit());

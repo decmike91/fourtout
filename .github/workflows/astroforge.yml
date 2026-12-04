@@ -35,6 +35,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libgtk-3-0t64 libgbm1 libasound2t64 libxkbcommon0 >/dev/null
       - run: npm ci
+      - name: Binaire Electron
+        run: node node_modules/electron/install.js
       - name: Tests du moteur de calcul et de la mise à jour
         run: npm test
       - name: Interface réelle (Electron sous Xvfb)

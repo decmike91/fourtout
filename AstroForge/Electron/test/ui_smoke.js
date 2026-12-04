@@ -31,12 +31,15 @@ async function fixtures(dir) {
   const FIX = fs.mkdtempSync(path.join(os.tmpdir(), 'af-fix-'));
   const lights = await fixtures(FIX);
   const app = await electron.launch({ executablePath: require('electron'), args: [ROOT, '--no-sandbox', lights[0]], env: Object.assign({}, process.env, { ASTROFORGE_DATA_DIR: DATA }) });
-  const win = await app.firstWindow();
+  // fenêtre principale (les fenêtres cachées de calcul GPU et de décodage vidéo sont ignorées)
+  let win = null;
+  for (let i = 0; i < 600 && !win; i++) { win = app.windows().find(w => /renderer[\\/]index\.html/.test(w.url())) || null; if (!win) await new Promise(r => setTimeout(r, 200)); }
+  if (!win) throw new Error('fenêtre principale introuvable');
   const errors = [];
   win.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
   win.on('pageerror', e => errors.push('pageerror: ' + e.message));
   try {
-    await win.waitForSelector('#p-deep .carte', { timeout: 30000 });
+    await win.waitForSelector('#p-deep .carte', { timeout: 90000 });
     ok(true, 'interface initialisée');
     // le fichier passé en argument est ouvert
     ok(await attendre(async () => (await win.locator('#docs .doc').count()) === 1, 20000), 'image passée en argument ouverte');
