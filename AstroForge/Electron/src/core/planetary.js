@@ -14,12 +14,25 @@ const { SerReader } = require('./ser');
 const ALIGN_MODES = ['Global (disque entier)', 'Multi-points local (AS!)'];
 
 /* source d'images : vidéo SER ou liste de fichiers ; frame(i) asynchrone, image déjà dématricée */
-async function openSource(paths, { bayer = 'auto' } = {}) {
-  if (paths.length === 1 && /\.ser$/i.test(paths[0])) {
-    const r = new SerReader(paths[0]);
-    const pattern = bayer === 'auto' ? r.bayer : (bayer === 'Aucune' ? null : bayer);
-    return { count: r.count, name: paths[0], times: r.timestamps, header: r.h,
-      frame: async (i) => { const f = r.frame(i); return pattern ? Debayer.debayer(f, pattern) : f; }, close: () => r.close() };
+const VIDEO_CONVERT = ['.mp4', '.mov', '.m4v', '.mkv', '.webm'];
+async function openSource(paths, { bayer = 'auto', convert = null, log = () => {} } = {}) {
+  const ext = paths.length === 1 ? require('path').extname(paths[0]).toLowerCase() : '';
+  let reader = null, file = paths[0];
+  if (ext === '.avi') {
+    const { AviReader } = require('./avi');
+    reader = new AviReader(file);
+    if (reader.compressed) { reader.close(); reader = null; }
+  }
+  if (!reader && (VIDEO_CONVERT.includes(ext) || ext === '.avi')) {
+    if (!convert) throw new Error('vidéo compressée : conversion indisponible ici');
+    log(`Décodage de ${require('path').basename(file)}…`);
+    file = await convert(file);
+  }
+  if (!reader && (ext === '.ser' || file !== paths[0])) reader = new SerReader(file);
+  if (reader) {
+    const pattern = bayer === 'auto' ? reader.bayer : (bayer === 'Aucune' ? null : bayer);
+    return { count: reader.count, name: paths[0], times: reader.timestamps, header: reader.h,
+      frame: async (i) => { const f = reader.frame(i); return pattern && f.c === 1 ? Debayer.debayer(f, pattern) : f; }, close: () => reader.close() };
   }
   return { count: paths.length, name: paths[0], times: null,
     frame: async (i) => { const f = await IO.load(paths[i]); const p = bayer === 'auto' ? (f.c === 1 && f.meta.bayer) : (bayer === 'Aucune' ? null : bayer); return p ? Debayer.debayer(f, p) : f; }, close: () => {} };
@@ -93,7 +106,7 @@ function warpField(img, fx, fy) {
 /* chaîne complète ; opts : { keepPercent, keepCount, align, apSize, method, bayer, size } */
 async function run(paths, opts = {}, { progress = () => {}, log = () => {}, cancelled = () => false } = {}) {
   const t0 = Date.now();
-  const src = await openSource(paths, { bayer: opts.bayer || 'auto' });
+  const src = await openSource(paths, { bayer: opts.bayer || 'auto', convert: opts.convert, log });
   try {
     if (src.count < 1) throw new Error('aucune image');
     const rows = await analyze(src, { progress, cancelled });
@@ -137,6 +150,26 @@ async function run(paths, opts = {}, { progress = () => {}, log = () => {}, canc
       for (let i = aps.length - 1; i >= 0; i--) if (aps[i].e < 0.05 * emax) aps.splice(i, 1);
       log(`${aps.length} points d'alignement (${ap}×${ap} px)`);
     }
+    // dérotation des trames vers l'instant moyen des images retenues (longues vidéos de Jupiter, Saturne, Mars)
+    const keptTimes = src.times ? best.map(r => src.times[r.index]).filter(t => t instanceof Date && isFinite(t)) : [];
+    const tmean = keptTimes.length ? new Date(keptTimes.reduce((a, t) => a + t.getTime(), 0) / keptTimes.length) : null;
+    let derot = null;
+    if (opts.derotate && opts.derotate.planet && opts.derotate.planet !== 'Aucune') {
+      if (!tmean || keptTimes.length !== best.length) log('Dérotation impossible : la vidéo ne contient pas d\'horodatage');
+      else {
+        const Der = require('./derotation'), pl = Der.PLANETS[opts.derotate.planet] || {};
+        const d = Der.fitDisc(ref), f = pl.f || 0;
+        const P = opts.derotate.P === 'auto' || opts.derotate.P == null ? (f > 0.02 ? d.P : 0) : Number(opts.derotate.P);
+        derot = { Der, geom: { cx: d.cx, cy: d.cy, R: d.a, P }, period: opts.derotate.period || pl.period, f, De: Number(opts.derotate.De) || 0, mirror: !!opts.derotate.mirror };
+        const span = (Math.max(...keptTimes) - Math.min(...keptTimes)) / 1000;
+        log(`Dérotation : ${opts.derotate.planet}, rayon ${d.a.toFixed(1)} px, P ${P.toFixed(1)}°, durée ${span.toFixed(0)} s (rotation ${(span * 360 / (derot.period * 3600)).toFixed(2)}°)`);
+      }
+    }
+    const derotFrame = (c, t) => {
+      const r = derot.Der.derotate(c, (tmean - t) / 1000, { geomIn: derot.geom, period: derot.period, f: derot.f, De: derot.De, mirror: derot.mirror, limb: 0.5 });
+      for (let k = 0; k < c.c; k++) { const o = r.image.ch[k], i0 = c.ch[k]; for (let q = 0; q < o.length; q++) if (o[q] !== o[q]) o[q] = i0[q]; }
+      return r.image;
+    };
     const sigClip = (opts.method || 'Moyenne') !== 'Moyenne';
     const store = sigClip ? new Stack.FrameStore(S, S, f0.c) : null;
     const sum = Img.create(S, S, f0.c);
@@ -146,6 +179,7 @@ async function run(paths, opts = {}, { progress = () => {}, log = () => {}, canc
       const c0 = cropAt(f, r.cx, r.cy, S).img;
       const ph = FFT.phaseCorrelate(refL, Img.luminance(c0), S, S, { maxShift: S / 4 });
       let c = Img.translate(c0, ph.dx, ph.dy);
+      if (derot) c = derotFrame(c, src.times[r.index]);
       if (multi && aps.length) {
         // déplacements locaux mesurés sur l'image recalée globalement, puis une seule interpolation
         // depuis l'image d'origine (déplacement global + local) pour ne pas adoucir les détails
@@ -158,8 +192,8 @@ async function run(paths, opts = {}, { progress = () => {}, log = () => {}, canc
         }
         if (local.length) {
           const { fx, fy } = shiftField(local, S, ap * 0.75);
-          for (let q = 0; q < fx.length; q++) { fx[q] += ph.dx; fy[q] += ph.dy; }
-          c = warpField(c0, fx, fy);
+          if (derot) c = warpField(c, fx, fy);
+          else { for (let q = 0; q < fx.length; q++) { fx[q] += ph.dx; fy[q] += ph.dy; } c = warpField(c0, fx, fy); }
         }
       }
       if (store) store.add(c); else for (let k = 0; k < f0.c; k++) for (let q = 0; q < S * S; q++) sum.ch[k][q] += c.ch[k][q] / best.length;
@@ -168,7 +202,7 @@ async function run(paths, opts = {}, { progress = () => {}, log = () => {}, canc
     let result = sum;
     if (store) { try { result = Stack.combine(store, { method: opts.method, kappa: opts.kappa || 2.5 }); } finally { store.cleanup(); } }
     Img.clampInPlace(result);
-    const tmid = src.times ? src.times[best[Math.floor(best.length / 2)].index] : null;
+    const tmid = tmean || (src.times ? src.times[best[Math.floor(best.length / 2)].index] : null);
     result.meta = { header: { NCOMBINE: keep, ...(tmid ? { 'DATE-OBS': tmid.toISOString().slice(0, 19) } : {}) }, time: tmid ? tmid.toISOString() : null };
     log(`Empilement planétaire terminé en ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     return { image: result, rows: rows.map(r => ({ index: r.index, quality: r.quality })), kept: best.map(r => r.index), time: tmid, ref };

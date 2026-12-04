@@ -22,6 +22,9 @@ const Match = require('../core/match');
 const Stack = require('../core/stack');
 const Debayer = require('../core/debayer');
 const { SerReader } = require('../core/ser');
+const Accel = require('../core/accel');
+const Der = require('../core/derotation');
+IO.Raw.init().catch(() => {});
 
 function createEngine(post) {
   const docs = new Map();
@@ -37,6 +40,28 @@ function createEngine(post) {
     decode: (p) => request('decode', { path: p }),
     encode: (rgba, w, h, fmt) => request('encode', { rgba, w, h, fmt }).then(b => Buffer.from(b))
   });
+
+  /* vidéos compressées (MP4, MOV, AVI H.264) : décodées par Electron et converties en SER (cache de session) */
+  const converted = new Map();
+  async function convert(p) {
+    const st = fs.statSync(p), key = p + '|' + st.size + '|' + st.mtimeMs;
+    if (converted.has(key) && fs.existsSync(converted.get(key))) return converted.get(key);
+    const tmp = process.env.ASTROFORGE_TMP || require('os').tmpdir();
+    const out = path.join(tmp, 'video_' + Date.now().toString(36) + '.ser');
+    const r = await request('video', { path: p, out });
+    log(`${path.basename(p)} : ${r.frames} images décodées`);
+    converted.set(key, r.path);
+    return r.path;
+  }
+  Accel.gpu.onStatus = (st) => log(st.ok ? `Carte graphique : ${st.description || st.architecture || st.vendor}${st.software ? ' (rendu logiciel)' : ''}` : `Carte graphique non utilisée : ${st.reason}`);
+  /* instant d'une image : document planétaire, en-tête DATE-OBS (+ moitié de la pose), nom WinJUPOS */
+  function timeOf(img, name, docTime) {
+    if (docTime) return new Date(docTime);
+    const w = Planet.parseWinjupos(name || ''); if (w) return w;
+    const h = (img && img.meta && img.meta.header) || {};
+    if (h['DATE-OBS']) { const t = Date.parse(String(h['DATE-OBS']) + (/[Z+]/.test(String(h['DATE-OBS']).slice(10)) ? '' : 'Z')); if (isFinite(t)) return new Date(t + (Number(h.EXPTIME) > 0 && Number(h.EXPTIME) < 600 ? h.EXPTIME * 500 : 0)); }
+    return null;
+  }
 
   const progress = (job) => (d, t, label) => post({ type: 'progress', job, d, t, label });
   const log = (text) => post({ type: 'log', text });
@@ -133,19 +158,19 @@ function createEngine(post) {
     options: () => ({ deepAlign: Deep.ALIGN_MODES, outputs: Deep.OUTPUTS, methods: Stack.METHODS, weights: require('../core/quality').WEIGHT_MODES,
       planetAlign: Planet.ALIGN_MODES, palettes: Object.keys(Tools.PALETTES), palChannels: Object.fromEntries(Object.entries(Tools.PALETTES).map(([k, v]) => [k, [...new Set(Object.values(v).flat().map(x => x[0]))]])), bayer: ['auto', 'Aucune', ...Debayer.PATTERNS], normalize: ['Aucune', 'Additive', 'Multiplicative', 'Additive + échelle'] }),
     /* aperçu d'un filtre : sur la région visible à pleine résolution si elle est petite, sinon sur l'image réduite */
-    filterPreview: ({ doc, filter, params, mask, region, maxW = 1600, maxH = 1200, mode = 'linéaire' }) => {
+    filterPreview: async ({ doc, filter, params, mask, region, maxW = 1600, maxH = 1200, mode = 'linéaire' }) => {
       const d = getDoc(doc);
       let src, scale = 1, x0 = 0, y0 = 0;
       if (region && region.w * region.h <= 2.2e6) { x0 = Math.max(0, Math.floor(region.x0)); y0 = Math.max(0, Math.floor(region.y0)); src = Img.crop(d.img, x0, y0, region.w, region.h); }
       else { src = proxy(d, Math.max(maxW, maxH)); scale = src.w / d.img.w; }
-      const out = Fin.apply(filter, src, params, mask);
+      const out = await Accel.applyFilter(filter, src, params, mask, { log });
       const P = mode === 'auto' ? displayParams(d, d.img, 'auto') : null;
       const r = render(d, out, { maxW, maxH, mode: 'linéaire', paramsFrom: P });
       return Object.assign(r, { region: region && src !== d.cache.proxy ? { x0, y0, w: src.w, h: src.h } : null, proxyScale: scale });
     },
-    applyFilter: ({ doc, filter, params, mask }) => {
+    applyFilter: async ({ doc, filter, params, mask }) => {
       const d = getDoc(doc);
-      return setImage(d, Fin.apply(filter, d.img, params, mask), Fin.BY_ID[filter].label);
+      return setImage(d, await Accel.applyFilter(filter, d.img, params, mask, { log }), Fin.BY_ID[filter].label);
     },
     undo: ({ doc }) => { const d = getDoc(doc); const h = d.history.pop(); if (!h) return info(d); d.redo.push({ img: d.img, label: h.label, wcs: d.wcs }); d.img = h.img; d.wcs = h.wcs; d.version++; d.cache = {}; return info(d); },
     redo: ({ doc }) => { const d = getDoc(doc); const h = d.redo.pop(); if (!h) return info(d); d.history.push({ img: d.img, label: h.label, wcs: d.wcs }); d.img = h.img; d.wcs = h.wcs; d.version++; d.cache = {}; return info(d); },
@@ -181,7 +206,8 @@ function createEngine(post) {
     setHeader: ({ doc, header }) => { const d = getDoc(doc); d.img.meta = Object.assign({}, d.img.meta, { header: Object.assign({}, d.img.meta && d.img.meta.header, header) }); return info(d); },
 
     /* ---------- ciel profond ---------- */
-    sessionPlan: ({ paths, folder, recursive = true }) => {
+    sessionPlan: async ({ paths, folder, recursive = true }) => {
+      await IO.Raw.init().catch(() => {});
       const list = folder ? IO.listImages(folder, recursive) : paths;
       const p = Session.plan(list);
       return { groups: p.groups, counts: p.counts };
@@ -189,6 +215,7 @@ function createEngine(post) {
     async analyze({ paths, bayer }) { cancelFlag = false; return Deep.analyzeFiles(paths, { progress: progress('analyse'), bayer }); },
     async stack({ opts }) {
       cancelFlag = false;
+      opts.warpFn = (im, M, o) => Accel.warp(im, M, Object.assign({ log }, o));
       const r = await Deep.run(opts, { progress: progress('empilement'), log, cancelled });
       const name = (r.image.meta.header.OBJECT || 'Empilement') + ` (${r.image.meta.header.NCOMBINE} images)`;
       return { doc: addDoc(r.image, name), rows: r.rows, reference: r.reference };
@@ -197,7 +224,8 @@ function createEngine(post) {
     /* ---------- planétaire ---------- */
     async videoOpen({ paths, bayer = 'auto' }) {
       if (video) video.close();
-      video = await Planet.openSource(paths, { bayer });
+      cancelFlag = false;
+      video = await Planet.openSource(paths, { bayer, convert, log });
       const f = await video.frame(0);
       return { count: video.count, w: f.w, h: f.h, c: f.c, name: path.basename(paths[0]), times: !!video.times };
     },
@@ -210,6 +238,7 @@ function createEngine(post) {
     async planetary({ paths, opts }) {
       cancelFlag = false;
       if (video) { video.close(); video = null; }
+      opts.convert = convert;
       const r = await Planet.run(paths, opts, { progress: progress('planétaire'), log, cancelled });
       const d = addDoc(r.image, path.basename(paths[0]).replace(/\.[^.]+$/, '') + ' (empilement)');
       docs.get(d.id).time = r.time;
@@ -344,7 +373,43 @@ function createEngine(post) {
       return { output: out.join('\n'), doc: docInfo };
     },
     newFromFile: async ({ path: p }) => H.open({ path: p }),
-    async selftest() { return require('./selftest').run({ log }); }
+    /* ---------- dérotation ---------- */
+    derotItems: async ({ docs: ids = [], paths = [] }) => {
+      const out = [];
+      for (const id of ids) { const d = getDoc(id); const t = timeOf(d.img, d.name, d.time); out.push({ kind: 'doc', id, name: d.name, time: t ? t.toISOString() : null }); }
+      for (const p of paths) { let t = Planet.parseWinjupos(path.basename(p)); if (!t) { const h = IO.readHeader(p); t = timeOf({ meta: { header: h } }, path.basename(p)); } out.push({ kind: 'file', path: p, name: path.basename(p), time: t ? t.toISOString() : null }); }
+      return out;
+    },
+    async derotate({ items, planet, period, De = 0, P = 'auto', mirror = false, limb = 0.5, mode = 'Moyenne', t0 = null }) {
+      const list = [];
+      for (const it of items) {
+        const img = it.kind === 'doc' ? getDoc(it.id).img : await IO.load(it.path);
+        list.push({ img, time: it.time ? new Date(it.time) : null, name: it.name });
+      }
+      const r = Der.derotateSet(list, { planet, period: period || undefined, De, P, mirror, limb, mode, t0: t0 ? new Date(t0) : null });
+      log(`Dérotation vers ${r.t0.toISOString().slice(0, 19)} UT : rayon ${r.radius.toFixed(1)} px, P ${r.P.toFixed(1)}°, rotations ${r.shifts.map(v => v.toFixed(1) + '°').join(', ')}`);
+      const stamp = (img) => { img.meta = { header: { 'DATE-OBS': r.t0.toISOString().slice(0, 19), NCOMBINE: list.length } }; return img; };
+      if (r.images) return { docs: r.images.map((im, i) => { const info2 = addDoc(stamp(im), list[i].name.replace(/\.[^.]+$/, '') + ' (dérotée)'); docs.get(info2.id).time = r.t0.toISOString(); return info2; }), t0: r.t0.toISOString() };
+      const info2 = addDoc(stamp(r.image), `Dérotation (${list.length} images)`);
+      docs.get(info2.id).time = r.t0.toISOString();
+      return { doc: info2, t0: r.t0.toISOString() };
+    },
+    planets: () => Object.keys(Der.PLANETS),
+    /* ---------- carte graphique ---------- */
+    gpuStatus: () => Object.assign({ enabled: Accel.gpu.enabled, connected: !!Accel.gpu.port }, Accel.gpu.status),
+    gpuEnable: ({ enabled }) => { Accel.gpu.enabled = !!enabled; Accel.gpu.failures = 0; return Accel.gpu.enabled; },
+    async gpuBench({ size = 2048 } = {}) {
+      const w = size, h = size, a = new Float32Array(w * h); for (let i = 0; i < a.length; i++) a[i] = Math.random();
+      const res = {};
+      let t = Date.now(); const cpu = F.richardsonLucy(a, w, h, 1.5, 10); res.cpu = Date.now() - t;
+      if (Accel.gpu.ready) {
+        t = Date.now(); const g = await Accel.gpu.call('rl', { a, w, h, sigma: 1.5, iterations: 10 }); res.gpu = Date.now() - t;
+        let e = 0; for (let i = 0; i < a.length; i++) e = Math.max(e, Math.abs(g[i] - cpu[i])); res.maxDiff = e;
+      }
+      return res;
+    },
+    async selftest() { return require('./selftest').run({ log }); },
+    async selftestGpu() { return require('./selftest').runGpu({ log, gpu: Accel.gpu }); }
   };
 
   async function handle(msg) {
@@ -371,5 +436,8 @@ module.exports = { createEngine };
 // exécution comme processus utilitaire d'Electron
 if (process.parentPort) {
   const engine = createEngine((m) => process.parentPort.postMessage(m));
-  process.parentPort.on('message', (e) => engine.handle(e.data));
+  process.parentPort.on('message', (e) => {
+    if (e.data && e.data.type === 'gpu-port' && e.ports && e.ports[0]) { Accel.gpu.attach(e.ports[0]); return; }
+    engine.handle(e.data);
+  });
 }

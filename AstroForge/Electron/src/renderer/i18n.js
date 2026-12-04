@@ -44,7 +44,12 @@ const EN = {
   'Échantillonnage': 'Sampling', 'Profil': 'Profile', 'Taille': 'Size', 'Canaux': 'Channels', 'Ouvrir': 'Open',
   'Choisir le dossier…': 'Choose folder…', 'Choisir le zip…': 'Choose zip…', 'Appliquer à l\'image': 'Apply to image',
   'Darks (facultatif)': 'Darks (optional)', 'Flats (facultatif)': 'Flats (optional)', 'Multipoint': 'Multi-point',
-  'Taille de la zone (0 = auto)': 'Work area size (0 = auto)', 'Empiler la vidéo': 'Stack video'
+  'Taille de la zone (0 = auto)': 'Work area size (0 = auto)', 'Empiler la vidéo': 'Stack video',
+  'Dérotation des trames': 'Frame derotation', 'Aucune': 'None', "Dérotation d'images (WinJUPOS)": 'Image derotation (WinJUPOS)', 'Images ou fichiers': 'Images or files',
+  'Lire les instants': 'Read times', 'Planète': 'Planet', 'Période personnalisée': 'Custom period', 'Période (h)': 'Period (h)',
+  'Latitude du centre De (°)': 'Central latitude De (°)', 'Angle du pôle P (°)': 'Pole angle P (°)', 'Compensation du limbe': 'Limb compensation',
+  'Instant de référence (UT)': 'Reference time (UT)', 'Résultat': 'Result', 'Images séparées': 'Separate images', 'Images en miroir (est à droite)': 'Mirrored images (east on the right)',
+  'Dérotater': 'Derotate', 'Carte graphique (WebGPU)': 'Graphics card (WebGPU)', 'Utilisation': 'Use', 'Test de vitesse': 'Speed test'
 };
 let LANG = 'fr';
 function T(s) { return LANG === 'en' && EN[s] ? EN[s] : s; }

@@ -91,4 +91,40 @@ function writeSer(path, frames, { depth = 16, timestamps = null } = {}) {
   fs.closeSync(fd);
 }
 
-module.exports = { SerReader, parseHeader, writeSer, serTimeToDate, COLOR };
+/* écriture progressive d'une vidéo SER 8 bits à partir d'images RVBA (conversion des vidéos MP4/MOV) */
+class SerWriter {
+  constructor(path, w, h, { mono = false, observer = '', instrument = 'AstroForge' } = {}) {
+    this.path = path; this.w = w; this.h = h; this.mono = mono; this.n = 0; this.times = [];
+    this.fd = fs.openSync(path, 'w');
+    const head = Buffer.alloc(178);
+    head.write('LUCAM-RECORDER', 0, 'latin1'); head.writeInt32LE(mono ? 0 : 100, 18); head.writeInt32LE(1, 22);
+    head.writeInt32LE(w, 26); head.writeInt32LE(h, 30); head.writeInt32LE(8, 34);
+    head.write(observer.slice(0, 39), 42, 'latin1'); head.write(instrument.slice(0, 39), 82, 'latin1');
+    fs.writeSync(this.fd, head);
+    this.buf = Buffer.alloc(w * h * (mono ? 1 : 3));
+  }
+  addRGBA(rgba, time) {
+    const n = this.w * this.h, b = this.buf;
+    if (this.mono) for (let i = 0; i < n; i++) b[i] = (rgba[i * 4] * 77 + rgba[i * 4 + 1] * 150 + rgba[i * 4 + 2] * 29) >> 8;
+    else for (let i = 0; i < n; i++) { b[i * 3] = rgba[i * 4]; b[i * 3 + 1] = rgba[i * 4 + 1]; b[i * 3 + 2] = rgba[i * 4 + 2]; }
+    fs.writeSync(this.fd, b);
+    this.times.push(time instanceof Date ? time : null);
+    this.n++;
+  }
+  close() {
+    if (this.fd == null) return;
+    if (this.times.length && this.times.every(Boolean)) {
+      const tb = Buffer.alloc(8 * this.times.length);
+      this.times.forEach((d, i) => tb.writeBigInt64LE(BigInt(Math.round(d.getTime()) + 62135596800000) * 10000n, i * 8));
+      fs.writeSync(this.fd, tb);
+      const t0 = Buffer.alloc(8); t0.writeBigInt64LE(BigInt(Math.round(this.times[0].getTime()) + 62135596800000) * 10000n);
+      fs.writeSync(this.fd, t0, 0, 8, 162); fs.writeSync(this.fd, t0, 0, 8, 170);
+    }
+    const c = Buffer.alloc(4); c.writeInt32LE(this.n); fs.writeSync(this.fd, c, 0, 4, 38);
+    fs.closeSync(this.fd); this.fd = null;
+  }
+}
+/* une image RVBA est-elle grise (R = V = B) ? */
+function isGrayRGBA(rgba, tol = 3) { for (let i = 0; i < rgba.length; i += 4 * 7) { const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2]; if (Math.abs(r - g) > tol || Math.abs(g - b) > tol) return false; } return true; }
+
+module.exports = { SerWriter, isGrayRGBA, SerReader, parseHeader, writeSer, serTimeToDate, COLOR };

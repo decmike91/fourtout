@@ -1,9 +1,10 @@
-# ASTROFORGE 3.0.0 - Traitement d'images astronomiques
+# ASTROFORGE 3.1.0 - Traitement d'images astronomiques
 
 Ciel profond (calibration, alignement, empilement, drizzle, mosaïques,
-comètes, empilement en direct), planétaire et solaire (multipoint,
-WinJUPOS), astrométrie et annotation, finition (GHS, masques, bande
-étroite), scripts JavaScript. Interface en français et en anglais.
+comètes, empilement en direct ; FITS, XISF, TIFF, RAW d'appareils photo),
+planétaire et solaire (SER, AVI, MP4, multipoint, dérotation, WinJUPOS),
+astrométrie et annotation, finition (GHS, masques, bande étroite), calcul
+sur carte graphique (WebGPU), scripts JavaScript. Interface en français et en anglais.
 Licence MIT.
 
 VERSION WINDOWS (ELECTRON) - RECOMMANDÉE - AstroForge 3

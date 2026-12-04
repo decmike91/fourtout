@@ -3,12 +3,13 @@
    - processus principal : fenêtre, menus, dialogues, mise à jour, décodage JPEG/BMP/WebP (nativeImage) ;
    - moteur de calcul : processus utilitaire Electron (src/engine/engine.js) qui garde les images en mémoire ;
    - interface : src/renderer (aucun accès direct au disque, tout passe par window.af). */
-const { app, BrowserWindow, ipcMain, net, dialog, shell, Menu, nativeImage, utilityProcess } = require('electron');
+const { app, BrowserWindow, ipcMain, net, dialog, shell, Menu, nativeImage, utilityProcess, MessageChannelMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
 const maj = require('./updater');
+const Video = require('./video');
 
 const ARGS = process.argv.slice(app.isPackaged ? 1 : 2);
 const SELFTEST = ARGS.includes('--selftest');
@@ -41,7 +42,7 @@ const CAT_DIR = path.join(DATA_DIR, 'catalogues');
 const DEFAULT_CONFIG = {
   lang: 'fr', majSource: 'github', majDossier: '', majAuto: true,
   profiles: [{ name: 'Par défaut', focal: 0, pixel: 0, observer: 'Obs' }], profile: 0,
-  lastDir: '', recent: [], catalog: ''
+  lastDir: '', recent: [], catalog: '', gpu: 'auto'
 };
 let CONFIG = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
 try { Object.assign(CONFIG, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))); } catch (e) { /* première ouverture */ }
@@ -75,6 +76,23 @@ function startEngine() {
     send('engine-event', { type: 'crash', code });
   });
   engineReady = callEngine('ping', {});
+  if (CONFIG.gpu !== 'off') connectGpu().catch(e => log('Carte graphique : ' + e.message));
+}
+
+/* ---------- Carte graphique : fenêtre cachée WebGPU reliée au moteur par un port direct ---------- */
+let gpuWin = null, gpuStatus = { ok: false, reason: CONFIG.gpu === 'off' ? 'désactivée dans la configuration' : 'initialisation…' };
+ipcMain.on('gpu:status', (e, st) => { gpuStatus = st; send('gpu-status', st); });
+async function connectGpu() {
+  if (!gpuWin || gpuWin.isDestroyed()) {
+    gpuWin = new BrowserWindow({ show: false, width: 200, height: 200,
+      webPreferences: { preload: path.join(__dirname, '..', 'gpu', 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+    gpuWin.on('closed', () => { gpuWin = null; });
+    await gpuWin.loadFile(path.join(__dirname, '..', 'gpu', 'gpu.html'));
+  }
+  if (!engine) return;
+  const { port1, port2 } = new MessageChannelMain();
+  engine.postMessage({ type: 'gpu-port' }, [port1]);
+  gpuWin.webContents.postMessage('gpu:port', { allowSoftware: !!process.env.ASTROFORGE_GPU_SOFT || CONFIG.gpu === 'logiciel' }, [port2]);
 }
 function callEngine(cmd, args, transfer) {
   if (!engine) startEngine();
@@ -99,7 +117,13 @@ async function onEngineMessage(m) {
   send('engine-event', m);
 }
 /* décodage / encodage par Electron (JPEG, BMP, WebP, GIF) — échange en BGRA */
+let videoCancel = false;
 async function external(kind, p) {
+  if (kind === 'video') {
+    videoCancel = false;
+    return Video.convertToSer(p.path, p.out, { log, isCancelled: () => videoCancel,
+      onProgress: (d, t) => send('engine-event', { type: 'progress', job: 'video', d, t, label: 'Décodage vidéo' }) });
+  }
   if (kind === 'decode') {
     const img = nativeImage.createFromPath(p.path);
     if (img.isEmpty()) throw new Error('image illisible : ' + path.basename(p.path));
@@ -131,7 +155,7 @@ function createWindow(show = true) {
   win.webContents.on('render-process-gone', (e, d) => log('Interface arrêtée : ' + d.reason));
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   if (show) win.once('ready-to-show', () => { win.maximize(); win.show(); });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; if (!SELFTEST) app.quit(); });
 }
 function menuSend(action) { return () => send('menu', action); }
 function buildMenu() {
@@ -170,14 +194,17 @@ function buildMenu() {
 
 /* ---------- IPC ---------- */
 function h(ch, fn) { ipcMain.handle(ch, async (e, ...a) => { try { return await fn(...a); } catch (err) { log('Erreur ' + ch + ' : ' + err.message); throw err; } }); }
-h('engine', (cmd, args) => callEngine(cmd, args));
+h('engine', (cmd, args) => { if (cmd === 'cancel') videoCancel = true; return callEngine(cmd, args); });
+h('gpu:status', () => Object.assign({ setting: CONFIG.gpu }, gpuStatus));
+h('gpu:set', async (v) => { CONFIG.gpu = v; saveConfig(); if (v === 'off') { await callEngine('gpuEnable', { enabled: false }); gpuStatus = { ok: false, reason: 'désactivée dans la configuration' }; } else { await callEngine('gpuEnable', { enabled: true }); await connectGpu(); } return true; });
 h('app:info', () => ({ version: VERSION, electron: ELECTRON_V, data: DATA_DIR, program: path.dirname(process.execPath), platform: process.platform,
   config: CONFIG, log: LOG.slice(-80), cpus: os.cpus().length, mem: os.totalmem(), tmp: TMP_DIR, catDir: CAT_DIR, home: os.homedir() }));
 h('config:set', (c) => { Object.assign(CONFIG, c || {}); saveConfig(); if (c && c.lang) buildMenu(); return CONFIG; });
-const IMG_FILTERS = [{ name: 'Images', extensions: ['fits', 'fit', 'fts', 'xisf', 'tif', 'tiff', 'png', 'jpg', 'jpeg', 'bmp', 'webp'] }, { name: 'Tous', extensions: ['*'] }];
+const RAW_EXT = ['cr2', 'cr3', 'crw', 'nef', 'nrw', 'arw', 'srf', 'sr2', 'dng', 'raf', 'orf', 'rw2', 'rwl', 'pef', 'srw', '3fr', 'erf', 'kdc', 'dcr', 'mrw', 'mef', 'mos', 'iiq', 'x3f', 'raw'];
+const IMG_FILTERS = [{ name: 'Images', extensions: ['fits', 'fit', 'fts', 'xisf', 'tif', 'tiff', 'png', 'jpg', 'jpeg', 'bmp', 'webp', ...RAW_EXT] }, { name: 'RAW (appareils photo)', extensions: RAW_EXT }, { name: 'Tous', extensions: ['*'] }];
 function rememberDir(p) { if (p) { CONFIG.lastDir = path.dirname(p); saveConfig(); } }
 h('dlg:open', async (o = {}) => {
-  const filters = o.kind === 'video' ? [{ name: 'Vidéo SER / images', extensions: ['ser', 'fits', 'fit', 'tif', 'tiff', 'png', 'jpg'] }]
+  const filters = o.kind === 'video' ? [{ name: 'Vidéos (SER, AVI, MP4, MOV) ou images', extensions: ['ser', 'avi', 'mp4', 'mov', 'm4v', 'fits', 'fit', 'tif', 'tiff', 'png', 'jpg', ...RAW_EXT] }, { name: 'Tous', extensions: ['*'] }]
     : o.kind === 'csv' ? [{ name: 'CSV', extensions: ['csv', 'txt', 'tsv'] }]
     : o.kind === 'zip' ? [{ name: 'Zip', extensions: ['zip'] }]
     : o.kind === 'js' ? [{ name: 'Script JavaScript', extensions: ['js'] }] : IMG_FILTERS;
@@ -290,6 +317,9 @@ async function majAuto() {
 }
 function marquerDemarrageReussi() { try { fs.writeFileSync(MARQUEUR, new Date().toISOString() + ' ' + VERSION); } catch (e) { /* ignoré */ } }
 
+function waitGpu(ms) {
+  return new Promise((res) => { const t0 = Date.now(); const tick = () => { if (gpuStatus.ok || (gpuStatus.reason && !/initialisation/.test(gpuStatus.reason)) || Date.now() - t0 > ms) res(gpuStatus); else setTimeout(tick, 200); }; tick(); });
+}
 /* ---------- Auto-test : AstroForge.exe --selftest (moteur, formats, JPEG via Electron, démarrage de l'interface) ---------- */
 let uiReadyResolve = null;
 async function selftest() {
@@ -300,6 +330,20 @@ async function selftest() {
     await engineReady;
     const r = await callEngine('selftest', {});
     if (!r.ok) throw new Error(r.failed + ' contrôle(s) en échec');
+    try { const pv = await Video.probe(); log('Décodeur vidéo d\'Electron : ' + Object.entries(pv).map(([k, v]) => `${k} ${v ? 'oui' : 'non'}`).join(', ')); if (!pv['H.264']) throw new Error('décodeur H.264 indisponible'); }
+    catch (e) { throw new Error('vidéo : ' + e.message); }
+    const sample = path.join(TMP_DIR, 'selftest_video.mp4');
+    if (process.env.ASTROFORGE_TEST_MP4 && fs.existsSync(process.env.ASTROFORGE_TEST_MP4)) {
+      const rv = await Video.convertToSer(process.env.ASTROFORGE_TEST_MP4, path.join(TMP_DIR, 'selftest_video.ser'), { log });
+      log(`✓ MP4 décodé : ${rv.frames} images`);
+    }
+    void sample;
+    const g = await waitGpu(15000);
+    log('Carte graphique : ' + (g.ok ? `${g.description || g.architecture || g.vendor}${g.software ? ' (logiciel)' : ''}` : 'non utilisée — ' + g.reason));
+    if (g.ok) {
+      const t = await callEngine('selftestGpu', {});
+      if (!t.ok) throw new Error('carte graphique : résultats différents du processeur');
+    }
     const uiReady = new Promise(res => { uiReadyResolve = res; });
     createWindow(false);
     await Promise.race([uiReady, new Promise((_, rej) => setTimeout(() => rej(new Error("l'interface ne s'est pas initialisée")), 60000))]);
@@ -323,6 +367,9 @@ app.on('second-instance', (e, argv) => {
 });
 if (IS_WIN) app.setAppUserModelId('fr.astroforge.app');
 app.commandLine.appendSwitch('lang', 'fr-FR');
+// tests sans carte graphique : autoriser le rendu WebGPU logiciel (SwiftShader)
+if (process.env.ASTROFORGE_GPU_SOFT) app.commandLine.appendSwitch('enable-unsafe-webgpu');
+if (process.platform === 'linux' && CONFIG.gpu !== 'off') app.commandLine.appendSwitch('enable-unsafe-webgpu');
 app.whenReady().then(() => {
   log(`Démarrage d'AstroForge ${VERSION} · Electron ${ELECTRON_V} · données : ${DATA_DIR}`);
   // nettoyage des fichiers temporaires d'une session précédente
@@ -335,4 +382,5 @@ app.whenReady().then(() => {
   setTimeout(majAuto, 20000); setInterval(majAuto, 6 * 3600 * 1000);
 });
 app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { try { Video.closeDecoder(); if (gpuWin && !gpuWin.isDestroyed()) gpuWin.destroy(); } catch (e) { /* ignoré */ } });
 app.on('will-quit', () => { try { engine && engine.kill(); } catch (e) { /* ignoré */ } });

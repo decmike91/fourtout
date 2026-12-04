@@ -1,7 +1,7 @@
 {
   "name": "astroforge",
   "productName": "AstroForge",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "AstroForge — traitement d'images astronomiques (application Electron autonome)",
   "main": "src/main/main.js",
   "author": {
@@ -11,7 +11,7 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/test_core.js && node test/test_tools.js && node test/test_updater.js && node test/test_installation_windows.js",
+    "test": "node test/test_core.js && node test/test_tools.js && node test/test_media.js && node test/test_updater.js && node test/test_installation_windows.js",
     "test:ui": "xvfb-run -a node test/ui_smoke.js",
     "build:win": "electron-builder --win dir --x64 --publish never",
     "build:linux": "electron-builder --linux dir --x64 --publish never"

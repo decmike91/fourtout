@@ -101,7 +101,7 @@ async function run(opts, { load = IO.load, progress = () => {}, log = () => {}, 
       }
       transforms.push(M);
       if (driz) driz.add(im, M, wts[k]);
-      else aligned.add(i === refI ? im : Img.warp(im, M, { method: opts.interp || 'bicubique', fill: NaN }), wts[k]);
+      else aligned.add(i === refI ? im : await (opts.warpFn || ((a, b, o) => Img.warp(a, b, o)))(im, M, { method: opts.interp || 'bicubique', fill: NaN }), wts[k]);
       n++;
       step('Alignement', k + 1, useIdx.length);
     }

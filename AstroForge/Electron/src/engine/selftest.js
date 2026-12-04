@@ -62,6 +62,32 @@ async function run({ log = () => {} } = {}) {
     ok(nf === Fin.FILTERS.length, `${nf} filtres de finition exécutés`);
     const ngc = require('../core/astrometry').loadNgc();
     ok(ngc.length > 1000, `catalogue OpenNGC : ${ngc.length} objets`);
+    // RAW : DNG à matrice de Bayer décodé par LibRaw
+    {
+      const Raw = require('../core/raw'); const w = 64, h = 48, v = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) v[y * w + x] = ((y & 1) * 2 + (x & 1)) * 10000 + 1000;
+      const pd = path.join(dir, 'test.dng'); Raw.writeTestDng(pd, w, h, v, 'GBRG', { exposure: 120 });
+      const im = await IO.load(pd);
+      ok(im.w === w && im.meta.bayer === 'GBRG' && Math.abs(im.ch[0][1] * 65535 - 11000) < 1 && im.meta.header.EXPTIME === 120, 'RAW (DNG via LibRaw) : données brutes, motif Bayer et pose');
+    }
+    // AVI non compressé
+    {
+      const { writeAvi, AviReader } = require('../core/avi');
+      const fr = [0, 1, 2].map(i => { const im = Img.create(64, 48, 3); for (let q = 0; q < 64 * 48; q++) { im.ch[0][q] = ((q + i) % 64) / 63; im.ch[1][q] = 0.5; im.ch[2][q] = 0.25; } return im; });
+      const pa = path.join(dir, 'test.avi'); writeAvi(pa, fr);
+      const r = new AviReader(pa), f1 = r.frame(1); r.close();
+      ok(r.count === 3 && Math.abs(f1.ch[0][5] - fr[1].ch[0][5]) < 0.01 && Math.abs(f1.ch[2][100] - 0.25) < 0.01, 'vidéo AVI non compressée');
+    }
+    // dérotation : planète synthétique tournée de 10 minutes
+    {
+      const Der = require('../core/derotation'), per = Der.PLANETS['Jupiter (Système II)'].period, f = 0.06487;
+      const make = (t) => { const im = Img.create(200, 180, 1), G = Der.makeGeom({ cx: 100, cy: 90, R: 70, P: 10 }, f, false), om = 2 * Math.PI * t / (per * 3600);
+        for (let y = 0; y < 180; y++) for (let x = 0; x < 200; x++) { const [X, Y] = G.toSphere(x, y), r2 = X * X + Y * Y; if (r2 >= 1) { im.ch[0][y * 200 + x] = 0.02; continue; } const Z = Math.sqrt(1 - r2), lat = Math.asin(Y), lon = Math.atan2(X, Z) - om; im.ch[0][y * 200 + x] = (0.5 + 0.2 * Math.sin(lat * 9) + 0.15 * Math.cos(lon * 6)) * Math.sqrt(Z); }
+        return im; };
+      const A = make(0), B = make(600), r = Der.derotate(B, -600, { geomIn: { cx: 100, cy: 90, R: 70, P: 10 }, period: per, f, limb: 0.5 });
+      let e0 = 0, e1 = 0, n = 0; for (let y = 50; y < 130; y++) for (let x = 60; x < 140; x++) { const q = y * 200 + x; e0 += Math.abs(A.ch[0][q] - B.ch[0][q]); e1 += Math.abs(A.ch[0][q] - r.image.ch[0][q]); n++; }
+      ok(e1 / n < 0.002 && e0 / n > 0.01, `dérotation planétaire (écart ${(e0 / n).toFixed(4)} → ${(e1 / n).toFixed(5)})`);
+    }
     // planétaire : petite vidéo SER
     const frames = [];
     for (let i = 0; i < 12; i++) {
@@ -77,4 +103,22 @@ async function run({ log = () => {} } = {}) {
   lines.forEach(l => log(l));
   return { ok: failed === 0, failed, lines };
 }
-module.exports = { run };
+/* concordance carte graphique / processeur */
+async function runGpu({ log = () => {}, gpu }) {
+  const F = require('../core/filters'), lines = []; let failed = 0;
+  const ok = (c, m) => { lines.push((c ? '✓ ' : '✗ ') + m); if (!c) failed++; };
+  const w = 301, h = 203, a = new Float32Array(w * h), r = rng(9);
+  for (let i = 0; i < a.length; i++) a[i] = 0.2 + 0.6 * r();
+  const diff = (x, y) => { let m = 0; for (let i = 0; i < x.length; i++) { const d = Math.abs(x[i] - y[i]); if (d === d && d > m) m = d; else if ((x[i] !== x[i]) !== (y[i] !== y[i])) m = Infinity; } return m; };
+  const T = async (name, g, c, tol = 2e-5) => { const t = Date.now(); try { const d = diff(await g(), c()); ok(d <= tol, `GPU ${name} (écart ${d.toExponential(1)}, ${Date.now() - t} ms)`); } catch (e) { ok(false, `GPU ${name} : ${e.message}`); } };
+  await T('flou gaussien', () => gpu.call('gaussian', { a, w, h, sigma: 2.5 }), () => F.gaussian(a, w, h, 2.5));
+  await T('ondelettes', async () => { const l = await gpu.call('atrous', { a, w, h, levels: 6 }); return F.atrousRecompose(l, [2, 1.5, 1, 1, 1, 1], [0.5]); }, () => F.atrousRecompose(F.atrous(a, w, h, 6), [2, 1.5, 1, 1, 1, 1], [0.5]));
+  await T('déconvolution', () => gpu.call('rl', { a, w, h, sigma: 1.2, iterations: 8 }), () => F.richardsonLucy(a, w, h, 1.2, 8), 1e-4);
+  await T('médian', () => gpu.call('median', { a, w, h, r: 2, iterations: 2 }), () => F.median(F.median(a, w, h, 2), w, h, 2), 0);
+  await T('bilatéral', () => gpu.call('bilateral', { a, w, h, sigmaS: 2, sigmaR: 0.1 }), () => F.bilateral(a, w, h, 2, 0.1), 1e-5);
+  const M = [0.998, -0.05, 3.3, 0.05, 0.998, -2.7], inv = Img.invertAffine(M), im = { w, h, c: 1, ch: [a], meta: {} };
+  for (const m of ['bicubique', 'lanczos', 'bilinéaire']) await T('rééchantillonnage ' + m, () => gpu.call('warp', { a, sw: w, sh: h, w, h, inv, method: m }), () => Img.warp(im, M, { method: m, fill: NaN }).ch[0], 1e-4);
+  lines.forEach(l => log(l));
+  return { ok: failed === 0, failed, lines };
+}
+module.exports = { run, runGpu };

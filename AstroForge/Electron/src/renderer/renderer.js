@@ -1,7 +1,7 @@
 'use strict';
 /* AstroForge — interface */
 /* window.af : pont vers le processus principal (preload) */
-let INFO = null, CONFIG = null, OPTS = null, FILTERS = null;
+let INFO = null, CONFIG = null, OPTS = null, FILTERS = null, PLANETS = [];
 const State = { docs: [], cur: null, lastRows: null };
 
 /* ======================= documents ======================= */
@@ -201,6 +201,8 @@ const Planet = (() => {
       field("Taille des points d'alignement (px)", o.ap = number(48, { min: 16, max: 256, step: 8 })),
       field('Méthode', o.method = dropdown(['Moyenne', 'Sigma-clipping', 'Médiane'], 'Moyenne')),
       field('Taille de la zone (0 = auto)', o.size = number(0, { min: 0, max: 4096, step: 64 })),
+      field('Dérotation des trames', o.drPlanet = dropdown([['Aucune', T('Aucune')], ...PLANETS.map(p => [p, p])], 'Aucune')),
+      el('p', {}, LANG === 'en' ? 'For long captures (Jupiter > 1–2 min): every frame is derotated to the mean time (SER timestamps; AVI: estimated from the file date).' : "Pour les longues captures (Jupiter au-delà de 1 à 2 min) : chaque trame est dérotée vers l'instant moyen (horodatage SER ; AVI : estimé d'après la date du fichier)."),
       el('div', { class: 'ligne' }, el('button', { class: 'principal', onclick: run }, T('Empiler la vidéo'))));
     const after = el('div', { class: 'carte' }, el('h3', {}, T('Après empilement')),
       el('div', { class: 'ligne' },
@@ -218,13 +220,57 @@ const Planet = (() => {
       field('Délai (1/100 s)', o.delay = number(20, { min: 2, max: 500, step: 1 })),
       field('Taille max (px)', o.gsize = number(800, { min: 64, max: 4000, step: 16 })),
       el('div', { class: 'ligne' }, el('button', { onclick: makeGif }, T('Créer le GIF…'))));
-    P.append(src, opts, after, gif);
+    // dérotation d'images (WinJUPOS)
+    o.drItems = []; o.drTable = el('div');
+    const der = el('details', { class: 'carte' }, el('summary', {}, T('Dérotation d\'images (WinJUPOS)')),
+      el('p', {}, LANG === 'en' ? 'Derotates images taken at different times to a common instant, then stacks them (or keeps them separate, e.g. R, G, B before composition). Times come from the planetary stack, DATE-OBS or the WinJUPOS file name, and can be edited.'
+        : "Ramène des images prises à des instants différents au même instant, puis les empile (ou les garde séparées, par exemple R, V, B avant composition). Les instants viennent de l'empilement planétaire, de DATE-OBS ou du nom WinJUPOS, et sont modifiables."),
+      o.drDocs = el('div', { class: 'liste' }), o.drFiles = fileList('Images ou fichiers'),
+      el('div', { class: 'ligne' }, el('button', { onclick: derotLoad }, T('Lire les instants'))), o.drTable,
+      field('Planète', o.drPl2 = dropdown([...PLANETS.map(p => [p, p]), ['Personnalisée', T('Période personnalisée')]], PLANETS[0])),
+      field('Période (h)', o.drPer = number('', { min: 1, max: 2000, step: 0.0001 })),
+      field('Latitude du centre De (°)', o.drDe = number(0, { min: -30, max: 30, step: 0.1 })),
+      field('Angle du pôle P (°)', o.drP = el('input', { value: 'auto', placeholder: 'auto ou degrés' })),
+      field('Compensation du limbe', o.drLimb = number(0.5, { min: 0, max: 1.5, step: 0.05 })),
+      field('Instant de référence (UT)', o.drT0 = el('input', { placeholder: LANG === 'en' ? 'mean (empty) or 2026-12-04T03:15:00' : 'moyen (vide) ou 2026-12-04T03:15:00' })),
+      field('Résultat', o.drMode = dropdown([['Moyenne', T('Empilement')], ['Séparées', T('Images séparées')]], 'Moyenne')),
+      o.drMirror = check('Images en miroir (est à droite)', false),
+      el('div', { class: 'ligne' }, el('button', { class: 'principal', onclick: derotRun }, T('Dérotater'))));
+    P.append(src, opts, after, der, gif);
     refreshGifDocs();
   }
   function refreshGifDocs() {
-    if (!o.gifDocs) return;
-    o.gifDocs.innerHTML = '';
-    for (const d of State.docs) { const c = check(d.name, false); c.input.value = d.id; o.gifDocs.append(el('div', {}, c)); }
+    for (const box of [o.gifDocs, o.drDocs]) {
+      if (!box) continue;
+      const was = new Set($$('input', box).filter(i => i.checked).map(i => i.value));
+      box.innerHTML = '';
+      for (const d of State.docs) { const c = check(d.name, was.has(String(d.id))); c.input.value = d.id; box.append(el('div', {}, c)); }
+    }
+  }
+  async function derotLoad() {
+    const ids = $$('input', o.drDocs).filter(i => i.checked).map(i => Number(i.value));
+    const items = await job(T('Lire les instants'), () => E('derotItems', { docs: ids, paths: o.drFiles.files }));
+    if (!items) return;
+    o.drItems = items; o.drTable.innerHTML = '';
+    for (const it of items) {
+      const inp = el('input', { value: it.time ? it.time.slice(0, 19) : '', placeholder: 'AAAA-MM-JJTHH:MM:SS', style: 'width:170px' });
+      inp.addEventListener('change', () => { it.time = inp.value ? new Date(inp.value + (/[Z+]/.test(inp.value.slice(10)) ? '' : 'Z')).toISOString() : null; });
+      o.drTable.append(el('div', { class: 'ligne petit' }, el('span', { style: 'flex:1;overflow:hidden;text-overflow:ellipsis' }, it.name), inp));
+    }
+    if (items.some(i => !i.time)) toast(LANG === 'en' ? 'Some times are unknown: enter them (UT).' : 'Certains instants sont inconnus : saisissez-les (UT).');
+  }
+  async function derotRun() {
+    if (!o.drItems.length) await derotLoad();
+    if (!o.drItems || o.drItems.length < 1) { toast(LANG === 'en' ? 'Choose images first.' : "Choisissez d'abord des images."); return; }
+    const custom = o.drPl2.value === 'Personnalisée';
+    const pv = o.drP.value.trim();
+    const t0 = o.drT0.value.trim();
+    const args = { items: o.drItems, planet: custom ? null : o.drPl2.value, period: custom || o.drPer.value ? Number(o.drPer.value) || null : null,
+      De: Number(o.drDe.value) || 0, P: !pv || /^auto/i.test(pv) ? 'auto' : Number(pv.replace(',', '.')), limb: Number(o.drLimb.value), mode: o.drMode.value,
+      mirror: o.drMirror.input.checked, t0: t0 ? new Date(t0 + (/[Z+]/.test(t0.slice(10)) ? '' : 'Z')).toISOString() : null };
+    const r = await job(T('Dérotater'), () => E('derotate', args));
+    if (!r) return;
+    if (r.docs) r.docs.forEach(added); else added(r.doc);
   }
   async function openVideo(p) {
     p = p || await af.open({ multi: true, kind: 'video', title: T('Ouvrir une vidéo SER ou des images…') });
@@ -250,7 +296,8 @@ const Planet = (() => {
   }
   async function run() {
     if (!paths) { toast(LANG === 'en' ? 'Open a video first.' : "Ouvrez d'abord une vidéo."); return; }
-    const opts = { keepPercent: Number(o.keep.value), align: o.align.value, apSize: Number(o.ap.value), method: o.method.value, bayer: o.bayer.value, size: Number(o.size.value) || undefined };
+    const opts = { keepPercent: Number(o.keep.value), align: o.align.value, apSize: Number(o.ap.value), method: o.method.value, bayer: o.bayer.value, size: Number(o.size.value) || undefined,
+      derotate: o.drPlanet.value !== 'Aucune' ? { planet: o.drPlanet.value, P: 'auto', De: Number(o.drDe ? o.drDe.value : 0) } : null };
     const r = await job(T('Empiler la vidéo'), () => E('planetary', { paths, opts }), { cancel: true });
     paths = null; o.name.textContent = '—'; o.canvas.getContext('2d').clearRect(0, 0, o.canvas.width, o.canvas.height);
     if (!r) return;
@@ -586,7 +633,16 @@ const Config = (() => {
     const data = el('div', { class: 'carte' }, el('h3', {}, T('Dossier des données')), el('p', {}, INFO.data),
       el('div', { class: 'ligne' }, el('button', { onclick: () => af.openPath(INFO.data) }, T('Ouvrir le dossier'))),
       el('p', {}, `AstroForge ${INFO.version} · Electron ${INFO.electron} · ${INFO.cpus} CPU · ${(INFO.mem / 1073741824).toFixed(1)} Go`));
-    P.append(el('h2', {}, T('Configuration')), lang, prof, data);
+    const gst = el('div', { class: 'doux' }, '…'), bench = el('div', { class: 'doux' });
+    const gpu = el('div', { class: 'carte' }, el('h3', {}, T('Carte graphique (WebGPU)')),
+      field('Utilisation', dropdown([['auto', LANG === 'en' ? 'automatic (if a GPU is available)' : 'automatique (si une carte est disponible)'], ['off', LANG === 'en' ? 'disabled (processor only)' : 'désactivée (processeur seul)']], CONFIG.gpu === 'off' ? 'off' : 'auto',
+        async v => { await af.gpuSet(v); CONFIG.gpu = v; setTimeout(refreshGpu, 1500); })), gst,
+      el('p', {}, LANG === 'en' ? 'Accelerated: deconvolution, wavelets, unsharp mask, median and bilateral denoising, and frame resampling during deep-sky stacking. Same results as the processor; automatic fallback.'
+        : "Accélérés : déconvolution, ondelettes, masque flou, débruitages médian et bilatéral, et rééchantillonnage des images pendant l'empilement du ciel profond. Mêmes résultats que le processeur ; repli automatique."),
+      el('div', { class: 'ligne' }, el('button', { onclick: async () => { bench.textContent = '…'; const r = await job(T('Test de vitesse'), () => E('gpuBench', { size: 2048 })); if (r) bench.textContent = `Richardson-Lucy 2048×2048, 10 it. : ${LANG === 'en' ? 'processor' : 'processeur'} ${r.cpu} ms` + (r.gpu != null ? ` — GPU ${r.gpu} ms (×${(r.cpu / r.gpu).toFixed(1)}, ${LANG === 'en' ? 'max diff.' : 'écart max'} ${r.maxDiff.toExponential(1)})` : ` — ${LANG === 'en' ? 'GPU not available' : 'carte graphique non disponible'}`); } }, T('Test de vitesse'))), bench);
+    async function refreshGpu() { const s2 = await E('gpuStatus', {}); gst.innerHTML = s2.ok && s2.enabled ? `<span class="ok">✓ ${esc(s2.description || s2.architecture || s2.vendor || 'WebGPU')}${s2.software ? ' (logiciel)' : ''}</span>` : `<span class="err">${esc(s2.reason || (LANG === 'en' ? 'disabled' : 'désactivée'))}</span>`; }
+    refreshGpu();
+    P.append(el('h2', {}, T('Configuration')), lang, prof, gpu, data);
   }
   return { build };
 })();
@@ -641,12 +697,13 @@ function buildHelp() {
 <h2>AstroForge ${esc(INFO.version)} — aide</h2>
 <p>AstroForge traite les images astronomiques : empilement du ciel profond, empilement planétaire, finition, outils. Tout le calcul se fait dans l'application (aucun programme externe). Les images restent en 32 bits flottants du début à la fin ; l'affichage est seulement étiré pour l'écran (case « Étirement d'affichage »).</p>
 <h3>Visionneuse</h3><ul><li>Molette : zoom autour du curseur ; glisser : déplacer ; double-clic ou <kbd>Ctrl+0</kbd> : ajuster ; <kbd>Ctrl+1</kbd> : 100 %.</li>
-<li>La barre du haut affiche la valeur des pixels et, si l'image est résolue, les coordonnées célestes.</li><li>Glissez des fichiers dans la fenêtre pour les ouvrir. Formats : FITS, XISF, TIFF, PNG, JPEG, BMP, WebP ; vidéos SER.</li></ul>
+<li>La barre du haut affiche la valeur des pixels et, si l'image est résolue, les coordonnées célestes.</li><li>Glissez des fichiers dans la fenêtre pour les ouvrir. Formats : FITS, XISF, TIFF, PNG, JPEG, BMP, WebP, RAW d'appareils photo (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF… décodés par LibRaw, données brutes du capteur) ; vidéos SER, AVI, MP4, MOV.</li>
+<li>Carte graphique : les filtres lourds et le rééchantillonnage de l'empilement utilisent la carte graphique (WebGPU) quand elle est disponible (Configuration).</li></ul>
 <h3>Ciel profond</h3><ol><li>« Importer une session » trie un dossier (lumières, darks, flats, darks de flat, offsets) d'après l'en-tête ou le nom des fichiers, ou ajoutez les fichiers à la main.</li>
 <li>« Analyser les brutes » mesure étoiles, FWHM, excentricité, fond, bruit et SNR, et signale les images aberrantes (nuages, traînées, mise au point).</li>
 <li>« Empiler » : masters, calibration (dark optimisé, correction cosmétique), dématriçage, alignement sur les étoiles (triangles, rotation et miroir compris) ou par corrélation de phase, normalisation, pondération et rejet (sigma-clipping, winsorisé, etc.), ou drizzle. La meilleure image sert de référence.</li>
 <li>Le résultat s'ouvre comme une nouvelle image (en-tête : NCOMBINE, pose totale, dates…). Passez ensuite à la Finition.</li></ol>
-<h3>Planétaire</h3><p>Ouvrez une vidéo SER (ou une série d'images), réglez le pourcentage d'images retenues (classées par netteté), l'alignement global ou multipoint (points d'alignement locaux contre la turbulence), puis « Empiler la vidéo ». Ensuite : ondelettes (Finition), alignement R/V/B, enregistrement au nom WinJUPOS (AAAA-MM-JJ-HHMM_D-Obs-Filtre) et animation GIF.</p>
+<h3>Planétaire</h3><p>Ouvrez une vidéo SER, AVI (non compressée, MJPEG, H.264) ou MP4/MOV (décodée par Electron puis convertie en SER), ou une série d'images, réglez le pourcentage d'images retenues (classées par netteté), l'alignement global ou multipoint (points d'alignement locaux contre la turbulence), puis « Empiler la vidéo ». Option « Dérotation des trames » pour les longues captures. Ensuite : ondelettes (Finition), alignement R/V/B, enregistrement au nom WinJUPOS (AAAA-MM-JJ-HHMM_D-Obs-Filtre), dérotation d'images (plusieurs empilements ramenés au même instant, ou couches R, V, B avant composition) et animation GIF.</p>
 <h3>Finition</h3><p>Choisissez un filtre : l'aperçu en direct s'affiche sur la partie visible de l'image (zoomez pour juger à 100 %). « Appliquer » modifie l'image ; <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> annulent et rétablissent (12 niveaux). Un masque (luminance, étoiles, plage…) limite l'effet. Ordre conseillé : gradient → neutralisation du fond → étalonnage des couleurs → étirement → saturation, contraste, netteté, bruit.</p>
 <h3>Outils</h3><ul><li>Composition : palettes bande étroite (HOO, SHO…), RVB, LRGB ; les couches sont alignées sur les étoiles.</li><li>Mosaïque, comète (empilement sur le noyau), empilement en direct (surveillance d'un dossier).</li>
 <li>Astrométrie : centre approximatif (en-tête ou saisie), échelle (profil d'instrument), catalogue CSV ou téléchargement Gaia DR3 ; l'image résolue reçoit un WCS (enregistré dans le FITS) et peut être annotée avec OpenNGC.</li>
@@ -655,9 +712,9 @@ function buildHelp() {
 <h3>Données</h3><p>Réglages, journal, catalogues et fichiers temporaires : <code>${esc(INFO.data)}</code>.</p>` : `
 <h2>AstroForge ${esc(INFO.version)} — help</h2>
 <p>AstroForge processes astronomical images: deep-sky stacking, planetary stacking, finishing and tools. All computation happens inside the application. Images stay 32-bit float; only the display is stretched ("Display stretch").</p>
-<h3>Viewer</h3><ul><li>Wheel: zoom at cursor; drag: pan; double-click or <kbd>Ctrl+0</kbd>: fit; <kbd>Ctrl+1</kbd>: 100%.</li><li>Drop files on the window to open them. Formats: FITS, XISF, TIFF, PNG, JPEG, BMP, WebP; SER videos.</li></ul>
+<h3>Viewer</h3><ul><li>Wheel: zoom at cursor; drag: pan; double-click or <kbd>Ctrl+0</kbd>: fit; <kbd>Ctrl+1</kbd>: 100%.</li><li>Drop files on the window to open them. Formats: FITS, XISF, TIFF, PNG, JPEG, BMP, WebP, camera RAW (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2… via LibRaw); SER, AVI, MP4, MOV videos.</li><li>GPU: heavy filters and stacking resampling use the graphics card (WebGPU) when available (Settings).</li></ul>
 <h3>Deep sky</h3><p>Import a session folder (or add files), analyze frames, then Stack: masters, calibration, debayering, star registration, normalization, weighting and rejection, or drizzle.</p>
-<h3>Planetary</h3><p>Open a SER video, choose the percentage of frames kept and global or multi-point alignment, then stack. Then wavelets, R/G/B alignment, WinJUPOS naming and GIF.</p>
+<h3>Planetary</h3><p>Open a SER, AVI or MP4/MOV video (frame derotation available for long captures), choose the percentage of frames kept and global or multi-point alignment, then stack. Then wavelets, R/G/B alignment, WinJUPOS naming, image derotation (WinJUPOS-style) and GIF.</p>
 <h3>Finishing</h3><p>Pick a filter: the live preview shows the visible area. Apply changes the image; Ctrl+Z / Ctrl+Y undo and redo. Masks restrict the effect.</p>
 <h3>Tools</h3><p>Color composition (narrowband palettes, RGB, LRGB), mosaic, comet, live stacking, plate solving (CSV catalog or Gaia DR3 download) and OpenNGC annotation, light curve, solar tools, JavaScript scripts.</p>
 <h3>Data</h3><p>Settings, log, catalogs and temporary files: <code>${esc(INFO.data)}</code>.</p>`}</div>`;
@@ -672,7 +729,7 @@ function rebuild() {
 async function init() {
   INFO = await af.info(); CONFIG = INFO.config; LANG = CONFIG.lang || 'fr';
   $('#version').textContent = INFO.version;
-  OPTS = await E('options', {}); FILTERS = await E('filters', {});
+  OPTS = await E('options', {}); FILTERS = await E('filters', {}); PLANETS = await E('planets', {});
   rebuild();
   for (const b of $$('.onglet')) b.addEventListener('click', () => switchTab(b.dataset.tab));
   $('#b-open').onclick = () => openFiles();

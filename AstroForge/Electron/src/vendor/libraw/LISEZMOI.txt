@@ -1,0 +1,8 @@
+LibRaw (https://www.libraw.org) compilé en WebAssembly par le projet libraw-wasm
+(https://github.com/ybouane/LibRaw-Wasm, licence ISC, version 1.6.0).
+
+LibRaw est distribué sous la licence LGPL 2.1 (fichier LICENSE.LGPL) ou CDDL 1.0, au choix.
+AstroForge l'utilise sans modification ; seul l'enveloppe JavaScript a été convertie en
+module CommonJS (remplacement de import.meta.url / export par __filename / module.exports).
+Le module WebAssembly (libraw.wasm) peut être remplacé par une autre compilation de LibRaw
+offrant la même interface.

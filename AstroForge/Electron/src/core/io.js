@@ -8,11 +8,12 @@ const Fits = require('./fits');
 const Xisf = require('./xisf');
 const Tiff = require('./tiff');
 const Png = require('./png');
+const Raw = require('./raw');
 
-const EXT_IMAGES = ['.fits', '.fit', '.fts', '.xisf', '.tif', '.tiff', '.png', '.jpg', '.jpeg', '.bmp', '.webp'];
+const EXT_IMAGES = ['.fits', '.fit', '.fts', '.xisf', '.tif', '.tiff', '.png', '.jpg', '.jpeg', '.bmp', '.webp', ...Raw.EXT_RAW];
 const EXT_FITS = ['.fits', '.fit', '.fts'];
 const EXT_NATIVE = ['.jpg', '.jpeg', '.bmp', '.webp', '.gif'];
-const EXT_VIDEO = ['.ser'];
+const EXT_VIDEO = ['.ser', '.avi', '.mp4', '.mov', '.m4v', '.mkv', '.webm'];
 
 let external = { decode: null, encode: null };
 function setExternal(fns) { external = Object.assign(external, fns); }
@@ -27,6 +28,7 @@ async function load(p) {
   else if (e === '.xisf') img = Xisf.read(fs.readFileSync(p));
   else if (e === '.tif' || e === '.tiff') img = Tiff.read(fs.readFileSync(p));
   else if (e === '.png') img = Png.read(fs.readFileSync(p));
+  else if (Raw.isRaw(p)) img = await Raw.read(p);
   else if (EXT_NATIVE.includes(e)) {
     if (!external.decode) throw new Error('format ' + e + ' : décodeur indisponible');
     const { rgba, w, h } = await external.decode(p);
@@ -84,6 +86,7 @@ function readHeader(p) {
       while ((m = re.exec(xml))) { let v = m[2].trim(); if (/^'.*'$/.test(v)) v = v.slice(1, -1).trim(); else if (v !== '' && !isNaN(Number(v))) v = Number(v); if (!(m[1] in out)) out[m[1]] = v; }
       return out;
     }
+    if (Raw.isRaw(p)) return Raw.readHeader(p);
   } catch (err) { /* fichier illisible : en-tête vide */ }
   return {};
 }
@@ -99,4 +102,4 @@ function listImages(dir, recursive = false) {
   return out.sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
 }
 
-module.exports = { load, save, readHeader, listImages, isImage, setExternal, formatFor, EXT_IMAGES, EXT_VIDEO, EXT_NATIVE };
+module.exports = { Raw, load, save, readHeader, listImages, isImage, setExternal, formatFor, EXT_IMAGES, EXT_VIDEO, EXT_NATIVE };

@@ -1,4 +1,4 @@
-# AstroForge 3.0.0 — application Electron pour Windows
+# AstroForge 3.1.0 — application Electron pour Windows
 
 AstroForge traite les images astronomiques : ciel profond, planétaire, solaire, astrométrie, finition. Depuis la version 3, il est **entièrement écrit en JavaScript dans Electron**, comme Vecto Plans : un seul programme `AstroForge.exe`, sans Python ni autre programme lancé à côté. Il est livré en **dossier portable zippé**, sans installateur, et se met à jour depuis l'application avec un **petit fichier .zip**.
 
@@ -9,7 +9,7 @@ Il est compilé et publié par GitHub Actions sur une machine Windows, dans le d
 | Élément | Rôle |
 |---|---|
 | `AstroForge.exe` | Le programme (Electron). **Il n'est jamais remplacé par une mise à jour.** |
-| `resources\app.asar` | Tout le code d'AstroForge (interface et moteur de calcul) et le catalogue OpenNGC. Seul fichier remplacé par une mise à jour. |
+| `resources\app.asar` | Tout le code d'AstroForge (interface, moteur de calcul, décodeur RAW LibRaw en WebAssembly, calcul WebGPU) et le catalogue OpenNGC. Seul fichier remplacé par une mise à jour. |
 | `AstroForge_donnees\` | Créé au premier lancement à côté du programme : réglages, profils d'instrument, catalogues Gaia téléchargés, fichiers temporaires d'empilement, journal. |
 
 ## Installation
@@ -24,10 +24,13 @@ SmartScreen : *Informations complémentaires* → *Exécuter quand même* (le pr
 ## Utilisation
 
 - **Ciel profond** : « Importer une session (dossier) » trie lumières, darks, flats, darks de flat et offsets ; « Analyser les brutes » mesure chaque image ; « Empiler » calibre, aligne et combine. Le résultat s'ouvre comme une nouvelle image.
-- **Planétaire** : ouvrez une vidéo SER, choisissez le pourcentage d'images retenues et l'alignement (global ou multipoint), empilez ; ensuite ondelettes, alignement R/V/B, nom WinJUPOS, GIF.
+- **Fichiers RAW** d'appareils photo (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF…) : décodés par LibRaw (inclus, en WebAssembly). Pour les capteurs à matrice de Bayer, ce sont les données brutes du capteur (non dématricées) : calibration puis dématriçage comme pour les FITS de caméras couleur. Pose, ISO, date et appareil sont repris dans l'en-tête.
+- **Planétaire** : ouvrez une vidéo SER, AVI (non compressée, Y800, Bayer, YUY2, MJPEG ; H.264) ou MP4/MOV (décodée par Electron puis convertie en SER temporaire), choisissez le pourcentage d'images retenues et l'alignement (global ou multipoint), empilez ; option « Dérotation des trames » pour les longues captures. Ensuite ondelettes, alignement R/V/B, nom WinJUPOS, GIF.
+- **Dérotation d'images** (onglet Planétaire, façon WinJUPOS) : plusieurs empilements, ou des couches R, V, B prises l'une après l'autre, ramenés au même instant (Jupiter systèmes I/II/III, Saturne, Mars, période libre). Les instants viennent de l'empilement, de DATE-OBS ou du nom WinJUPOS et se corrigent à la main. Le disque, le rayon et l'angle du pôle sont mesurés automatiquement (ou saisis).
 - **Finition** : 25 filtres avec aperçu en direct sur la zone visible, masques, géométrie, annuler/rétablir (Ctrl+Z / Ctrl+Y), export FITS/XISF/TIFF/PNG/JPEG.
 - **Outils** : composition HOO/SHO/RVB/LRGB, mosaïque, comète, empilement en direct, astrométrie (catalogue CSV ou téléchargement Gaia DR3) et annotation OpenNGC, courbe de lumière, outils solaires, scripts JavaScript.
-- **Configuration** : langue (français/anglais), profils d'instrument (focale, pixel, observateur).
+- **Configuration** : langue (français/anglais), profils d'instrument (focale, pixel, observateur), carte graphique.
+- **Carte graphique (WebGPU)** : déconvolution, ondelettes, masque flou, débruitages médian et bilatéral et rééchantillonnage des images pendant l'empilement sont calculés sur la carte graphique quand elle est disponible (mêmes résultats que le processeur, contrôlés par l'auto-test ; repli automatique sur le processeur). « Test de vitesse » compare les deux.
 
 ## Mise à jour depuis l'application
 
@@ -41,6 +44,12 @@ Onglet **Mise à jour** :
 Si une version change le moteur Electron, la mise à jour légère est refusée avec un message clair : téléchargez alors le zip complet.
 
 Mise à jour à la main : quittez AstroForge, copiez `AstroForge\resources\app.asar` du zip de mise à jour dans le dossier `resources` de l'installation, relancez.
+
+## Composants tiers
+
+- LibRaw (LGPL 2.1 / CDDL 1.0) compilé en WebAssembly (libraw-wasm, ISC) : `src/vendor/libraw`.
+- mp4box.js (BSD-3, GPAC) pour lire les MP4/MOV ; jpeg-js (BSD-3) pour le MJPEG des AVI.
+- Catalogue OpenNGC (CC-BY-SA 4.0).
 
 ## Dépannage
 

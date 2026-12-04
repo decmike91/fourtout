@@ -77,6 +77,45 @@ async function fixtures(dir) {
     const out = path.join(FIX, 'resultat.fits');
     await win.evaluate((p) => window.af.engine('save', { doc: State.cur.id, path: p }), out);
     ok(fs.existsSync(out) && fs.statSync(out).size > 400 * 300 * 4, 'résultat enregistré en FITS');
+    // RAW : DNG ouvert par le moteur
+    {
+      const Raw = require('../src/core/raw'), w = 96, h = 64, v = new Float32Array(w * h);
+      for (let i = 0; i < v.length; i++) v[i] = 2000 + (i % 97) * 300;
+      const dng = Raw.writeTestDng(path.join(FIX, 'brute.dng'), w, h, v, 'RGGB');
+      const info = await win.evaluate((p) => window.af.engine('open', { path: p }), dng);
+      ok(info.w === w && info.bayer === 'RGGB', 'RAW (DNG) ouvert : matrice de Bayer RGGB');
+    }
+    // vidéo MP4 (décodeur d'Electron) → empilement planétaire avec dérotation demandée
+    {
+      const mp4 = path.join(__dirname, 'fixtures', 'test_h264.mp4');
+      const v = await win.evaluate((p) => window.af.engine('videoOpen', { paths: [p] }), mp4);
+      ok(v.count === 25 && v.w === 320, `MP4 H.264 ouvert : ${v.count} images ${v.w}×${v.h}`);
+      const r = await win.evaluate((p) => window.af.engine('planetary', { paths: [p], opts: { keepPercent: 40, align: 'Global (disque entier)' } }), mp4);
+      ok(r.doc && r.kept.length === 10, 'MP4 empilé (10 meilleures images)');
+    }
+    // dérotation de deux images datées
+    {
+      const Der = require('../src/core/derotation'), Img = require('../src/core/image'), IO = require('../src/core/io');
+      const per = Der.PLANETS['Jupiter (Système II)'].period, f = 0.06487;
+      const make = (t) => { const im = Img.create(160, 140, 1), G = Der.makeGeom({ cx: 80, cy: 70, R: 50, P: 0 }, f, false), om = 2 * Math.PI * t / (per * 3600);
+        for (let y = 0; y < 140; y++) for (let x = 0; x < 160; x++) { const [X, Y] = G.toSphere(x, y), r2 = X * X + Y * Y; im.ch[0][y * 160 + x] = r2 >= 1 ? 0.02 : (0.5 + 0.2 * Math.sin(Math.asin(Y) * 9) + 0.2 * Math.cos((Math.atan2(X, Math.sqrt(1 - r2)) - om) * 5)) * Math.sqrt(Math.sqrt(1 - r2)); }
+        return im; };
+      const p1 = path.join(FIX, '2026-12-04-0200_0-Obs-R.fits'), p2 = path.join(FIX, '2026-12-04-0210_0-Obs-B.fits');
+      await IO.save(p1, make(0)); await IO.save(p2, make(600));
+      const items = await win.evaluate((ps) => window.af.engine('derotItems', { paths: ps }), [p1, p2]);
+      ok(items.every(i => i.time) && items[1].time.startsWith('2026-12-04T02:10'), 'instants lus dans les noms WinJUPOS');
+      const d = await win.evaluate((it) => window.af.engine('derotate', { items: it, planet: 'Jupiter (Système II)', P: 'auto' }), items);
+      ok(d.doc && d.t0.startsWith('2026-12-04T02:05'), 'dérotation vers l\'instant moyen (02:05 UT)');
+    }
+    // carte graphique (rendu logiciel autorisé pour le test) : déconvolution appliquée par le GPU
+    {
+      const st = await attendre(async () => { const g = await win.evaluate(() => window.af.engine('gpuStatus', {})); return g.ok ? g : null; }, 15000);
+      if (process.env.ASTROFORGE_GPU_SOFT) {
+        ok(st && st.ok, 'carte graphique initialisée (' + (st ? st.architecture : '—') + ')');
+        const b = await win.evaluate(() => window.af.engine('gpuBench', { size: 512 }));
+        ok(b.gpu != null && b.maxDiff < 1e-4, `déconvolution GPU identique au processeur (écart ${b.maxDiff && b.maxDiff.toExponential(1)})`);
+      }
+    }
     // autres onglets
     for (const t of ['planet', 'tools', 'config', 'update', 'help']) {
       await win.click(`.onglet[data-tab=${t}]`); await win.waitForTimeout(400);

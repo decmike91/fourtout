@@ -39,7 +39,7 @@ jobs:
         run: npm test
       - name: Interface réelle (Electron sous Xvfb)
         run: |
-          SHOTS=$RUNNER_TEMP/shots xvfb-run -a -s "-screen 0 1440x920x24" node test/ui_smoke.js | tee $RUNNER_TEMP/ui.log
+          SHOTS=$RUNNER_TEMP/shots ASTROFORGE_GPU_SOFT=1 xvfb-run -a -s "-screen 0 1440x920x24" node test/ui_smoke.js | tee $RUNNER_TEMP/ui.log
           grep -q "Interface : .* contrôles OK" $RUNNER_TEMP/ui.log
       - name: Captures du test d'interface
         if: always()
@@ -78,6 +78,7 @@ jobs:
         run: |
           node test/test_core.js
           node test/test_tools.js
+          node test/test_media.js
       - name: Test réel du script d'installation des mises à jour (Windows)
         run: node test/test_installation_windows.js
       - name: Compilation (electron-builder, dossier portable)
@@ -87,6 +88,8 @@ jobs:
         run: |
           $data = Join-Path $env:RUNNER_TEMP "af_donnees"
           $env:ASTROFORGE_DATA_DIR = $data
+          $env:ASTROFORGE_TEST_MP4 = (Resolve-Path "test/fixtures/test_h264.mp4").Path
+          $env:ASTROFORGE_GPU_SOFT = "1"
           $p = Start-Process -FilePath "dist/win-unpacked/AstroForge.exe" -ArgumentList "--selftest" -Wait -PassThru
           Get-Content "$data/journal.log" -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "Auto-test en échec (code $($p.ExitCode))" }
@@ -162,6 +165,8 @@ jobs:
             ## AstroForge ${{ env.VERSION }} — application Electron pour Windows
 
             AstroForge est désormais entièrement écrit en JavaScript/Electron : un seul programme, `AstroForge.exe`, sans Python ni bibliothèque externe (même structure que Vecto Plans).
+
+            Nouveautés 3.1 : fichiers RAW d'appareils photo (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF… décodés par LibRaw en WebAssembly), vidéos AVI (non compressées, MJPEG, H.264) et MP4/MOV (décodeur vidéo d'Electron), dérotation planétaire (images et trames vidéo, façon WinJUPOS), calcul sur carte graphique (WebGPU) pour la déconvolution, les ondelettes, les débruitages et l'alignement.
 
             Ciel profond (tri de session, calibration avec dark optimisé, alignement sur les étoiles, normalisation, pondération, sigma-clipping et autres rejets, drizzle), planétaire (SER, sélection par netteté, multipoint, alignement R/V/B, nommage WinJUPOS, GIF), finition (25 filtres avec aperçu en direct et masques : GHS, arcsinh, gradient, couleurs, ondelettes, déconvolution, débruitage, réduction d'étoiles…), outils (composition HOO/SHO/LRGB, mosaïque, comète, empilement en direct, astrométrie avec Gaia DR3 et annotation OpenNGC, courbe de lumière, solaire, scripts JavaScript). Formats FITS, XISF, TIFF, PNG, JPEG, SER. Interface en français et en anglais.
 
