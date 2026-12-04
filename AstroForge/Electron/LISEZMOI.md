@@ -1,4 +1,4 @@
-# AstroForge 2.1.0 — version Electron pour Windows
+# AstroForge 2.1.1 — version Electron pour Windows
 
 AstroForge (traitement d'images astronomiques : ciel profond, planétaire, solaire, astrométrie, finition, IA locale) est livré comme les autres applications Electron du projet (Vecto Plans, SPRE Terrain) : **dossier portable zippé**, sans installateur, mis à jour depuis l'application par un **petit fichier .zip**.
 
@@ -10,7 +10,7 @@ Il est compilé et publié par GitHub Actions sur une machine Windows, dans le d
 |---|---|
 | `AstroForge.exe` | Programme Electron (lanceur). **Il n'est jamais remplacé par une mise à jour.** |
 | `resources\app.asar` | Le lanceur et tout le code d'AstroForge. C'est le seul fichier remplacé par une mise à jour. |
-| `resources\python\` | Python 3.12 embarqué et ses bibliothèques (numpy, scipy, OpenCV, astropy, Qt…). Ne change qu'avec un zip complet. |
+| `resources\python\` | Python 3.12 **officiel** (python.org, programmes signés par la Python Software Foundation) et ses bibliothèques (numpy, scipy, OpenCV, astropy, Qt…). Ne change qu'avec un zip complet. |
 | `AstroForge_donnees\` | Créé au premier lancement : réglages, profils d'équipement, bibliothèque de masters, modèles IA, journal. |
 | `astroforge-cli.cmd` | Créé au premier lancement : ligne de commande d'AstroForge (`astroforge-cli.cmd --help`). |
 
@@ -20,6 +20,8 @@ Il est compilé et publié par GitHub Actions sur une machine Windows, dans le d
 2. Téléchargez `AstroForge-<version>-windows-x64.zip` dans ce dossier et décompressez-le sur place. Aucun droit administrateur n'est nécessaire.
 3. Lancez `AstroForge\AstroForge.exe`. Une petite fenêtre « Démarrage d'AstroForge… » s'affiche, puis la fenêtre d'AstroForge. La première ouverture d'une version prépare le code Python : jusqu'à une minute.
 4. Dans la petite fenêtre (ou plus tard) : **Raccourci sur le Bureau**.
+
+Seuls trois programmes sont livrés : `AstroForge.exe` (Electron, comme Vecto Plans), `python.exe` et `pythonw.exe` (signés par la Python Software Foundation). Si Norton signale encore un fichier, notez son nom exact (Sécurité → Historique).
 
 Si le fichier est déjà en quarantaine : Norton → Sécurité → Historique → Quarantaine → *Restaurer et exclure ce fichier*. SmartScreen : *Informations complémentaires* → *Exécuter quand même*. Les programmes ne sont pas signés.
 

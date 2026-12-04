@@ -1,7 +1,7 @@
 {
   "name": "astroforge",
   "productName": "AstroForge",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "AstroForge — traitement d'images astronomiques (lanceur Electron et code Python)",
   "main": "src/main/main.js",
   "author": {
@@ -29,7 +29,7 @@
   },
   "astroforge": {
     "electron": "45.6.0",
-    "runtime": "py3.12.15-r1",
+    "runtime": "py3.12-psf-r2",
     "note": "Une mise à jour par app.asar n'est acceptée que si le moteur Electron et le Python embarqué (runtime) sont identiques à ceux installés ; sinon zip complet."
   },
   "build": {

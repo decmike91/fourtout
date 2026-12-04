@@ -1,5 +1,18 @@
 # Journal des versions
 
+## 2.1.1 — Norton « Unproven.Insight » (4 décembre 2026)
+- Python embarqué remplacé par le **Python officiel de python.org** (paquet
+  NuGet) : `python.exe`, `pythonw.exe`, `python312.dll` et les modules de la
+  bibliothèque standard sont signés par la Python Software Foundation. La
+  2.1.0 utilisait un Python recompilé non signé (python-build-standalone),
+  inconnu de Norton : cause probable de la mise en quarantaine
+  « Unproven.Insight ». La signature est vérifiée à la compilation.
+- Plus aucun programme inutile : seuls `AstroForge.exe`, `python.exe` et
+  `pythonw.exe` sont livrés (pip, outils Qt Designer/Linguist/QML, uic.exe
+  retirés ; contrôlé à la compilation).
+- La 2.1.1 change le Python embarqué : installer le zip complet (la mise à
+  jour légère depuis la 2.1.0 est refusée avec un message clair).
+
 ## 2.1.0 — version Electron pour Windows (4 décembre 2026)
 - **Livraison Electron**, comme Vecto Plans et SPRE Terrain : dossier
   portable zippé `AstroForge-2.1.0-windows-x64.zip` (sans installateur, sans

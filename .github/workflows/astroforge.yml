@@ -17,10 +17,6 @@ on:
 permissions:
   contents: read
 
-env:
-  PY_VERSION: "3.12.15"
-  PBS_TAG: "20261021"
-
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -96,14 +92,17 @@ jobs:
           "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Test réel du script d'installation des mises à jour (Windows)
         run: node test/test_installation_windows.js
-      - name: Python embarqué (python-build-standalone + dépendances)
+      - name: Python embarqué (Python officiel signé python.org + dépendances)
         shell: pwsh
-        run: ./tools/build_runtime.ps1 -PyVersion $env:PY_VERSION -PbsTag $env:PBS_TAG
+        run: ./tools/build_runtime.ps1 -PySeries "3.12"
       - name: Code Python d'AstroForge (app.asar) et interfaces pré-générées
         shell: bash
         env:
           PYTHON: runtime/python/python.exe
-        run: bash tools/prepare_py.sh "$UIC"
+        run: |
+          bash tools/prepare_py.sh "$UIC"
+          # interfaces pré-générées : uic.exe n'est plus nécessaire (un programme de moins à livrer)
+          rm -f "$UIC"
       - name: Compilation (electron-builder, dossier portable)
         run: npm run build:win
       - name: Auto-test sur Windows (AstroForge.exe --selftest)
@@ -149,8 +148,13 @@ jobs:
           Write-Host "Chemin le plus long dans le zip : $($long.Maximum) caractères"
           if ($long.Maximum -gt 165) { throw "Chemin trop long ($($long.Maximum))" }
           Get-ChildItem package/AstroForge | Select-Object Name, Length
-          Write-Host "Programmes .exe livrés :"
-          Get-ChildItem package/AstroForge -Recurse -Filter *.exe | ForEach-Object { $_.FullName.Substring($base) }
+          Write-Host "Programmes .exe livrés (signature) :"
+          Get-ChildItem package/AstroForge -Recurse -Filter *.exe | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            "{0}  [{1}{2}]" -f $_.FullName.Substring($base), $s.Status, $(if ($s.SignerCertificate) { " — " + $s.SignerCertificate.Subject.Split(",")[0] } else { "" })
+          }
+          $exes = @(Get-ChildItem package/AstroForge -Recurse -Filter *.exe)
+          if ($exes.Count -ne 3) { throw "Programmes .exe inattendus : $($exes.Count) (attendu : AstroForge.exe, python.exe, pythonw.exe)" }
       - name: Archives zip (complète et mise à jour)
         shell: pwsh
         run: |
@@ -196,7 +200,7 @@ jobs:
           body: |
             ## AstroForge ${{ env.VERSION }} — version Electron pour Windows
 
-            Traitement d'images astronomiques : ciel profond (calibration, alignement, empilement, drizzle, multi-nuits, mosaïques, comètes, empilement en direct), planétaire et solaire (multipoint, dérotation, WinJUPOS), astrométrie et annotation, finition (GHS, masques, bande étroite), IA locale, ligne de commande. Interface en français et en anglais. Python 3.12 et toutes les bibliothèques sont inclus.
+            Traitement d'images astronomiques : ciel profond (calibration, alignement, empilement, drizzle, multi-nuits, mosaïques, comètes, empilement en direct), planétaire et solaire (multipoint, dérotation, WinJUPOS), astrométrie et annotation, finition (GHS, masques, bande étroite), IA locale, ligne de commande. Interface en français et en anglais. Python 3.12 officiel (python.org, signé par la Python Software Foundation) et toutes les bibliothèques sont inclus.
 
             **Première installation (portable, sans installateur) :** créez un dossier court exclu de l'antivirus (ex. `C:\Outils\AstroForge`), téléchargez-y **${{ env.ZIP_NAME }}**, décompressez-le sur place puis lancez `AstroForge\AstroForge.exe`. Aucun droit administrateur n'est nécessaire.
 

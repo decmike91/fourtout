@@ -1,15 +1,19 @@
 # Prépare le Python embarqué d'AstroForge pour Windows (runtime/python), sur une machine Windows
 # (CI GitHub windows-latest) :
-#   - Python autonome python-build-standalone (même version sur tous les postes) ;
+#   - Python OFFICIEL de python.org (paquet NuGet « python », même contenu que l'installateur) :
+#     python.exe, pythonw.exe, python3xx.dll et les modules de la bibliothèque standard sont signés
+#     (Authenticode) par la Python Software Foundation. Norton (Insight) et SmartScreen connaissent
+#     ces fichiers, contrairement au Python recompilé non signé (python-build-standalone) d'AstroForge
+#     2.1.0, cause probable du classement « Unproven ». La signature est vérifiée : la compilation
+#     échoue si elle manque ;
 #   - dépendances d'AstroForge (numpy, scipy, OpenCV, astropy, PySide6, photutils, onnxruntime, rawpy…)
 #     installées depuis PyPI ; le paquet astroforge lui-même n'y est PAS : il est dans app.asar ;
 #   - PySide6 réduit aux modules « Essentials », tests et fichiers inutiles retirés, chemins courts
 #     contrôlés (limite de 260 caractères de Windows), bytecode pré-compilé ;
-#   - pas de programme .exe ajouté hors de Python et des bibliothèques (dossier Scripts supprimé).
-# Paramètres : -PyVersion 3.12.15 -PbsTag 20261021 -Extras astro,ia,raw
+#   - aucun programme .exe en dehors de python.exe et pythonw.exe (pip, outils Qt, Scripts retirés).
+# Paramètres : -PySeries 3.12 (dernière version 3.12.x publiée sur NuGet) -Extras astro,ia,raw
 param(
-  [string]$PyVersion = "3.12.15",
-  [string]$PbsTag = "20261021",
+  [string]$PySeries = "3.12",
   [string]$Extras = "astro,ia,raw"
 )
 $ErrorActionPreference = "Stop"
@@ -22,22 +26,36 @@ $sources = Resolve-Path "$root\..\Sources"
 $rt = Join-Path $root "runtime"
 $py = Join-Path $rt "python"
 $runtimeId = (Get-Content "$root\package.json" -Raw | ConvertFrom-Json).astroforge.runtime
-Write-Host "== Python embarqué $runtimeId (CPython $PyVersion, python-build-standalone $PbsTag)"
-
 if (Test-Path $rt) { Remove-Item -Recurse -Force $rt }
 New-Item -ItemType Directory -Force -Path $rt | Out-Null
-$name = "cpython-$PyVersion+$PbsTag-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
-$url = "https://github.com/astral-sh/python-build-standalone/releases/download/$PbsTag/" + $name.Replace("+", "%2B")
-$tgz = Join-Path $env:RUNNER_TEMP $name
-if (-not $env:RUNNER_TEMP) { $tgz = Join-Path $rt $name }
-Invoke-WebRequest -Uri $url -OutFile $tgz
-tar -xzf $tgz -C $rt
-if (-not (Test-Path "$py\python.exe")) { throw "python.exe absent après extraction" }
-& "$py\python.exe" -c "import sys; print(sys.version)"
 
-# pip (présent dans les versions install_only ; sinon ensurepip)
+# Python officiel (NuGet) : dernière version stable de la série demandée
+$versions = (Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/python/index.json").versions |
+  Where-Object { $_ -match "^$([regex]::Escape($PySeries))\.\d+$" } | Sort-Object { [version]$_ }
+$PyVersion = $versions[-1]
+if (-not $PyVersion) { throw "Aucune version $PySeries.x sur NuGet" }
+Write-Host "== Python embarqué $runtimeId (CPython officiel $PyVersion, python.org / NuGet)"
+$tmp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $rt }
+$nupkg = Join-Path $tmp "python.$PyVersion.nupkg"
+Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/python/$PyVersion/python.$PyVersion.nupkg" -OutFile $nupkg
+$unz = Join-Path $tmp "python-nuget"
+if (Test-Path $unz) { Remove-Item -Recurse -Force $unz }
+Expand-Archive -Path $nupkg -DestinationPath $unz
+Move-Item (Join-Path $unz "tools") $py
+if (-not (Test-Path "$py\pythonw.exe")) { throw "pythonw.exe absent du paquet officiel" }
+& "$py\python.exe" -c "import sys; print(sys.version)"
+# signatures Authenticode de la Python Software Foundation
+foreach ($f in @("python.exe", "pythonw.exe")) {
+  $sig = Get-AuthenticodeSignature (Join-Path $py $f)
+  Write-Host ("  {0} : {1} — {2}" -f $f, $sig.Status, $sig.SignerCertificate.Subject)
+  if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Python Software Foundation") { throw "$f n'est pas signé par la Python Software Foundation" }
+}
+"PY_VERSION=$PyVersion" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+# pip (temporaire : retiré une fois les bibliothèques installées)
 & "$py\python.exe" -m pip --version
 if ($LASTEXITCODE -ne 0) { & "$py\python.exe" -m ensurepip --upgrade }
+if ($LASTEXITCODE -ne 0) { throw "pip indisponible" }
 & "$py\python.exe" -m pip install --no-warn-script-location --disable-pip-version-check --prefer-binary "$sources[$Extras]"
 if ($LASTEXITCODE -ne 0) { throw "Installation des dépendances impossible" }
 # le code d'AstroForge vient de app.asar (extrait au démarrage) : on le retire du runtime
@@ -66,8 +84,12 @@ if ($LASTEXITCODE -ne 0) { throw "Chemins trop longs dans le runtime" }
 # bytecode pré-compilé (démarrage plus rapide ; aucune vérification de date)
 & "$py\python.exe" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$py\Lib" | Out-Null
 Set-Content -Path "$py\RUNTIME_ID" -Value $runtimeId -Encoding ascii -NoNewline
-Write-Host "Programmes .exe du runtime :"
+Write-Host "Programmes .exe du runtime (uic.exe sera retiré après la génération des interfaces) :"
 Get-ChildItem $py -Recurse -Filter *.exe | ForEach-Object { "  " + $_.FullName.Substring($py.Length + 1) }
+# bilan des signatures des binaires (.exe, .dll, .pyd) : information pour l'antivirus
+$bins = Get-ChildItem $py -Recurse -Include *.exe, *.dll, *.pyd -File
+$signes = @($bins | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -eq "Valid" })
+Write-Host ("Binaires signés : {0} sur {1}" -f $signes.Count, $bins.Count)
 $taille = (Get-ChildItem $py -Recurse -File | Measure-Object -Sum Length).Sum / 1MB
 Write-Host ("Runtime prêt : {0:N0} Mo, {1} fichiers" -f $taille, (Get-ChildItem $py -Recurse -File).Count)
 "UIC=$uic" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV

@@ -66,7 +66,7 @@ const visible = (app) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAl
   ok(await attendre(() => visible(app), 5000), '« --maj » réaffiche le lanceur');
   await win.waitForSelector('#p-maj.actif');
   ok(true, 'panneau Mise à jour actif');
-  ok((await win.textContent('#m-actuelle')).trim() === '2.1.0', 'version installée affichée');
+  ok((await win.textContent('#m-actuelle')).trim() === require('../package.json').version, 'version installée affichée');
   // recherche sur GitHub (réponse simulée : release plus récente)
   await app.evaluate(({ net }) => {
     net.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => [

@@ -24,13 +24,13 @@ function fauxZip(nom, pkg, { complet = false } = {}) {
   return z;
 }
 const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const AF = (v, extra = {}) => Object.assign({ name: 'astroforge', version: v, astroforge: { electron: '45.6.0', runtime: 'py3.12.15-r1' } }, extra);
+const AF = (v, extra = {}) => Object.assign({ name: 'astroforge', version: v, astroforge: { electron: '45.6.0', runtime: 'py3.12-psf-r2' } }, extra);
 
 (async () => {
   ok(M.cmpVer('2.10.0', '2.9.3') === 1 && M.cmpVer('2.1.0', '2.1.0') === 0 && M.cmpVer('2.0.9', '2.1.0') === -1, 'comparaison de versions');
   ok(M.asarPackage(fauxAsar(AF('2.2.0'))).version === '2.2.0', 'lecture du package.json dans app.asar');
   const out = path.join(tmp, 'maj');
-  const base = { current: '2.1.0', electron: '45.6.0', runtime: 'py3.12.15-r1', outDir: out };
+  const base = { current: '2.1.0', electron: '45.6.0', runtime: 'py3.12-psf-r2', outDir: out };
   const z1 = fauxZip('AstroForge-2.1.1-mise-a-jour.zip', AF('2.1.1'));
   const r = await M.prepare(z1, Object.assign({ expectedSha: sha(z1) }, base));
   ok(r.version === '2.1.1' && r.plusRecente && fs.existsSync(r.file) && M.asarPackage(fs.readFileSync(r.file)).version === '2.1.1', 'zip de mise à jour : app.asar extrait et contrôlé');
