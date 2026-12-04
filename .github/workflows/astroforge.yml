@@ -73,8 +73,12 @@ jobs:
           $version = (Get-Content package.json | ConvertFrom-Json).version
           if ($env:RELEASE_TAG -and $env:RELEASE_TAG -ne "astroforge-v$version") { throw "Le tag $env:RELEASE_TAG ne correspond pas à la version $version" }
           "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - name: Tests du moteur sur Windows
-        run: npm test
+      - name: Tests du moteur et du script d'installation sur Windows
+        shell: bash
+        run: |
+          node test/test_core.js
+          node test/test_tools.js
+          node test/test_installation_windows.js
       - name: Compilation (electron-builder, dossier portable)
         run: npm run build:win
       - name: Auto-test sur Windows (AstroForge.exe --selftest, interface comprise)
