@@ -50,8 +50,12 @@ if ($LASTEXITCODE -ne 0) { throw "Imports impossibles après installation" }
 $uic = Join-Path $py "Lib\site-packages\PySide6\uic.exe"
 if (-not (Test-Path $uic)) { throw "uic.exe absent de PySide6" }
 
+# pip (et ses lanceurs .exe) n'est plus utile une fois les bibliothèques installées
+& "$py\python.exe" -m pip uninstall -y pip
+# outils de développement Qt (Designer, Linguist, outils QML…) : seul uic.exe reste (interfaces)
+Get-ChildItem "$py\Lib\site-packages\PySide6" -Filter *.exe | Where-Object { $_.Name -ne "uic.exe" } | Remove-Item -Force
 # fichiers inutiles à l'exécution
-foreach ($d in @("include", "libs", "tcl", "Lib\tkinter", "Lib\idlelib", "Lib\turtledemo", "Lib\test", "Scripts")) {
+foreach ($d in @("include", "libs", "tcl", "Lib\tkinter", "Lib\idlelib", "Lib\turtledemo", "Lib\test", "Lib\venv\scripts", "Lib\ensurepip\_bundled", "Scripts")) {
   $p = Join-Path $py $d
   if (Test-Path $p) { Remove-Item -Recurse -Force $p }
 }
@@ -62,6 +66,8 @@ if ($LASTEXITCODE -ne 0) { throw "Chemins trop longs dans le runtime" }
 # bytecode pré-compilé (démarrage plus rapide ; aucune vérification de date)
 & "$py\python.exe" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$py\Lib" | Out-Null
 Set-Content -Path "$py\RUNTIME_ID" -Value $runtimeId -Encoding ascii -NoNewline
+Write-Host "Programmes .exe du runtime :"
+Get-ChildItem $py -Recurse -Filter *.exe | ForEach-Object { "  " + $_.FullName.Substring($py.Length + 1) }
 $taille = (Get-ChildItem $py -Recurse -File | Measure-Object -Sum Length).Sum / 1MB
 Write-Host ("Runtime prêt : {0:N0} Mo, {1} fichiers" -f $taille, (Get-ChildItem $py -Recurse -File).Count)
 "UIC=$uic" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
