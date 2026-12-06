@@ -8,6 +8,11 @@ on:
   pull_request:
     paths: ['FreeCAD-Lite/**', '.github/workflows/freecad-lite.yml']
   workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier la release freecad-lite-v<version> avec l'APK"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -86,11 +91,26 @@ jobs:
           path: |
             ${{ runner.temp }}/${{ env.APK }}
             ${{ runner.temp }}/FreeCAD-Lite.html
+      - name: Ajout de l'APK au dépôt (une fois par version)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: FreeCAD-Lite
+        run: |
+          DEST="FreeCAD-Lite-$VERSION.apk"
+          if [ -f "$DEST" ]; then echo "$DEST est déjà dans le dépôt"; exit 0; fi
+          rm -f FreeCAD-Lite-*.apk
+          cp "$RUNNER_TEMP/$APK" "$DEST"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A .
+          git commit -m "FreeCAD Lite $VERSION : APK compilé par GitHub Actions"
+          git pull --rebase origin main
+          git push origin HEAD:main
       - name: Publication de la release
-        if: startsWith(github.ref, 'refs/tags/freecad-lite-v')
+        if: startsWith(github.ref, 'refs/tags/freecad-lite-v') || inputs.publier
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: freecad-lite-v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
           name: FreeCAD Lite ${{ env.VERSION }}
           make_latest: false
           files: |

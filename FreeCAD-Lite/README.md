@@ -9,8 +9,8 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**. Tout le calcul 
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.0.0.apk` dans les
-  [releases du dépôt](../../../releases) (tag `freecad-lite-v1.0.0`), ouvrez-le sur le téléphone et autorisez
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.0.0.apk` (dans ce dossier, ou dans les
+  [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
 
@@ -70,8 +70,10 @@ npm run android     # copie l'application dans android/app/src/main/assets
 cd ../android && ./gradlew assembleRelease
 ```
 
-La compilation de l'APK et la publication de la release sont automatiques
-(`.github/workflows/freecad-lite.yml`, à chaque tag `freecad-lite-v*`).
+La compilation de l'APK est automatique (`.github/workflows/freecad-lite.yml`) : à chaque nouvelle version
+poussée sur `main`, l'APK signé est ajouté à ce dossier. Pour publier une release : onglet *Actions* →
+« FreeCAD Lite — APK Android » → *Run workflow* en cochant « Publier la release » (ou pousser un tag
+`freecad-lite-v<version>`).
 
 **Signature :** sans secret configuré, l'APK est signé avec `android/app/fourtout-lite.keystore`
 (mot de passe `android`), une clé publique de dépôt comparable à une clé de débogage : pratique pour
