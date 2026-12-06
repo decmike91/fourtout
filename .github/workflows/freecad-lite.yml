@@ -49,6 +49,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/freecad-lite-v* && "$GITHUB_REF_NAME" != "freecad-lite-v$VERSION" ]]; then
             echo "Le tag $GITHUB_REF_NAME ne correspond pas à la version $VERSION"; exit 1
           fi
+          mkdir -p ../android/app/src/main/assets
           cp dist/index.html ../android/app/src/main/assets/index.html
           cp dist/index.html "$RUNNER_TEMP/FreeCAD-Lite.html"
       - uses: actions/setup-java@v4

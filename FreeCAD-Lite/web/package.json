@@ -8,7 +8,7 @@
     "build": "node scripts/embed-wasm.mjs && vite build",
     "dev": "node scripts/embed-wasm.mjs && vite",
     "test:ui": "node test/ui.test.mjs",
-    "android": "npm run build && node -e \"require('fs').copyFileSync('dist/index.html','../android/app/src/main/assets/index.html')\""
+    "android": "npm run build && node -e \"require('fs').mkdirSync('../android/app/src/main/assets',{recursive:true});require('fs').copyFileSync('dist/index.html','../android/app/src/main/assets/index.html')\""
   },
   "dependencies": {
     "manifold-3d": "^3.5.5",
