@@ -1,0 +1,900 @@
+// FreeCAD Lite : application principale (interface, ateliers, fichiers).
+import './style.css';
+import { Vector3 } from 'three';
+import { initGeom, meshOf, stlBinary, objText, transform as gTransform, slice as gSlice, volume } from './geom.js';
+import {
+  Doc, LABELS, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
+  newSketchData, getProp, setProp,
+} from './model.js';
+import { Viewer3D } from './viewer3d.js';
+import { SketchEditor, fmt } from './sketcher.js';
+import { arcPoints, circlePoints } from './profile.js';
+import { icon } from './icons.js';
+import { exampleFlange, exampleBooleans } from './examples.js';
+import { WASM_B64 } from './wasm-inline.js';
+
+const VERSION = '1.0.0';
+const $ = (s) => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k === 'html') e.innerHTML = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+};
+
+const doc = new Doc();
+const state = { wb: 'partdesign', sel: null, history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
+let viewer, editor;
+
+// ---------- Messages ----------
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $('#toast');
+  if (!msg) { t.classList.remove('show'); return; }
+  t.textContent = msg;
+  t.classList.toggle('err', !!err);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), err ? 4200 : 2800);
+}
+function setStatus(html) { $('#status').innerHTML = html; }
+
+// ---------- Boîtes de dialogue ----------
+let dialogClose = null;
+function openDialog({ title, body, buttons, onClose, wide }) {
+  const d = $('#dialog');
+  const box = $('#dialogBox');
+  box.className = wide ? 'wide' : '';
+  box.innerHTML = '';
+  box.append(el('h3', {}, title));
+  const content = el('div', { class: 'dlg-body' });
+  if (body) content.append(body);
+  box.append(content);
+  const bar = el('div', { class: 'dlg-buttons' });
+  for (const b of buttons || []) bar.append(el('button', { class: b.primary ? 'primary' : b.danger ? 'danger' : '', onclick: () => b.action() }, b.label));
+  box.append(bar);
+  d.hidden = false;
+  dialogClose = () => { d.hidden = true; dialogClose = null; onClose?.(); };
+  const first = box.querySelector('input:not([type=checkbox]),select');
+  if (first && first.type === 'number') setTimeout(() => { first.focus(); first.select?.(); }, 60);
+  return dialogClose;
+}
+function closeDialog() { dialogClose?.(); }
+
+function askNumber(title, value, unit) {
+  return new Promise((resolve) => {
+    const inp = el('input', { type: 'number', step: 'any', inputmode: 'decimal', value: String(value) });
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; closeDialog(); resolve(v); };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(parseFloat(inp.value)); });
+    openDialog({
+      title, body: el('label', { class: 'field' }, el('span', {}, unit === '°' ? 'Valeur (°)' : 'Valeur (mm)'), inp),
+      buttons: [{ label: 'Annuler', action: () => finish(null) }, { label: 'OK', primary: true, action: () => finish(parseFloat(inp.value.replace(',', '.'))) }],
+      onClose: () => { if (!done) { done = true; resolve(null); } },
+    });
+  });
+}
+
+function confirmBox(title, text, okLabel = 'OK') {
+  return new Promise((resolve) => {
+    let done = false;
+    openDialog({
+      title, body: el('p', {}, text),
+      buttons: [{ label: 'Annuler', action: () => { done = true; closeDialog(); resolve(false); } }, { label: okLabel, primary: true, action: () => { done = true; closeDialog(); resolve(true); } }],
+      onClose: () => { if (!done) resolve(false); },
+    });
+  });
+}
+
+// ---------- Fichiers ----------
+function toB64(bytes) {
+  let s = '';
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(s);
+}
+function saveFile(name, mime, data) {
+  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  if (window.AndroidBridge && window.AndroidBridge.saveFile) {
+    window.AndroidBridge.saveFile(name, mime, toB64(bytes));
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+  const a = el('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Fichier enregistré : ' + name);
+}
+window.fcFileSaved = (ok, name) => toast(ok ? 'Fichier enregistré : ' + name : 'Enregistrement annulé', !ok);
+
+function openFile() {
+  const inp = el('input', { type: 'file', accept: '.fcl,.json,application/json,text/plain' });
+  inp.addEventListener('change', () => {
+    const f = inp.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        leaveSketch(false);
+        doc.load(r.result);
+        doc.data.name = f.name.replace(/\.(fcl|json)$/i, '');
+        state.sel = null;
+        refresh(true);
+        toast('Document ouvert : ' + f.name);
+      } catch (e) { toast('Impossible d\'ouvrir ce fichier : ' + e.message, true); }
+    };
+    r.readAsText(f);
+  });
+  inp.click();
+}
+
+const safeName = () => (doc.data.name || 'Document').replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'Document';
+
+function exportMesh(kind) {
+  const shapes = doc.displayShapes();
+  if (!shapes.length) { toast('Aucun solide visible à exporter.', true); return; }
+  const list = state.sel && shapes.some((s) => s.id === displayIdOf(state.sel)) ? shapes.filter((s) => s.id === displayIdOf(state.sel)) : shapes;
+  const meshes = list.map((s) => meshOf(s.shape));
+  if (kind === 'stl') saveFile(safeName() + '.stl', 'model/stl', stlBinary(meshes));
+  else saveFile(safeName() + '.obj', 'text/plain', objText(meshes, list.map((s) => s.name)));
+}
+
+let saveTimer;
+function autosave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { localStorage.setItem('fclite.autosave', doc.snapshot()); } catch (e) { /* stockage indisponible */ } }, 400);
+}
+
+// ---------- Sélection ----------
+function displayIdOf(id) {
+  const b = doc.bodyOf(id);
+  if (b) return b.id;
+  let cur = id;
+  for (let guard = 0; guard < 50; guard++) {
+    const parent = doc.objects.find((o) => o.type !== 'Sketcher::Sketch' && doc.childrenOf(o).includes(cur) && doc.get(cur)?.type !== 'Sketcher::Sketch');
+    if (!parent) break;
+    cur = parent.id;
+  }
+  return cur;
+}
+
+function select(id, { fromView = false } = {}) {
+  state.sel = id ?? null;
+  if (id != null) {
+    state.history = state.history.filter((x) => x !== id);
+    state.history.push(id);
+    if (state.history.length > 6) state.history.shift();
+  }
+  const o = doc.get(id);
+  if (o?.type === 'PartDesign::Body') { doc.data.activeBody = o.id; }
+  else if (o && doc.bodyOf(o.id)) doc.data.activeBody = doc.bodyOf(o.id).id;
+  viewer?.setSelection(id != null ? [o?.type === 'Sketcher::Sketch' ? id : displayIdOf(id)] : []);
+  renderTree();
+  renderProps();
+  updateStatus();
+  if (fromView && id != null && state.tab !== 'props' && window.innerWidth < 700) { /* garder l'onglet courant */ }
+}
+
+function updateStatus() {
+  if (state.editing) return;
+  const o = doc.get(state.sel);
+  if (!o) { setStatus(`<b>${esc(doc.data.name)}</b> · ${doc.objects.length} objet(s)`); return; }
+  const e = doc.cache.get(o.id);
+  let s = `<b>${esc(o.name)}</b> · ${LABELS[o.type] || o.type}`;
+  if (e?.error) s += ` · <span class="bad">${esc(e.error)}</span>`;
+  else if (e?.shape) s += ` · volume ${fmt(volume(e.shape), 1)} mm³`;
+  setStatus(s);
+}
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- Recalcul et affichage ----------
+function refresh(fit = false) {
+  try { doc.recompute(); } catch (e) { toast('Erreur de recalcul : ' + e.message, true); }
+  if (state.sel != null && !doc.get(state.sel)) state.sel = null;
+  updateViewer(fit);
+  renderTree();
+  renderProps();
+  updateStatus();
+  updateUndo();
+  autosave();
+}
+
+function sketchSegments(o) {
+  const m = sketchMatrix(o.props.support);
+  const segs = [], cons = [];
+  const v = new Vector3();
+  const pm = new Map(o.props.points.map((p) => [p.id, p]));
+  const push = (arr, pts, closed) => {
+    for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      v.set(a[0], a[1], 0).applyMatrix4(m); arr.push(v.x, v.y, v.z);
+      v.set(b[0], b[1], 0).applyMatrix4(m); arr.push(v.x, v.y, v.z);
+    }
+  };
+  for (const g of o.props.geo) {
+    const arr = g.construction ? cons : segs;
+    try {
+      if (g.type === 'line') { const a = pm.get(g.p1), b = pm.get(g.p2); push(arr, [[a.x, a.y], [b.x, b.y]], false); }
+      else if (g.type === 'circle') push(arr, circlePoints(o.props, g, 64), true);
+      else if (g.type === 'arc') push(arr, arcPoints(o.props, g), false);
+    } catch (e) { /* géométrie incomplète */ }
+  }
+  return { segs: new Float32Array(segs), constr: new Float32Array(cons) };
+}
+
+function updateViewer(fit) {
+  if (!viewer) return;
+  const shapes = [];
+  for (const s of doc.displayShapes()) {
+    try { shapes.push({ id: s.id, mesh: meshOf(s.shape) }); } catch (e) { console.warn(e); }
+  }
+  const sketches = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && o.visible).map((o) => ({ id: o.id, ...sketchSegments(o) }));
+  viewer.setContent(shapes, sketches);
+  const o = doc.get(state.sel);
+  viewer.setSelection(o ? [o.type === 'Sketcher::Sketch' ? o.id : displayIdOf(o.id)] : []);
+  if (fit) viewer.fit();
+}
+
+function updateUndo() {
+  $('#btnUndo').disabled = !doc.undoStack.length;
+  $('#btnRedo').disabled = !doc.redoStack.length;
+}
+
+// ---------- Arborescence ----------
+const TYPE_ICON = {
+  'Part::Box': 'box', 'Part::Cylinder': 'cylinder', 'Part::Sphere': 'sphere', 'Part::Cone': 'cone', 'Part::Torus': 'torus',
+  'Part::Extrusion': 'extrude', 'Part::Revolution': 'revolve', 'Part::Mirror': 'mirror', 'Sketcher::Sketch': 'sketch',
+  'PartDesign::Body': 'body', 'PartDesign::Pad': 'pad', 'PartDesign::Pocket': 'pocket', 'PartDesign::Revolution': 'pdrevolution',
+  'PartDesign::Groove': 'groove', 'PartDesign::Additive': 'addprim', 'PartDesign::Subtractive': 'subprim',
+  'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat',
+};
+const typeIcon = (o) => (o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common' }[o.props.op]) : TYPE_ICON[o.type]);
+
+function renderTree() {
+  const host = $('#tree');
+  host.innerHTML = '';
+  host.append(el('div', { class: 'tree-doc' }, el('span', { class: 'ico', html: icon('folder') }), doc.data.name || 'Sans nom'));
+  const seen = new Set();
+  const row = (o, depth) => {
+    if (!o || seen.has(o.id)) return;
+    seen.add(o.id);
+    let e = doc.cache.get(o.id);
+    if (o.id === state.editing && editor?.info) e = { ...e, dof: editor.info.dof, error: editor.info.ok === false ? 'Conflit' : null };
+    const body = doc.bodyOf(o.id);
+    const isTip = body && body.props.tip === o.id;
+    const cls = ['tree-row'];
+    if (state.sel === o.id) cls.push('sel');
+    if (e?.inactive) cls.push('inactive');
+    if (o.type === 'PartDesign::Body' && doc.data.activeBody === o.id) cls.push('active');
+    const eyeBtn = el('button', {
+      class: 'eye' + (o.visible ? '' : ' off'), title: 'Afficher / masquer', html: icon(o.visible ? 'eye' : 'eyeoff'),
+      onclick: (ev) => { ev.stopPropagation(); doc.checkpoint(); o.visible = !o.visible; refresh(); },
+    });
+    const r = el('div', { class: cls.join(' '), style: `padding-left:${8 + depth * 16}px`, onclick: () => select(o.id), ondblclick: () => editObject(o.id) },
+      el('span', { class: 'ico', html: icon(typeIcon(o)) }),
+      el('span', { class: 'name' }, o.name),
+      isTip ? el('span', { class: 'tag tip', title: 'Fonction résultante' }, 'résultat') : null,
+      e?.error ? el('span', { class: 'tag err', title: e.error, html: icon('warn') }) : null,
+      o.type === 'Sketcher::Sketch' && e && !e.error ? el('span', { class: 'tag ' + (e.dof === 0 ? 'ok' : '') }, e.dof === 0 ? '✓' : `${e.dof} ddl`) : null,
+      eyeBtn,
+    );
+    host.append(r);
+    for (const c of doc.childrenOf(o)) row(doc.get(c), depth + 1);
+  };
+  for (const o of doc.roots()) row(o, 0);
+  for (const o of doc.objects) row(o, 0);
+  if (!doc.objects.length) host.append(el('p', { class: 'hint' }, 'Document vide. Choisissez un atelier puis un outil dans la barre du haut, ou ouvrez un exemple depuis le menu ☰.'));
+}
+
+// ---------- Formulaires de propriétés ----------
+function shapeCandidates(self) {
+  const dependsOn = (o, target, depth = 0) => {
+    if (!o || depth > 60) return false;
+    if (o.id === target) return true;
+    return doc.deps(o).some((d) => dependsOn(doc.get(d), target, depth + 1));
+  };
+  return doc.objects.filter((o) => o.id !== self.id && o.type !== 'Sketcher::Sketch' && !doc.bodyOf(o.id) && !dependsOn(o, self.id));
+}
+
+function sketchCandidates(self) {
+  const body = doc.bodyOf(self.id);
+  return doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && (body ? body.props.features.includes(o.id) : !doc.bodyOf(o.id) || true));
+}
+
+function featureCandidates(self) {
+  const body = doc.bodyOf(self.id);
+  if (!body) return [];
+  const idx = body.props.features.indexOf(self.id);
+  return body.props.features.slice(0, idx < 0 ? undefined : idx).map((id) => doc.get(id)).filter((o) => o && (ADDITIVE.has(o.type) || SUBTRACTIVE.has(o.type)));
+}
+
+function buildForm(o, onChange) {
+  const form = el('div', { class: 'form' });
+  const fields = SCHEMAS[o.type] || [];
+  const apply = (k, v) => { setProp(o, k, v); onChange(k); };
+  for (const f of fields) {
+    let label = f.label;
+    if ((o.type === 'PartDesign::Additive' || o.type === 'PartDesign::Subtractive') && ['a', 'b', 'c'].includes(f.k)) {
+      const dims = PRIM_DIMS[o.props.shape] || [];
+      label = dims[['a', 'b', 'c'].indexOf(f.k)];
+      if (!label) continue;
+    }
+    if (o.type === 'PartDesign::Pad' && f.k === 'length2' && o.props.mode !== 'two') continue;
+    if (o.type === 'PartDesign::Pocket' && f.k === 'length' && o.props.mode === 'through') continue;
+    const val = getProp(o, f.k);
+    if (f.type === 'num' || f.type === 'int') {
+      const inp = el('input', { type: 'number', step: f.type === 'int' ? '1' : 'any', inputmode: 'decimal', value: val ?? '' });
+      inp.addEventListener('change', () => {
+        let v = parseFloat(String(inp.value).replace(',', '.'));
+        if (Number.isNaN(v)) { inp.value = val; return; }
+        if (f.type === 'int') v = Math.round(v);
+        if (f.min !== undefined && v < f.min) v = f.min;
+        inp.value = v;
+        apply(f.k, v);
+      });
+      form.append(el('label', { class: 'field' }, el('span', {}, label), el('div', { class: 'inp' }, inp, f.unit ? el('em', {}, f.unit) : null)));
+    } else if (f.type === 'bool') {
+      const inp = el('input', { type: 'checkbox' });
+      inp.checked = !!val;
+      inp.addEventListener('change', () => apply(f.k, inp.checked));
+      form.append(el('label', { class: 'field check' }, inp, el('span', {}, label)));
+    } else if (f.type === 'select' || f.type === 'sketch' || f.type === 'shape' || f.type === 'feature') {
+      let opts;
+      if (f.type === 'select') opts = f.options.filter((x) => !(o.type === 'Sketcher::Sketch' && x[0] === 'face' && o.props.support?.mode !== 'face'));
+      else {
+        const list = f.type === 'sketch' ? sketchCandidates(o) : f.type === 'shape' ? shapeCandidates(o) : featureCandidates(o);
+        opts = [['', '— choisir —'], ...list.map((x) => [String(x.id), x.name])];
+      }
+      const s = el('select', {}, opts.map(([v, t]) => el('option', { value: v }, t)));
+      s.value = val == null ? '' : String(val);
+      s.addEventListener('change', () => {
+        let v = s.value;
+        if (f.type !== 'select') v = v === '' ? null : Number(v);
+        apply(f.k, v);
+      });
+      form.append(el('label', { class: 'field' }, el('span', {}, label), s));
+    } else if (f.type === 'placement') {
+      const pl = o.props.placement || { pos: [0, 0, 0], rot: [0, 0, 0] };
+      const grid = el('div', { class: 'placement' });
+      const mk = (lab, arr, i, unit) => {
+        const inp = el('input', { type: 'number', step: 'any', inputmode: 'decimal', value: arr[i] });
+        inp.addEventListener('change', () => {
+          const v = parseFloat(String(inp.value).replace(',', '.'));
+          if (Number.isNaN(v)) { inp.value = arr[i]; return; }
+          const npl = JSON.parse(JSON.stringify(o.props.placement || pl));
+          (unit === '°' ? npl.rot : npl.pos)[i] = v;
+          apply('placement', npl);
+        });
+        return el('label', { class: 'mini' }, el('span', {}, lab), inp);
+      };
+      ['X', 'Y', 'Z'].forEach((a, i) => grid.append(mk('Pos. ' + a, pl.pos, i, 'mm')));
+      ['X', 'Y', 'Z'].forEach((a, i) => grid.append(mk('Rot. ' + a + ' (°)', pl.rot, i, '°')));
+      form.append(el('div', { class: 'field' }, el('span', {}, 'Placement'), grid));
+    }
+  }
+  return form;
+}
+
+function renderProps() {
+  const host = $('#props');
+  host.innerHTML = '';
+  if (state.editing) { renderSketchInfo(host); return; }
+  const o = doc.get(state.sel);
+  if (!o) { host.append(el('p', { class: 'hint' }, 'Touchez un objet dans la vue 3D ou dans l\'arborescence pour voir et modifier ses propriétés.')); return; }
+  const e = doc.cache.get(o.id);
+  const name = el('input', { class: 'rename', value: o.name });
+  name.addEventListener('change', () => { const v = name.value.trim(); if (v) { doc.checkpoint(); o.name = v; refresh(); } });
+  host.append(el('div', { class: 'props-head' }, el('span', { class: 'ico big', html: icon(typeIcon(o)) }), el('div', {}, name, el('small', {}, LABELS[o.type] || o.type))));
+  if (e?.error) host.append(el('div', { class: 'error' }, e.error));
+  else if (e?.inactive) host.append(el('div', { class: 'note' }, 'Fonction située après la fonction résultante : non calculée.'));
+  let first = true;
+  host.append(buildForm(o, (k) => {
+    if (first) { /* point de reprise pour annuler */ }
+    first = false;
+    if (k === 'shape' || k === 'mode' || k === 'support.mode') renderProps();
+    refresh();
+  }));
+  // Le point de reprise est pris au premier focus d'un champ.
+  host.querySelectorAll('input,select').forEach((i) => i.addEventListener('focus', () => { if (!host._cp) { doc.checkpoint(); host._cp = true; updateUndo(); } }, { once: true }));
+  const acts = el('div', { class: 'actions' });
+  if (o.type === 'Sketcher::Sketch') acts.append(btn('editsketch', 'Éditer l\'esquisse', () => openSketch(o.id), 'primary'));
+  else if (SCHEMAS[o.type]?.length) acts.append(btn('editsketch', 'Modifier…', () => editObject(o.id)));
+  const body = doc.bodyOf(o.id);
+  if (body && o.type !== 'Sketcher::Sketch' && body.props.tip !== o.id) acts.append(btn('tip', 'Fonction résultante', () => { doc.checkpoint(); body.props.tip = o.id; refresh(); }));
+  if (o.type === 'PartDesign::Body' && doc.data.activeBody !== o.id) acts.append(btn('body', 'Activer', () => { doc.data.activeBody = o.id; renderTree(); renderProps(); }));
+  acts.append(btn(o.visible ? 'eyeoff' : 'eye', o.visible ? 'Masquer' : 'Afficher', () => { doc.checkpoint(); o.visible = !o.visible; refresh(); }));
+  acts.append(btn('trash', 'Supprimer', () => deleteObject(o.id), 'danger'));
+  host.append(acts);
+}
+
+function renderSketchInfo(host) {
+  const o = doc.get(state.editing);
+  if (!o) return;
+  const info = editor.info || {};
+  host.append(el('div', { class: 'props-head' }, el('span', { class: 'ico big', html: icon('sketch') }), el('div', {}, el('b', {}, o.name), el('small', {}, `Plan ${o.props.support?.mode === 'face' ? 'face' : o.props.support?.mode || 'XY'}${o.props.support?.offset ? ' décalé de ' + fmt(o.props.support.offset) + ' mm' : ''}`))));
+  host.append(el('div', { class: info.ok === false ? 'error' : info.dof === 0 ? 'okbox' : 'note' },
+    info.ok === false ? 'Contraintes en conflit' : info.dof === 0 ? 'Esquisse entièrement contrainte' : `Degrés de liberté restants : ${info.dof}`));
+  const list = el('div', { class: 'cons-list' });
+  const names = { coincident: 'Coïncidence', pointOnObject: 'Point sur objet', horizontal: 'Horizontale', vertical: 'Verticale', parallel: 'Parallélisme', perpendicular: 'Perpendicularité', tangent: 'Tangence', equal: 'Égalité', symmetric: 'Symétrie', lock: 'Blocage', distance: 'Distance', distanceX: 'Distance X', distanceY: 'Distance Y', radius: 'Rayon', diameter: 'Diamètre', angle: 'Angle', midpoint: 'Milieu' };
+  o.props.constraints.forEach((c, i) => {
+    const sel = editor.sel.has('c:' + c.id);
+    list.append(el('div', { class: 'cons-row' + (sel ? ' sel' : ''), onclick: () => { const k = 'c:' + c.id; editor.sel.has(k) ? editor.sel.delete(k) : editor.sel.add(k); editor.render(); renderProps(); } },
+      el('span', {}, `${i + 1}. ${names[c.type] || c.type}`),
+      c.value !== undefined && c.type !== 'lock' ? el('button', { class: 'val', onclick: (ev) => { ev.stopPropagation(); editor.editDimension(c); } }, fmt(Math.abs(c.value)) + (c.type === 'angle' ? ' °' : ' mm')) : null,
+    ));
+  });
+  if (!o.props.constraints.length) list.append(el('p', { class: 'hint' }, 'Aucune contrainte. Sélectionnez des éléments puis un outil de contrainte.'));
+  host.append(el('h4', {}, `Contraintes (${o.props.constraints.length})`), list);
+  host.append(el('p', { class: 'hint' }, 'Astuce : un doigt pour dessiner ou sélectionner, deux doigts pour zoomer et déplacer. En mode Sélection, faites glisser un point pour le déplacer ; touchez deux fois une cote pour la modifier.'));
+}
+
+function btn(ic, label, action, cls = '') {
+  return el('button', { class: 'act ' + cls, onclick: action }, el('span', { class: 'ico', html: icon(ic) }), label);
+}
+
+// ---------- Création et édition d'objets ----------
+function activeBody(create = true) {
+  let b = doc.get(doc.data.activeBody);
+  if (b && b.type === 'PartDesign::Body') return b;
+  const bodies = doc.objects.filter((o) => o.type === 'PartDesign::Body');
+  if (bodies.length === 1) { doc.data.activeBody = bodies[0].id; return bodies[0]; }
+  if (!create) return null;
+  b = doc.add('PartDesign::Body', { features: [], tip: null }, 'Corps');
+  doc.data.activeBody = b.id;
+  return b;
+}
+
+function insertInBody(body, o) {
+  const f = body.props.features;
+  const tipIdx = body.props.tip != null ? f.indexOf(body.props.tip) : -1;
+  // Insérer après la fonction résultante et les esquisses qui la suivent.
+  let idx = tipIdx + 1;
+  while (idx < f.length && doc.get(f[idx])?.type === 'Sketcher::Sketch') idx++;
+  if (o.type === 'Sketcher::Sketch') f.splice(idx, 0, o.id);
+  else { f.splice(idx, 0, o.id); body.props.tip = o.id; }
+}
+
+// Ouvre le panneau de tâche d'un objet avec aperçu en direct.
+function taskDialog(o, { isNew = false } = {}) {
+  const snapshot = isNew ? null : doc.snapshot();
+  if (!isNew) doc.checkpoint();
+  let accepted = false;
+  const body = el('div');
+  const rebuild = () => { body.innerHTML = ''; body.append(buildForm(o, (k) => { if (['shape', 'mode'].includes(k)) rebuild(); live(); })); body.append(errLine); };
+  const errLine = el('div', { class: 'error', hidden: true });
+  let liveTimer;
+  const live = () => {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => {
+      refresh();
+      const e = doc.cache.get(o.id);
+      errLine.hidden = !e?.error;
+      errLine.textContent = e?.error || '';
+    }, 120);
+  };
+  rebuild();
+  live();
+  openDialog({
+    title: (isNew ? '' : 'Modifier : ') + (LABELS[o.type] || o.type) + (isNew ? '' : ' — ' + o.name),
+    body,
+    buttons: [
+      { label: 'Annuler', action: () => closeDialog() },
+      { label: 'OK', primary: true, action: () => { accepted = true; closeDialog(); } },
+    ],
+    onClose: () => {
+      clearTimeout(liveTimer);
+      if (!accepted) {
+        if (isNew) { doc.undo(); doc.redoStack.pop(); }
+        else { doc.data = JSON.parse(snapshot); doc.undoStack.pop(); }
+        state.sel = doc.get(state.sel) ? state.sel : null;
+      }
+      refresh();
+    },
+  });
+}
+
+function create(type, props = {}, { body = null, dialog = true, name } = {}) {
+  doc.checkpoint();
+  const o = doc.add(type, props, name);
+  if (body) insertInBody(body, o);
+  if (props.sketch != null) { const s = doc.get(props.sketch); if (s) s.visible = false; }
+  if (type === 'Part::Boolean') for (const k of ['base', 'tool']) { /* les entrées sont masquées par consommation */ }
+  state.sel = o.id;
+  refresh();
+  if (dialog && SCHEMAS[type]?.length) taskDialog(o, { isNew: true });
+  return o;
+}
+
+function editObject(id) {
+  const o = doc.get(id);
+  if (!o) return;
+  if (o.type === 'Sketcher::Sketch') { openSketch(id); return; }
+  if (!SCHEMAS[o.type]?.length) return;
+  taskDialog(o);
+}
+
+async function deleteObject(id) {
+  const o = doc.get(id);
+  if (!o) return;
+  const users = doc.objects.filter((x) => x.id !== id && doc.deps(x).includes(id) && x.type !== 'PartDesign::Body');
+  let msg = `Supprimer « ${o.name} » ?`;
+  if (o.type === 'PartDesign::Body') msg += ' Toutes ses fonctions et esquisses seront supprimées.';
+  if (users.length) msg += ` Il est utilisé par : ${users.map((u) => u.name).join(', ')}.`;
+  if (!(await confirmBox('Supprimer', msg, 'Supprimer'))) return;
+  doc.checkpoint();
+  doc.remove(id);
+  state.sel = null;
+  refresh();
+}
+
+function pickSketch({ inBody = null } = {}) {
+  const sel = doc.get(state.sel);
+  if (sel?.type === 'Sketcher::Sketch' && (!inBody || inBody.props.features.includes(sel.id))) return sel.id;
+  const used = new Set(doc.objects.map((o) => o.props.sketch).filter((x) => x != null));
+  const pool = inBody ? inBody.props.features.map((i) => doc.get(i)).filter((o) => o?.type === 'Sketcher::Sketch') : doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && !doc.bodyOf(o.id));
+  const free = pool.filter((o) => !used.has(o.id));
+  return (free.pop() || null)?.id ?? null;
+}
+
+function pdSketchFeature(type, extra = {}) {
+  const body = activeBody(false);
+  if (!body) { toast('Créez d\'abord un corps et une esquisse.', true); return; }
+  const sk = pickSketch({ inBody: body });
+  if (sk == null) { toast('Aucune esquisse libre dans le corps actif : créez une esquisse fermée.', true); return; }
+  create(type, { sketch: sk, ...extra }, { body });
+}
+
+function pdTransformed(type) {
+  const body = activeBody(false);
+  if (!body) { toast('Aucun corps actif.', true); return; }
+  const sel = doc.get(state.sel);
+  let f = sel && body.props.features.includes(sel.id) && (ADDITIVE.has(sel.type) || SUBTRACTIVE.has(sel.type)) ? sel.id : null;
+  if (f == null) {
+    const tipObj = doc.get(body.props.tip);
+    if (tipObj && (ADDITIVE.has(tipObj.type) || SUBTRACTIVE.has(tipObj.type))) f = tipObj.id;
+  }
+  if (f == null) { toast('Sélectionnez une protrusion, une cavité ou une primitive à reproduire.', true); return; }
+  create(type, { feature: f }, { body });
+}
+
+function partFromSketch(type) {
+  const sk = pickSketch();
+  if (sk == null) { toast('Sélectionnez une esquisse fermée (ou créez-en une).', true); return; }
+  create(type, { sketch: sk });
+}
+
+function partBoolean(op) {
+  const shapes = doc.objects.filter((o) => o.type !== 'Sketcher::Sketch' && !doc.bodyOf(o.id) && !doc.consumed(o.id));
+  if (shapes.length < 2) { toast('Il faut au moins deux solides visibles.', true); return; }
+  const hist = state.history.map((id) => displayIdOf(id)).filter((id, i, a) => a.indexOf(id) === i && shapes.some((s) => s.id === id));
+  const base = hist.length >= 2 ? hist[hist.length - 2] : shapes[shapes.length - 2].id;
+  const tool = hist.length >= 2 ? hist[hist.length - 1] : shapes[shapes.length - 1].id;
+  create('Part::Boolean', { op, base, tool }, { name: BOOL_NAMES[op] });
+}
+
+// Choix du plan d'une nouvelle esquisse.
+function newSketch() {
+  const inPD = state.wb !== 'part';
+  const body = inPD ? activeBody(state.wb === 'partdesign') : null;
+  const face = state.face && state.face.normal && state.face.isFace ? state.face : null;
+  const opts = [['XY', 'Plan XY (dessus)'], ['XZ', 'Plan XZ (face)'], ['YZ', 'Plan YZ (côté)']];
+  if (face) opts.unshift(['face', 'Face sélectionnée']);
+  let choice = opts[0][0];
+  const list = el('div', { class: 'plane-list' });
+  for (const [v, t] of opts) {
+    const b = el('button', { class: 'plane' + (v === choice ? ' on' : ''), onclick: () => { choice = v; list.querySelectorAll('.plane').forEach((x) => x.classList.toggle('on', x === b)); } }, t);
+    list.append(b);
+  }
+  const off = el('input', { type: 'number', step: 'any', inputmode: 'decimal', value: '0' });
+  const rev = el('input', { type: 'checkbox' });
+  const bodyEl = el('div', {}, list,
+    el('label', { class: 'field' }, el('span', {}, 'Décalage le long de la normale'), el('div', { class: 'inp' }, off, el('em', {}, 'mm'))),
+    el('label', { class: 'field check' }, rev, el('span', {}, 'Inverser le sens de la normale')),
+    body ? el('p', { class: 'hint' }, `L'esquisse sera ajoutée au corps « ${body.name} ».`) : null);
+  openDialog({
+    title: 'Nouvelle esquisse : choisir le plan',
+    body: bodyEl,
+    buttons: [{ label: 'Annuler', action: () => closeDialog() }, {
+      label: 'Créer', primary: true, action: () => {
+        closeDialog();
+        const offset = parseFloat(String(off.value).replace(',', '.')) || 0;
+        const support = choice === 'face' ? { ...faceSupport(face.point, face.normal), offset } : { mode: choice, offset };
+        if (rev.checked) support.reversed = true;
+        doc.checkpoint();
+        const o = doc.add('Sketcher::Sketch', { ...newSketchData(), support }, 'Esquisse');
+        if (body) insertInBody(body, o);
+        state.sel = o.id;
+        refresh();
+        openSketch(o.id);
+      },
+    }],
+  });
+}
+
+// ---------- Mode esquisse ----------
+function sketchUnderlay(o) {
+  try {
+    const body = doc.bodyOf(o.id);
+    let shape = null;
+    if (body) {
+      const f = body.props.features;
+      for (let i = f.indexOf(o.id) - 1; i >= 0; i--) { const e = doc.cache.get(f[i]); if (e?.shape) { shape = e.shape; break; } }
+    } else {
+      const shapes = doc.displayShapes();
+      if (shapes.length === 1) shape = shapes[0].shape;
+    }
+    if (!shape) return [];
+    const inv = sketchMatrix(o.props.support).clone().invert();
+    const local = gTransform(shape, inv.elements);
+    let polys = gSlice(local, -1e-3);
+    if (!polys.length) polys = gSlice(local, 1e-3);
+    return polys;
+  } catch (e) { return []; }
+}
+
+function openSketch(id) {
+  const o = doc.get(id);
+  if (!o) return;
+  closeDialog();
+  state.editing = id;
+  state.sel = id;
+  document.body.classList.add('editing');
+  $('#view3d').hidden = true;
+  $('#viewBtns').hidden = true;
+  $('#sketchCanvas').hidden = false;
+  editor.open(sketchUnderlay(o));
+  buildToolbar();
+  renderTree();
+  renderProps();
+  updateSketchStatus();
+}
+
+function leaveSketch(doRefresh = true) {
+  if (!state.editing) return;
+  editor.finishDraft?.();
+  state.editing = null;
+  document.body.classList.remove('editing');
+  $('#sketchCanvas').hidden = true;
+  $('#view3d').hidden = false;
+  $('#viewBtns').hidden = false;
+  toast('');
+  buildToolbar();
+  if (doRefresh) refresh();
+  viewer.resize();
+}
+
+function updateSketchStatus() {
+  if (!state.editing) return;
+  const o = doc.get(state.editing);
+  const r = editor.info || {};
+  const s = r.ok === false ? '<span class="bad">Conflit de contraintes</span>' : r.dof === 0 ? '<span class="good">Entièrement contrainte</span>' : `${r.dof} degré(s) de liberté`;
+  setStatus(`<b>${esc(o?.name)}</b> · ${s} · outil : ${TOOL_NAMES[editor.tool] || ''}${editor.construction ? ' · <span class="constr">construction</span>' : ''}`);
+}
+const TOOL_NAMES = { select: 'sélection', line: 'ligne', rect: 'rectangle', circle: 'cercle', arc: 'arc', point: 'point' };
+
+// ---------- Barres d'outils ----------
+function toolbarItems() {
+  if (state.editing) {
+    const T = (t, ic, label) => ({ ic, label, on: editor.tool === t, action: () => { editor.setTool(t); buildToolbar(); updateSketchStatus(); } });
+    const C = (t, ic, label) => ({ ic, label, action: () => editor.applyConstraint(t) });
+    return [
+      [{ ic: 'close', label: 'Fermer', action: () => leaveSketch(), cls: 'primary' }],
+      [T('select', 'select', 'Sélection'), T('line', 'polyline', 'Ligne'), T('rect', 'rect', 'Rectangle'), T('circle', 'circle', 'Cercle'), T('arc', 'arc', 'Arc'), T('point', 'point', 'Point'),
+        { ic: 'construction', label: 'Construction', on: editor.construction, action: () => { editor.toggleConstruction(); buildToolbar(); updateSketchStatus(); } }],
+      [C('coincident', 'coincident', 'Coïncident'), C('pointOnObject', 'pointon', 'Sur objet'), C('horizontal', 'horizontal', 'Horizontal'), C('vertical', 'vertical', 'Vertical'),
+        C('parallel', 'parallel', 'Parallèle'), C('perpendicular', 'perpendicular', 'Perpend.'), C('tangent', 'tangent', 'Tangent'), C('equal', 'equal', 'Égal'),
+        C('symmetric', 'symmetric', 'Symétrique'), C('lock', 'lock', 'Bloquer')],
+      [C('distance', 'distance', 'Distance'), C('distanceX', 'distx', 'Dist. X'), C('distanceY', 'disty', 'Dist. Y'), C('radius', 'radius', 'Rayon'), C('diameter', 'diameter', 'Diamètre'), C('angle', 'angle', 'Angle')],
+      [{ ic: 'trash', label: 'Supprimer', action: () => editor.deleteSelection() }, { ic: 'fit', label: 'Ajuster', action: () => editor.fit() },
+        { ic: 'grid', label: 'Magnétisme', on: editor.snapGrid, action: () => { editor.snapGrid = !editor.snapGrid; buildToolbar(); toast(editor.snapGrid ? 'Accrochage à la grille activé' : 'Accrochage à la grille désactivé'); } }],
+    ];
+  }
+  const P = (type, ic, label, props) => ({ ic, label, action: () => create(type, props) });
+  if (state.wb === 'part') {
+    return [
+      [P('Part::Box', 'box', 'Cube'), P('Part::Cylinder', 'cylinder', 'Cylindre'), P('Part::Sphere', 'sphere', 'Sphère'), P('Part::Cone', 'cone', 'Cône'), P('Part::Torus', 'torus', 'Tore')],
+      [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') },
+        { ic: 'mirror', label: 'Symétrie', action: () => { const s = displayIdOf(state.sel); if (!doc.get(s) || doc.get(s).type === 'Sketcher::Sketch') { toast('Sélectionnez un solide.', true); return; } create('Part::Mirror', { source: s }); } }],
+      [{ ic: 'union', label: 'Union', action: () => partBoolean('fuse') }, { ic: 'cut', label: 'Soustraire', action: () => partBoolean('cut') }, { ic: 'common', label: 'Intersection', action: () => partBoolean('common') }],
+    ];
+  }
+  if (state.wb === 'sketcher') {
+    return [
+      [{ ic: 'newsketch', label: 'Nouvelle esquisse', action: newSketch },
+        { ic: 'editsketch', label: 'Éditer', action: () => { const o = doc.get(state.sel); if (o?.type === 'Sketcher::Sketch') openSketch(o.id); else toast('Sélectionnez une esquisse.', true); } }],
+    ];
+  }
+  const body = (cb) => () => cb(activeBody(false));
+  return [
+    [{ ic: 'body', label: 'Corps', action: () => { doc.checkpoint(); const b = doc.add('PartDesign::Body', { features: [], tip: null }, 'Corps'); doc.data.activeBody = b.id; state.sel = b.id; refresh(); toast('Corps créé et activé.'); } },
+      { ic: 'newsketch', label: 'Esquisse', action: newSketch }],
+    [{ ic: 'pad', label: 'Protrusion', action: () => pdSketchFeature('PartDesign::Pad') }, { ic: 'pdrevolution', label: 'Révolution', action: () => pdSketchFeature('PartDesign::Revolution') },
+      { ic: 'addprim', label: 'Primitive +', action: body((b) => create('PartDesign::Additive', {}, { body: b || activeBody() })) }],
+    [{ ic: 'pocket', label: 'Cavité', action: () => pdSketchFeature('PartDesign::Pocket') }, { ic: 'groove', label: 'Rainure', action: () => pdSketchFeature('PartDesign::Groove') },
+      { ic: 'subprim', label: 'Primitive −', action: body((b) => { if (!b || !doc.cache.get(b.id)?.shape) { toast('Le corps n\'a pas encore de solide.', true); return; } create('PartDesign::Subtractive', { shape: 'cylinder', a: 3, b: 30, c: 0 }, { body: b }); }) }],
+    [{ ic: 'mirrored', label: 'Symétrie', action: () => pdTransformed('PartDesign::Mirrored') }, { ic: 'linpat', label: 'Rép. linéaire', action: () => pdTransformed('PartDesign::LinearPattern') },
+      { ic: 'polpat', label: 'Rép. circulaire', action: () => pdTransformed('PartDesign::PolarPattern') }],
+  ];
+}
+
+function buildToolbar() {
+  const bar = $('#toolbar');
+  const scroll = bar.scrollLeft;
+  bar.innerHTML = '';
+  toolbarItems().forEach((group, gi) => {
+    if (gi) bar.append(el('span', { class: 'sep' }));
+    for (const it of group) {
+      bar.append(el('button', { class: 'tool' + (it.on ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), title: it.label, onclick: it.action },
+        el('span', { class: 'ico', html: icon(it.ic) }), el('span', { class: 'lab' }, it.label)));
+    }
+  });
+  bar.scrollLeft = state.editing ? scroll : 0;
+  $('#wb').value = state.wb;
+  $('#wb').disabled = !!state.editing;
+}
+
+// ---------- Menu ----------
+function openMenu() {
+  const items = [
+    ['Nouveau document', async () => { if (await confirmBox('Nouveau', 'Fermer le document courant ? (pensez à l\'enregistrer)', 'Nouveau')) { leaveSketch(false); doc.load({ version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null }); state.sel = null; refresh(true); } }],
+    ['Ouvrir… (.fcl)', openFile],
+    ['Enregistrer… (.fcl)', () => saveFile(safeName() + '.fcl', 'application/json', JSON.stringify(JSON.parse(doc.snapshot()), null, 1))],
+    ['Renommer le document', async () => { const n = await askText('Nom du document', doc.data.name); if (n) { doc.data.name = n; refresh(); } }],
+    ['Exporter en STL', () => exportMesh('stl')],
+    ['Exporter en OBJ', () => exportMesh('obj')],
+    ['Exemple : bride (Part Design)', () => loadExample(exampleFlange(), 'partdesign')],
+    ['Exemple : booléens (Part)', () => loadExample(exampleBooleans(), 'part')],
+    ['Aide', showHelp],
+    ['À propos', () => openDialog({ title: 'FreeCAD Lite ' + VERSION, body: el('div', {}, el('p', {}, 'Version allégée inspirée de FreeCAD pour Android : ateliers Part, Part Design et Sketcher.'), el('p', {}, 'Moteur géométrique : Manifold (maillages exacts et robustes). Affichage : Three.js. Tout le calcul est fait sur l\'appareil.'), el('p', { class: 'hint' }, 'Projet indépendant, non affilié à l\'équipe FreeCAD.')), buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] })],
+  ];
+  const m = $('#menu');
+  const list = $('#menuList');
+  list.innerHTML = '';
+  for (const [label, fn] of items) list.append(el('button', { onclick: () => { m.hidden = true; fn(); } }, label));
+  m.hidden = false;
+}
+
+function askText(title, value) {
+  return new Promise((resolve) => {
+    const inp = el('input', { type: 'text', value: value || '' });
+    let done = false;
+    const fin = (v) => { if (done) return; done = true; closeDialog(); resolve(v); };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') fin(inp.value.trim()); });
+    openDialog({ title, body: inp, buttons: [{ label: 'Annuler', action: () => fin(null) }, { label: 'OK', primary: true, action: () => fin(inp.value.trim()) }], onClose: () => { if (!done) resolve(null); } });
+  });
+}
+
+function loadExample(data, wb) {
+  leaveSketch(false);
+  doc.checkpoint();
+  const undo = doc.undoStack.slice();
+  doc.load(data);
+  doc.undoStack = undo;
+  state.sel = null;
+  setWorkbench(wb);
+  refresh(true);
+  viewer.setView('iso');
+}
+
+function showHelp() {
+  const b = el('div', { class: 'help' });
+  b.innerHTML = `
+  <p><b>Vue 3D</b> : un doigt pour tourner, deux doigts pour zoomer et déplacer. Touchez un solide pour le sélectionner (et une face pour y poser une esquisse).</p>
+  <p><b>Part</b> : primitives (cube, cylindre…), extrusion et révolution d'esquisses, symétrie, opérations booléennes. Pour un booléen, touchez la base puis l'outil, puis le bouton de l'opération.</p>
+  <p><b>Part Design</b> : créez un <i>Corps</i>, puis une <i>Esquisse</i> fermée sur un plan ou sur une face, puis une <i>Protrusion</i>. Ajoutez des cavités, rainures, primitives et répétitions. La « fonction résultante » est l'état final du corps.</p>
+  <p><b>Sketcher</b> : dessinez lignes (en continu), rectangles, cercles, arcs (centre, départ, fin) et points. L'accrochage colle aux points existants, aux axes et à la grille. Sélectionnez des éléments puis appliquez une contrainte. Les cotes rouges se modifient d'un double appui. L'esquisse devient verte quand elle est entièrement contrainte.</p>
+  <p><b>Fichiers</b> : enregistrement au format .fcl (JSON), export STL/OBJ pour l'impression 3D. Le travail est aussi sauvegardé automatiquement sur l'appareil.</p>
+  <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
+  openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
+}
+
+function setWorkbench(wb) {
+  state.wb = wb;
+  try { localStorage.setItem('fclite.wb', wb); } catch (e) { /* */ }
+  buildToolbar();
+}
+
+// ---------- Retour Android ----------
+window.fcBack = () => {
+  if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
+  if (dialogClose) { closeDialog(); return true; }
+  if (state.editing) {
+    if (editor.draft) { editor.finishDraft(); editor.render(); return true; }
+    if (editor.tool !== 'select') { editor.setTool('select'); buildToolbar(); return true; }
+    leaveSketch(); return true;
+  }
+  if (state.sel != null) { select(null); return true; }
+  return false;
+};
+
+// ---------- Démarrage ----------
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function boot() {
+  try {
+    await initGeom(WASM_B64 ? b64ToBytes(WASM_B64) : undefined);
+  } catch (e) {
+    $('#splash').innerHTML = `<p>Impossible de démarrer le moteur géométrique :<br>${esc(e.message)}</p>`;
+    return;
+  }
+  viewer = new Viewer3D($('#view3d'), {
+    onPick: (hit) => {
+      if (!hit) { state.face = null; select(null, { fromView: true }); return; }
+      state.face = hit;
+      select(hit.id, { fromView: true });
+    },
+  });
+  editor = new SketchEditor($('#sketchCanvas'), {
+    getSketch: () => doc.get(state.editing),
+    checkpoint: () => { doc.checkpoint(); updateUndo(); },
+    cancelCheckpoint: () => { doc.undoStack.pop(); updateUndo(); },
+    changed: () => { autosave(); renderTree(); renderProps(); updateSketchStatus(); },
+    message: (t, err) => toast(t, err),
+    askNumber,
+    status: () => { updateSketchStatus(); },
+    selectionChanged: () => renderProps(),
+  });
+
+  $('#btnMenu').onclick = openMenu;
+  $('#menu').addEventListener('click', (e) => { if (e.target.id === 'menu') $('#menu').hidden = true; });
+  $('#dialog').addEventListener('click', (e) => { if (e.target.id === 'dialog') closeDialog(); });
+  $('#wb').onchange = (e) => setWorkbench(e.target.value);
+  $('#btnUndo').onclick = () => { editor.finishDraft?.(); if (doc.undo()) afterHistory(); };
+  $('#btnRedo').onclick = () => { if (doc.redo()) afterHistory(); };
+  for (const b of document.querySelectorAll('#viewBtns button')) b.onclick = () => (b.dataset.v === 'fit' ? viewer.fit() : viewer.setView(b.dataset.v));
+  for (const b of document.querySelectorAll('#viewBtns button')) b.innerHTML = icon(b.dataset.v);
+  $('#btnMenu').innerHTML = icon('menu');
+  $('#btnUndo').innerHTML = icon('undo');
+  $('#btnRedo').innerHTML = icon('redo');
+  for (const t of document.querySelectorAll('.tabs button')) t.onclick = () => setTab(t.dataset.tab);
+  $('#panelToggle').onclick = () => { state.panelOpen = !state.panelOpen; document.body.classList.toggle('panel-closed', !state.panelOpen); setTimeout(() => { viewer.resize(); editor.resize(); }, 220); };
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('#btnUndo').click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); $('#btnRedo').click(); }
+    if (e.key === 'Delete' && state.editing) editor.deleteSelection();
+    if (e.key === 'Escape') window.fcBack();
+  });
+
+  try { const wb = localStorage.getItem('fclite.wb'); if (wb) state.wb = wb; } catch (e) { /* */ }
+  let restored = false;
+  try {
+    const s = localStorage.getItem('fclite.autosave');
+    if (s) { doc.load(s); restored = true; }
+  } catch (e) { /* document corrompu : on repart d'un exemple */ }
+  if (!restored) { doc.load(exampleFlange()); state.wb = 'partdesign'; }
+  buildToolbar();
+  setTab('tree');
+  refresh(true);
+  viewer.setView('iso');
+  $('#splash').remove();
+  window.fcReady = true;
+}
+
+function afterHistory() {
+  if (state.editing && !doc.get(state.editing)) leaveSketch(false);
+  if (state.editing) { editor.resolve(); editor.render(); renderProps(); updateUndo(); autosave(); return; }
+  refresh();
+}
+
+function setTab(tab) {
+  state.tab = tab;
+  for (const t of document.querySelectorAll('.tabs button')) t.classList.toggle('on', t.dataset.tab === tab);
+  $('#tree').hidden = tab !== 'tree';
+  $('#props').hidden = tab !== 'props';
+}
+
+// Exposé pour les tests automatisés.
+window.fcApp = { doc, state, select, refresh, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, newSketch, create };
+
+boot();

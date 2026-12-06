@@ -1,0 +1,234 @@
+// Vue 3D : Three.js, Z vers le haut (comme FreeCAD), rendu à la demande.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const COL_SHAPE = 0xcccccc;
+const COL_SEL = 0x1cad1c;
+const COL_EDGE = 0x1a1a1a;
+const COL_SKETCH = 0xffffff;
+const COL_CONSTR = 0x3366ff;
+
+export class Viewer3D {
+  constructor(canvas, { onPick } = {}) {
+    this.canvas = canvas;
+    this.onPick = onPick;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.OrthographicCamera(-50, 50, 50, -50, -10000, 10000);
+    this.camera.up.set(0, 0, 1);
+    this.persp = false;
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enableDamping = false;
+    this.controls.screenSpacePanning = true;
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+    this.controls.zoomToCursor = true;
+    this.controls.addEventListener('change', () => this.render());
+
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6));
+    this.light = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.scene.add(this.light);
+    this.scene.add(this.light.target);
+
+    this.root = new THREE.Group();
+    this.scene.add(this.root);
+    this.helpers = new THREE.Group();
+    this.scene.add(this.helpers);
+    this.buildHelpers(50);
+
+    this.items = new Map(); // id -> {group, mesh, edges, kind}
+    this.selected = new Set();
+    this.raycaster = new THREE.Raycaster();
+    this.raycaster.params.Line.threshold = 1.5;
+
+    this.installPicking();
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas.parentElement);
+    this.camera.position.set(100, -100, 100);
+    this.camera.lookAt(0, 0, 0);
+    this.resize();
+  }
+
+  buildHelpers(size) {
+    this.helpers.clear();
+    const grid = new THREE.GridHelper(size * 2, 20, 0x8899aa, 0x8899aa);
+    grid.rotation.x = Math.PI / 2;
+    grid.material.transparent = true; grid.material.opacity = 0.25; grid.material.depthWrite = false;
+    this.helpers.add(grid);
+    const axis = (dir, color) => {
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(...dir).multiplyScalar(size * 0.4)]);
+      return new THREE.Line(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
+    };
+    this.helpers.add(axis([1, 0, 0], 0xe04040), axis([0, 1, 0], 0x30b030), axis([0, 0, 1], 0x4060ff));
+    this.gridSize = size;
+  }
+
+  resize() {
+    const el = this.canvas.parentElement;
+    const w = el.clientWidth || 1, h = el.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.canvas.style.width = w + 'px';
+    this.canvas.style.height = h + 'px';
+    const cam = this.camera;
+    const halfH = (cam.top - cam.bottom) / 2 || 50;
+    const cy = (cam.top + cam.bottom) / 2;
+    cam.left = -halfH * w / h; cam.right = halfH * w / h; cam.top = cy + halfH; cam.bottom = cy - halfH;
+    cam.updateProjectionMatrix();
+    this.render();
+  }
+
+  render() {
+    if (this._raf) return;
+    this._raf = requestAnimationFrame(() => {
+      this._raf = 0;
+      const cam = this.camera;
+      this.light.position.copy(cam.position).add(new THREE.Vector3(0, 0, 1).multiplyScalar(this.size || 50));
+      this.light.target.position.copy(this.controls.target);
+      this.renderer.render(this.scene, cam);
+    });
+  }
+
+  clear() {
+    for (const it of this.items.values()) this.disposeItem(it);
+    this.items.clear();
+    this.root.clear();
+  }
+
+  disposeItem(it) {
+    it.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  }
+
+  // shapes: [{id, mesh:{pos,numProp,tri}}] ; sketches: [{id, segs:Float32Array, constr:Float32Array}]
+  setContent(shapes, sketches) {
+    this.clear();
+    const box = new THREE.Box3();
+    for (const s of shapes) {
+      const { pos, numProp, tri } = s.mesh;
+      const n = pos.length / numProp;
+      const p = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { p[i * 3] = pos[i * numProp]; p[i * 3 + 1] = pos[i * numProp + 1]; p[i * 3 + 2] = pos[i * numProp + 2]; }
+      let geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array(tri), 1));
+      const edgesGeo = new THREE.EdgesGeometry(geo, 25);
+      geo = toCreasedNormals(geo, Math.PI / 7);
+      const mat = new THREE.MeshStandardMaterial({ color: COL_SHAPE, metalness: 0.05, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.id = s.id;
+      const edges = new THREE.LineSegments(edgesGeo, new THREE.LineBasicMaterial({ color: COL_EDGE }));
+      const group = new THREE.Group();
+      group.add(mesh, edges);
+      this.root.add(group);
+      this.items.set(s.id, { group, mesh, edges, kind: 'shape' });
+      geo.computeBoundingBox();
+      box.union(geo.boundingBox);
+    }
+    for (const s of sketches) {
+      const group = new THREE.Group();
+      const mk = (arr, color) => {
+        if (!arr || !arr.length) return null;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+        const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, depthTest: true }));
+        l.userData.id = s.id; l.userData.baseColor = color;
+        group.add(l);
+        g.computeBoundingBox(); box.union(g.boundingBox);
+        return l;
+      };
+      const line = mk(s.segs, COL_SKETCH);
+      mk(s.constr, COL_CONSTR);
+      this.root.add(group);
+      this.items.set(s.id, { group, line, kind: 'sketch' });
+    }
+    this.contentBox = box.isEmpty() ? null : box;
+    const sz = this.contentBox ? Math.max(...this.contentBox.getSize(new THREE.Vector3()).toArray()) : 50;
+    const gsize = Math.pow(10, Math.ceil(Math.log10(Math.max(10, sz))));
+    if (gsize !== this.gridSize) this.buildHelpers(gsize);
+    this.size = sz;
+    this.applySelection();
+  }
+
+  setSelection(ids) { this.selected = new Set(ids); this.applySelection(); }
+
+  applySelection() {
+    for (const [id, it] of this.items) {
+      const sel = this.selected.has(id);
+      if (it.kind === 'shape') it.mesh.material.color.setHex(sel ? COL_SEL : COL_SHAPE);
+      else it.group.children.forEach((l) => l.material.color.setHex(sel ? COL_SEL : l.userData.baseColor));
+    }
+    this.render();
+  }
+
+  installPicking() {
+    let down = null;
+    this.canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), n: (down?.n || 0) }; });
+    this.canvas.addEventListener('pointerup', (e) => {
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      if (moved < 8 && performance.now() - down.t < 450) this.pickAt(e.clientX, e.clientY);
+      down = null;
+    });
+  }
+
+  pickAt(cx, cy) {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const scale = (this.camera.top - this.camera.bottom) / this.camera.zoom / (r.height || 1);
+    this.raycaster.params.Line.threshold = 10 * scale;
+    const targets = [];
+    for (const it of this.items.values()) {
+      if (it.kind === 'shape') targets.push(it.mesh); else targets.push(...it.group.children);
+    }
+    const hits = this.raycaster.intersectObjects(targets, false);
+    // Les esquisses passent devant si elles sont touchées.
+    const sk = hits.find((h) => h.object.isLineSegments);
+    const h = sk || hits[0];
+    if (!h) { this.onPick?.(null); return; }
+    let normal = null;
+    if (h.face) normal = h.face.normal.clone().transformDirection(h.object.matrixWorld).toArray();
+    this.onPick?.({ id: h.object.userData.id, point: h.point.toArray(), normal, isFace: !!h.face });
+  }
+
+  setView(name) {
+    const dirs = {
+      iso: [1, -1, 1], front: [0, -1, 0], back: [0, 1, 0], top: [0, -1e-4, 1], bottom: [0, -1e-4, -1], right: [1, 0, 0], left: [-1, 0, 0],
+    };
+    const d = new THREE.Vector3(...(dirs[name] || dirs.iso)).normalize();
+    const t = this.controls.target.clone();
+    const dist = 1000;
+    this.camera.position.copy(t).addScaledVector(d, dist);
+    this.camera.lookAt(t);
+    this.controls.update();
+    this.fit();
+  }
+
+  fit() {
+    const box = this.contentBox || new THREE.Box3(new THREE.Vector3(-25, -25, -5), new THREE.Vector3(25, 25, 5));
+    const c = box.getCenter(new THREE.Vector3());
+    const cam = this.camera;
+    const dir = cam.position.clone().sub(this.controls.target).normalize();
+    this.controls.target.copy(c);
+    cam.position.copy(c).addScaledVector(dir, 1000);
+    cam.lookAt(c);
+    cam.updateMatrixWorld();
+    // Taille projetée de la boîte.
+    const pts = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) pts.push(new THREE.Vector3(x, y, z));
+    const inv = cam.matrixWorldInverse;
+    let w = 0, h = 0;
+    for (const p of pts) { const q = p.clone().applyMatrix4(inv); w = Math.max(w, Math.abs(q.x)); h = Math.max(h, Math.abs(q.y)); }
+    const r = this.canvas.parentElement;
+    const aspect = (r.clientWidth || 1) / (r.clientHeight || 1);
+    const half = Math.max(h, w / aspect, 1) * 1.25;
+    cam.zoom = 1;
+    cam.top = half; cam.bottom = -half; cam.left = -half * aspect; cam.right = half * aspect;
+    cam.updateProjectionMatrix();
+    this.controls.update();
+    this.render();
+  }
+
+  screenshot() { this.renderer.render(this.scene, this.camera); return this.canvas.toDataURL('image/png'); }
+}

@@ -1,0 +1,3 @@
+src/wasm-inline.js
+node_modules/
+dist/

@@ -1,0 +1,106 @@
+name: FreeCAD Lite — APK Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['freecad-lite-v*']
+    paths: ['FreeCAD-Lite/**', '.github/workflows/freecad-lite.yml']
+  pull_request:
+    paths: ['FreeCAD-Lite/**', '.github/workflows/freecad-lite.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: FreeCAD-Lite/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: FreeCAD-Lite/web/package-lock.json
+      - run: npm ci
+      - name: Tests du noyau (solveur, profils, Part, Part Design)
+        run: npm test
+      - name: Application web (fichier HTML unique)
+        run: npm run build
+      - name: Test de l'interface réelle (Chrome, format téléphone)
+        run: CHROME="$(command -v google-chrome || command -v chromium)" SHOTS="$RUNNER_TEMP/captures" npm run test:ui
+      - name: Captures du test d'interface
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecad-lite-captures
+          path: ${{ runner.temp }}/captures/*.png
+          if-no-files-found: ignore
+      - name: Version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/freecad-lite-v* && "$GITHUB_REF_NAME" != "freecad-lite-v$VERSION" ]]; then
+            echo "Le tag $GITHUB_REF_NAME ne correspond pas à la version $VERSION"; exit 1
+          fi
+          cp dist/index.html ../android/app/src/main/assets/index.html
+          cp dist/index.html "$RUNNER_TEMP/FreeCAD-Lite.html"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilation de l'APK
+        working-directory: FreeCAD-Lite/android
+        env:
+          FCL_KEYSTORE_B64: ${{ secrets.FCL_KEYSTORE_B64 }}
+          FCL_KEYSTORE_PASSWORD: ${{ secrets.FCL_KEYSTORE_PASSWORD }}
+          FCL_KEY_ALIAS: ${{ secrets.FCL_KEY_ALIAS }}
+          FCL_KEY_PASSWORD: ${{ secrets.FCL_KEY_PASSWORD }}
+        run: |
+          if [ -n "$FCL_KEYSTORE_B64" ]; then
+            echo "$FCL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export FCL_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          APK="FreeCAD-Lite-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK"
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$RUNNER_TEMP/$APK" | head -3 || true
+          ls -la "$RUNNER_TEMP/$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreeCAD-Lite-android
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/${{ env.APK }}
+            ${{ runner.temp }}/FreeCAD-Lite.html
+      - name: Publication de la release
+        if: startsWith(github.ref, 'refs/tags/freecad-lite-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: FreeCAD Lite ${{ env.VERSION }}
+          make_latest: false
+          files: |
+            ${{ runner.temp }}/${{ env.APK }}
+            ${{ runner.temp }}/FreeCAD-Lite.html
+          body: |
+            ## FreeCAD Lite ${{ env.VERSION }} — modeleur 3D paramétrique léger pour Android
+
+            Version allégée inspirée de FreeCAD avec trois ateliers :
+            - **Part** : cube, cylindre, sphère, cône, tore, extrusion et révolution d'esquisses, symétrie, union / soustraction / intersection.
+            - **Part Design** : corps, protrusion, cavité (dimension, à travers tout, symétrique), révolution, rainure, primitives additives et soustractives, symétrie, répétitions linéaire et circulaire, fonction résultante.
+            - **Sketcher** : lignes continues, rectangles, cercles, arcs, points, géométrie de construction ; contraintes coïncidence, point sur objet, horizontale, verticale, parallèle, perpendiculaire, tangente, égalité, symétrie, blocage, distances, rayon, diamètre, angle ; degrés de liberté affichés.
+
+            Esquisses sur les plans XY / XZ / YZ ou sur une face, aperçu en direct, annuler / rétablir, enregistrement `.fcl`, export STL et OBJ. Tout le calcul se fait sur le téléphone (aucune connexion requise).
+
+            **Installation :** téléchargez **${{ env.APK }}** sur le téléphone (Android 7 ou plus), ouvrez-le et autorisez l'installation depuis cette source si Android le demande.
+
+            **Version navigateur :** `FreeCAD-Lite.html` s'ouvre hors ligne dans Chrome, Edge ou Firefox.
