@@ -50,6 +50,7 @@ jobs:
           name: astroforge-captures
           path: ${{ runner.temp }}/shots/*.png
           if-no-files-found: ignore
+          retention-days: 1
 
   windows:
     needs: tests
@@ -149,6 +150,7 @@ jobs:
             AstroForge/Electron/${{ env.ZIP_NAME }}.sha256
             AstroForge/Electron/${{ env.UPD_NAME }}
             AstroForge/Electron/${{ env.UPD_NAME }}.sha256
+          retention-days: 1
       - name: Publication de la release
         if: env.RELEASE_TAG != ''
         uses: softprops/action-gh-release@v2

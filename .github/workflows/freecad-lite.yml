@@ -47,6 +47,7 @@ jobs:
           name: freecad-lite-captures
           path: ${{ runner.temp }}/captures/*.png
           if-no-files-found: ignore
+          retention-days: 1
       - name: Version
         run: |
           VERSION=$(node -p "require('./package.json').version")
@@ -85,7 +86,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          retention-days: 7
+          retention-days: 1
           name: FreeCAD-Lite-android
           compression-level: 0
           path: |
