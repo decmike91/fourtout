@@ -36,6 +36,7 @@ jobs:
         run: CHROME="$(command -v google-chrome || command -v chromium)" SHOTS="$RUNNER_TEMP/captures" npm run test:ui
       - name: Captures du test d'interface
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: freecad-lite-captures
@@ -74,8 +75,11 @@ jobs:
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$RUNNER_TEMP/$APK" | head -3 || true
           ls -la "$RUNNER_TEMP/$APK"
           echo "APK=$APK" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - name: APK en artefact (facultatif)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
+          retention-days: 7
           name: FreeCAD-Lite-android
           compression-level: 0
           path: |
