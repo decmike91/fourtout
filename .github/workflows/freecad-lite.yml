@@ -73,7 +73,7 @@ jobs:
           ./gradlew --no-daemon assembleRelease
           APK="FreeCAD-Lite-$VERSION.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK"
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$RUNNER_TEMP/$APK" | head -3 || true
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$RUNNER_TEMP/$APK" | head -3
           ls -la "$RUNNER_TEMP/$APK"
           echo "APK=$APK" >> "$GITHUB_ENV"
       - name: APK en artefact (facultatif)
