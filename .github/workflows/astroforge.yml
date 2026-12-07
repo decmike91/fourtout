@@ -45,6 +45,7 @@ jobs:
           grep -q "Interface : .* contrôles OK" $RUNNER_TEMP/ui.log
       - name: Captures du test d'interface
         if: always()
+        continue-on-error: true     # quota de stockage GitHub éventuellement atteint
         uses: actions/upload-artifact@v4
         with:
           name: astroforge-captures
@@ -142,6 +143,7 @@ jobs:
           "UPD_NAME=$upd" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           Get-ChildItem *.zip | Select-Object Name, Length
       - uses: actions/upload-artifact@v4
+        continue-on-error: true     # la release n'en dépend pas
         with:
           name: AstroForge-windows
           compression-level: 0
