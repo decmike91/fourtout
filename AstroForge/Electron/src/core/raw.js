@@ -17,11 +17,13 @@ function init() {
   if (initP) return initP;
   initP = (async () => {
     const dir = path.join(__dirname, '..', 'vendor', 'libraw');
-    const Factory = require(path.join(dir, 'libraw.js'));
+    // version Android : module fourni par le worker (globalThis.__AF_LIBRAW) ; version Windows : fichiers du dossier vendor
+    const Factory = globalThis.__AF_LIBRAW || require(path.join(dir, 'libraw.js'));
     mod = await Factory({ wasmBinary: fs.readFileSync(path.join(dir, 'libraw.wasm')), print: () => {}, printErr: () => {} });
     lib = new mod.LibRaw();
     return true;
   })();
+  initP.catch(() => { initP = null; });     // nouvel essai possible (fichiers pas encore disponibles)
   return initP;
 }
 const ready = () => !!lib;

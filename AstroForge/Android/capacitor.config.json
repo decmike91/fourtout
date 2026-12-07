@@ -1,0 +1,17 @@
+{
+  "appId": "fr.astroforge.app",
+  "appName": "AstroForge",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0b0f1a",
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  },
+  "loggingBehavior": "production"
+}

@@ -39,6 +39,7 @@
   <!-- visionneuse -->
   <div id="centre">
     <div id="barre-vue">
+      <button id="v-tiroir" class="mobile" title="Images, histogramme, journal">☰</button>
       <select id="v-docs" title="Image affichée"></select>
       <button id="v-fit" data-i18n title="Ctrl+0">Ajuster</button>
       <button id="v-100" title="Ctrl+1">1:1</button>
@@ -59,7 +60,8 @@
     </div>
   </div>
 
-  <!-- panneau de droite -->
+  <div id="tiroir-fond"></div>
+  <!-- panneau de droite (tiroir sur téléphone) -->
   <aside id="droite">
     <div class="bloc">
       <div class="bloc-titre" data-i18n>Images ouvertes</div>

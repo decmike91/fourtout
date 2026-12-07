@@ -61,7 +61,10 @@ async function saveCurrent(format, name) {
   const p = await af.saveAs({ name: name || `${stem}.${f[2]}`, filters: [{ name: f[1], extensions: [f[2]] }] });
   if (!p) return;
   const r = await job(T('Enregistrer…'), () => E('save', { doc: curId(), path: p, format: f[0] }));
-  if (r) { logLine(`${LANG === 'en' ? 'Saved' : 'Enregistré'} : ${p}`); toast(base(p), true); }
+  if (r) {
+    if (af.afterSave) await job(T('Exporter'), () => af.afterSave(p), { quiet: true });   // Android : copie dans Documents/AstroForge
+    logLine(`${LANG === 'en' ? 'Saved' : 'Enregistré'} : ${af.platform === 'android' ? 'Documents/AstroForge/' + base(p) : p}`); toast(base(p), true);
+  }
 }
 function saveDialog() {
   if (!needDoc()) return;
@@ -317,7 +320,7 @@ const Planet = (() => {
     const out = await af.saveAs({ name: 'animation.gif', filters: [{ name: 'GIF', extensions: ['gif'] }] });
     if (!out) return;
     const r = await job(T('Animation GIF'), () => E('animation', { docs: ids, paths: files, delay: Number(o.delay.value), maxSize: Number(o.gsize.value), out }));
-    if (r) { logLine(`GIF : ${r.frames} images ${r.w}×${r.h} → ${out}`); af.showItem(out); }
+    if (r) { logLine(`GIF : ${r.frames} images ${r.w}×${r.h} → ${out}`); if (af.afterSave) await af.afterSave(out); af.showItem(out); }
   }
   return { build, openVideo, refreshGifDocs };
 })();
@@ -654,6 +657,7 @@ const Update = (() => {
   async function render() {
     st = await af.majEtat();
     P.innerHTML = '';
+    if (st.android) return renderAndroid();
     const out = el('div', { class: 'doux' });
     const bar = el('div', { id: 'maj-prog', style: 'height:8px;background:#0b101d;border-radius:4px;overflow:hidden;margin:6px 0;display:none' }, el('div', { style: 'height:100%;width:0;background:var(--accent)' }));
     const src = dropdown([['github', 'GitHub (releases)'], ['dossier', 'Dossier local ou réseau']], st.source, async v => { CONFIG = await af.setConfig({ majSource: v }); render(); });
@@ -683,6 +687,22 @@ const Update = (() => {
       el('div', { class: 'carte' }, el('div', { class: 'ligne' },
         el('button', { onclick: async () => { const f = await af.open({ kind: 'zip' }); if (!f) return; try { const r = await af.majFichier(f[0]); out.innerHTML = `<span class="ok">✓ ${esc(r.version)} ${LANG === 'en' ? 'ready' : 'prête'}${r.sha ? ' (SHA-256)' : ''}.</span>`; inst.disabled = false; } catch (e) { out.innerHTML = `<span class="err">${esc(clean(e))}</span>`; } } }, T('Zip de mise à jour…')),
         st.precedente ? el('button', { onclick: async () => { const r = await af.majRetour(); if (!r.ok) out.innerHTML = `<span class="err">${esc(r.msg)}</span>`; } }, `${T('Revenir à la version précédente')} (${st.precedente})`) : null)));
+  }
+  /* Android : nouvelle version = nouvel APK publié sur GitHub */
+  function renderAndroid() {
+    const out = el('div', { class: 'doux' });
+    const dl = el('button', { class: 'principal', disabled: true, onclick: () => af.majTelecharger() }, LANG === 'en' ? 'Download the APK' : "Télécharger l'APK");
+    P.append(el('h2', {}, T('Mise à jour')),
+      el('div', { class: 'carte' }, el('div', { class: 'ligne' }, el('b', {}, `${T('Version installée')} : ${st.actuelle}`)),
+        el('p', {}, LANG === 'en' ? 'New versions are published on GitHub (releases « astroforge-android-v… »). Download the APK and open it to install it over the current version: your settings are kept.'
+          : "Les nouvelles versions sont publiées sur GitHub (releases « astroforge-android-v… »). Téléchargez l'APK et ouvrez-le pour l'installer par-dessus la version actuelle : vos réglages sont conservés."),
+        el('div', { class: 'ligne' }, el('button', { onclick: async () => {
+          out.textContent = '…'; const r = await af.majCheck();
+          if (r.erreur) out.innerHTML = `<span class="err">${esc(r.erreur)}</span>`;
+          else if (!r.dispo) out.textContent = LANG === 'en' ? 'No Android release found.' : 'Aucune version Android publiée.';
+          else if (!r.nouvelle) out.innerHTML = `<span class="ok">${LANG === 'en' ? 'AstroForge is up to date' : 'AstroForge est à jour'} (${esc(r.dispo.version)}).</span>`;
+          else { out.innerHTML = `<b>Version ${esc(r.dispo.version)} ${LANG === 'en' ? 'available' : 'disponible'}</b> (${(r.dispo.size / 1048576).toFixed(0)} Mo)`; dl.disabled = false; }
+        } }, T('Rechercher une mise à jour')), dl), out));
   }
   function clean(e) { return String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
   af.on('maj-progress', ({ d, t }) => { const b = $('#maj-prog'); if (b) { b.style.display = 'block'; b.firstChild.style.width = (t ? 100 * d / t : 50) + '%'; } });
@@ -744,6 +764,9 @@ async function init() {
   $('#v-stf').onchange = (e) => { Viewer.S.stf = e.target.checked; Viewer.refresh(0); histogram(); };
   $('#v-annot').onchange = (e) => { Viewer.S.showAnnot = e.target.checked; Viewer.overlay(); };
   $('#j-clear').onclick = () => { $('#journal').innerHTML = ''; };
+  $('#v-tiroir').onclick = () => document.body.classList.toggle('tiroir-ouvert');
+  $('#tiroir-fond').onclick = () => document.body.classList.remove('tiroir-ouvert');
+  if (af.platform === 'android') document.body.classList.add('android');
   $('#b-cancel').onclick = () => E('cancel', {});
   $('#modal-x').onclick = closeModal;
   for (const l of INFO.log.slice(-5)) logLine(l.replace(/^.*? · /, ''));

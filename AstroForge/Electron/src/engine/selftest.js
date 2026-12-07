@@ -52,7 +52,7 @@ async function run({ log = () => {} } = {}) {
     try {
       const pj = path.join(dir, 'out.jpg'); await IO.save(pj, Fin.apply('autostretch', res.image, Fin.defaults('autostretch')));
       const bj = await IO.load(pj);
-      ok(bj.w === 320 && bj.h === 240, 'JPEG (encodage et décodage par Electron)');
+      ok(bj.w === 320 && bj.h === 240, 'JPEG (encodage et décodage)');
     } catch (e) { ok(false, 'JPEG : ' + e.message); }
     let nf = 0;
     for (const f of Fin.FILTERS) {

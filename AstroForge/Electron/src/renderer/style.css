@@ -119,3 +119,37 @@ pre.sortie { background: #0b101d; border: 1px solid var(--bord); border-radius: 
 ::-webkit-scrollbar-track { background: transparent; }
 [hidden] { display: none !important; }
 .champ input:not([type=checkbox]):not([type=radio]) { width: 100%; min-width: 0; }
+
+/* ---------- téléphones et petites tablettes (version Android) ---------- */
+.mobile { display: none; }
+#tiroir-fond { display: none; }
+@media (max-width: 900px) {
+  .mobile { display: inline-block; }
+  body { font-size: 14px; }
+  header { flex-wrap: wrap; gap: 6px; padding: 4px 8px; }
+  header .titre span { display: none; }
+  nav#onglets { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; }
+  nav#onglets::-webkit-scrollbar { display: none; }
+  .onglet { padding: 8px 12px; flex: none; }
+  header .droite { gap: 4px; }
+  header .droite button { padding: 6px 9px; }
+  #corps { flex-direction: column; overflow-y: auto; }
+  #centre { order: 1; flex: none; height: 46vh; min-height: 240px; position: sticky; top: 0; z-index: 4; background: var(--fond); border-bottom: 1px solid var(--bord); }
+  #gauche { order: 2; width: 100%; min-width: 0; border-right: 0; border-top: 1px solid var(--bord); resize: none; overflow: visible; }
+  #droite { position: fixed; top: 0; right: 0; bottom: 0; width: min(88vw, 360px); z-index: 15; transform: translateX(105%); transition: transform .2s; box-shadow: -8px 0 24px rgba(0,0,0,.5); }
+  body.tiroir-ouvert #droite { transform: none; }
+  body.tiroir-ouvert #tiroir-fond { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 14; }
+  #barre-vue { gap: 4px; padding: 4px 6px; }
+  #barre-vue .case:has(#v-annot) { display: none; }
+  #v-docs { max-width: 42vw; }
+  #v-pix { min-width: 0; width: 100%; text-align: left; margin: 0; font-size: 10.5px; }
+  .champ { grid-template-columns: 1fr; gap: 2px; }
+  button, select, input { min-height: 34px; }
+  button.mini { min-height: 26px; }
+  input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
+  .plein { padding: 12px; }
+  .modal-boite { min-width: 0; width: 96vw; }
+  #prog { width: 90px; }
+  footer { flex-wrap: wrap; }
+  #vue { touch-action: none; }
+}

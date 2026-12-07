@@ -20,6 +20,8 @@ VERSION WINDOWS (ELECTRON) - RECOMMANDÉE - AstroForge 3
 
   Electron/                      Application (package.json ; src/core : calcul,
                                  src/engine : moteur, src/main, src/renderer ; tests)
+  Android/                       Version Android (Capacitor) : même moteur, interface
+                                 tactile ; APK dans les releases « astroforge-android-v… »
   Sources/                       Ancienne version Python 2.x (référence, non compilée)
 
 ANCIENNE VERSION 2.0.0 (installateur NSIS)

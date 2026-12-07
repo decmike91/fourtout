@@ -110,6 +110,7 @@ const Viewer = (() => {
 
   /* ---------- souris ---------- */
   let drag = null, pixBusy = false, pixNext = null;
+  vue.style.touchAction = 'none';
   vue.addEventListener('wheel', (ev) => {
     if (!S.doc) return; ev.preventDefault();
     const [ix, iy] = toImage(ev), k0 = scale() / dpr;
@@ -119,23 +120,53 @@ const Viewer = (() => {
     S.zoom = k1; S.cx = ix - (mx - W / 2) / (k1 * dpr); S.cy = iy - (my - H / 2) / (k1 * dpr);
     paintFast(); refresh();
   }, { passive: false });
-  vue.addEventListener('mousedown', (ev) => {
+  /* souris, stylet et doigts (événements « pointer ») : glisser = déplacer, deux doigts = zoom, appui = lecture du pixel */
+  const pointers = new Map(); let pinch = null, tap = null, lastTap = 0;
+  vue.addEventListener('pointerdown', (ev) => {
     if (!S.doc) return;
+    try { vue.setPointerCapture(ev.pointerId); } catch (e) { /* ignoré */ }
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pointers.size === 2) {
+      const [p1, p2] = [...pointers.values()], r = vue.getBoundingClientRect();
+      const mx = ((p1.x + p2.x) / 2 - r.left) * dpr, my = ((p1.y + p2.y) / 2 - r.top) * dpr, k = scale(), [ox, oy] = origin();
+      pinch = { d0: Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1, z0: k / dpr, ix: mx / k + ox, iy: my / k + oy };
+      drag = null; tap = null; vue.classList.remove('pan');
+      return;
+    }
+    if (pointers.size > 2) return;
+    tap = { x: ev.clientX, y: ev.clientY, t: Date.now(), touch: ev.pointerType !== 'mouse' };
     const [ix, iy] = toImage(ev);
     if (S.mode === 'crop' && ev.button === 0) { S.crop = { x0: ix, y0: iy, x1: ix, y1: iy }; drag = { crop: true }; return; }
-    if (S.mode === 'pick' && ev.button === 0) { const cb = S.onPick; setMode(null); cb && cb(ix, iy); return; }
+    if (S.mode === 'pick' && ev.button === 0) { const cb = S.onPick; setMode(null); tap = null; cb && cb(ix, iy); return; }
     if (S.zoom == null) { S.zoom = scale() / dpr; S.cx = S.doc.w / 2; S.cy = S.doc.h / 2; }
     drag = { x: ev.clientX, y: ev.clientY, cx: S.cx, cy: S.cy }; vue.classList.add('pan');
   });
-  window.addEventListener('mousemove', (ev) => {
+  vue.addEventListener('pointermove', (ev) => {
+    if (pointers.has(ev.pointerId)) pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinch && pointers.size >= 2) {
+      const [p1, p2] = [...pointers.values()], r = vue.getBoundingClientRect();
+      const mx = ((p1.x + p2.x) / 2 - r.left) * dpr, my = ((p1.y + p2.y) / 2 - r.top) * dpr;
+      const k1 = Math.max(0.02, Math.min(32, pinch.z0 * Math.hypot(p1.x - p2.x, p1.y - p2.y) / pinch.d0));
+      S.zoom = k1; S.cx = pinch.ix - (mx - W / 2) / (k1 * dpr); S.cy = pinch.iy - (my - H / 2) / (k1 * dpr);
+      paintFast(); refresh(80); return;
+    }
+    if (tap && Math.hypot(ev.clientX - tap.x, ev.clientY - tap.y) > 6) tap = null;
     if (drag && drag.crop) { const [ix, iy] = toImage(ev); S.crop.x1 = ix; S.crop.y1 = iy; overlay(); return; }
     if (drag) { const k = scale(); S.cx = drag.cx - (ev.clientX - drag.x) * dpr / k; S.cy = drag.cy - (ev.clientY - drag.y) * dpr / k; paintFast(); refresh(80); return; }
-    if (S.doc && ev.target && vue.contains(ev.target)) { pixNext = toImage(ev); readPixel(); }
+    if (S.doc && ev.pointerType === 'mouse') { pixNext = toImage(ev); readPixel(); }
   });
-  window.addEventListener('mouseup', () => {
+  const up = (ev) => {
+    pointers.delete(ev.pointerId);
+    if (pinch) { if (pointers.size < 2) { pinch = null; drag = null; } return; }
     if (drag && drag.crop) { drag = null; const c = cropRect(); if (c.w > 4 && c.h > 4 && S.onCrop) S.onCrop(c); return; }
     if (drag) { drag = null; vue.classList.remove('pan'); }
-  });
+    if (tap && S.doc && ev.type === 'pointerup') {
+      // appui court : valeur du pixel ; double appui : ajuster à la fenêtre
+      if (tap.touch) { pixNext = toImage(ev); readPixel(); if (Date.now() - lastTap < 320) { fit(); lastTap = 0; } else lastTap = Date.now(); }
+      tap = null;
+    }
+  };
+  vue.addEventListener('pointerup', up); vue.addEventListener('pointercancel', up);
   vue.addEventListener('dblclick', () => fit());
   async function readPixel() {
     if (pixBusy || !pixNext || !S.doc) return;

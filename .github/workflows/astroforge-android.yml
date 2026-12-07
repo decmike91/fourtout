@@ -1,0 +1,176 @@
+name: AstroForge — application Android (APK)
+
+on:
+  push:
+    branches: [main]
+    paths: ['AstroForge/Android/**', 'AstroForge/Electron/src/**', 'AstroForge/Electron/data/**', '.github/workflows/astroforge-android.yml']
+  pull_request:
+    paths: ['AstroForge/Android/**', 'AstroForge/Electron/src/**', '.github/workflows/astroforge-android.yml']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publier une release avec ce tag (ex. astroforge-android-v3.1.0) — laisser vide pour une simple compilation"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  # empreinte SHA-256 du certificat de signature attendu (clé de publication d'AstroForge Android)
+  ANDROID_CERT_SHA256: "C1:93:70:BB:E2:40:33:F2:AE:D2:A4:BB:7C:44:E7:60:7D:E1:1B:4E:E8:C0:47:FB:1E:92:AF:FB:06:3F:A3:2D"
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Version
+        id: ver
+        working-directory: AstroForge/Android
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> $GITHUB_OUTPUT
+          if [ -n "${{ inputs.release_tag }}" ] && [ "${{ inputs.release_tag }}" != "astroforge-android-v$V" ]; then echo "::error::le tag ne correspond pas à la version $V"; exit 1; fi
+      - name: Dépendances
+        run: |
+          (cd AstroForge/Electron && npm ci)
+          (cd AstroForge/Electron && node node_modules/electron/install.js)
+          (cd AstroForge/Android && npm ci)
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0t64 >/dev/null
+      - name: Application web (moteur dans un worker)
+        working-directory: AstroForge/Android
+        run: node build.mjs
+      - name: Test de l'application dans Chromium (format téléphone)
+        working-directory: AstroForge/Android
+        run: |
+          SHOTS=$RUNNER_TEMP/shots xvfb-run -a node test/web_smoke.js | tee $RUNNER_TEMP/web.log
+          grep -q "Android (web) : .* contrôles OK" $RUNNER_TEMP/web.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astroforge-android-captures
+          path: ${{ runner.temp }}/shots/*.png
+          if-no-files-found: ignore
+      - name: Projet Android (Capacitor)
+        working-directory: AstroForge/Android
+        run: npx cap sync android
+      - name: Clé de signature
+        id: sign
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          KS=$RUNNER_TEMP/astroforge.jks
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > $KS
+            FP=$(keytool -list -v -keystore $KS -storepass "$KS_PASS" | grep -m1 'SHA256:' | sed 's/.*SHA256: *//')
+            if [ "$FP" != "$ANDROID_CERT_SHA256" ]; then echo "::error::clé de signature inattendue ($FP)"; exit 1; fi
+            echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS" >> $GITHUB_ENV
+            echo "signed=true" >> $GITHUB_OUTPUT
+            echo "Signature avec la clé de publication."
+          else
+            # pas de secret : clé temporaire (APK d'essai, non publié en release)
+            KS_PASS=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore $KS -storetype PKCS12 -alias astroforge -keyalg RSA -keysize 2048 -validity 365 -storepass $KS_PASS -keypass $KS_PASS -dname "CN=AstroForge essai" >/dev/null 2>&1
+            echo "::add-mask::$KS_PASS"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KS_PASS" >> $GITHUB_ENV
+            echo "signed=false" >> $GITHUB_OUTPUT
+            echo "::warning::secrets ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD absents : APK d'essai signé avec une clé temporaire"
+          fi
+          echo "ANDROID_KEYSTORE_FILE=$KS" >> $GITHUB_ENV
+      - name: Compilation de l'APK
+        working-directory: AstroForge/Android/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          ls -la app/build/outputs/apk/release/
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify --print-certs $APK | head -5
+          V=${{ steps.ver.outputs.version }}
+          NAME=AstroForge-$V-android.apk; [ "${{ steps.sign.outputs.signed }}" = "true" ] || NAME=AstroForge-$V-android-essai.apk
+          mkdir -p $GITHUB_WORKSPACE/out && cp $APK $GITHUB_WORKSPACE/out/$NAME
+          (cd $GITHUB_WORKSPACE/out && sha256sum $NAME > $NAME.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AstroForge-android
+          compression-level: 0
+          path: out/*
+
+  emulateur:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AstroForge-android
+          path: out
+      - name: Accélération KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Installation et auto-test dans l'émulateur Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disable-animations: true
+          script: bash -c 'set -e; APK=$(ls out/*.apk | head -1); adb install -r "$APK"; adb logcat -c; adb shell am start -W -a android.intent.action.VIEW -d "astroforge://selftest" fr.astroforge.app; for i in $(seq 1 120); do sleep 3; adb logcat -d -s Capacitor/Console:V Capacitor:V chromium:V > log.txt || true; if grep -q "AUTO-TEST" log.txt; then break; fi; done; grep -E "AstroForge|AUTO-TEST|Uncaught|Error" log.txt | tail -60; adb shell screencap -p /sdcard/ecran.png; adb pull /sdcard/ecran.png ecran.png || true; grep -q "AUTO-TEST RÉUSSI" log.txt'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: astroforge-android-emulateur
+          path: |
+            ecran.png
+            log.txt
+          if-no-files-found: ignore
+
+  release:
+    needs: [apk, emulateur]
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Clé de publication requise
+        if: needs.apk.outputs.signed != 'true'
+        run: |
+          echo "::error::Release refusée : l'APK n'est pas signé avec la clé de publication (secrets ANDROID_KEYSTORE_B64 et ANDROID_KEYSTORE_PASSWORD à ajouter au dépôt)."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: AstroForge-android
+          path: out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          name: AstroForge ${{ needs.apk.outputs.version }} pour Android
+          make_latest: false
+          files: |
+            out/*.apk
+            out/*.sha256
+            AstroForge/Android/LISEZMOI.md
+          body: |
+            ## AstroForge ${{ needs.apk.outputs.version }} — application Android
+
+            Même moteur de calcul que la version Windows (ciel profond, planétaire avec dérotation, finition, outils, RAW, AVI/MP4, astrométrie), dans une interface adaptée au téléphone et à la tablette (zoom à deux doigts, tiroir latéral).
+
+            **Installation :** téléchargez **AstroForge-${{ needs.apk.outputs.version }}-android.apk** sur l'appareil, ouvrez-le et autorisez l'installation depuis cette source si Android le demande (Android 7 ou plus récent). Les mises à jour s'installent par-dessus, réglages conservés.
+
+            Les fichiers s'ouvrent avec le sélecteur d'Android ; les résultats sont enregistrés dans **Documents/AstroForge** et peuvent être partagés.
+
+            Testé automatiquement avant publication : application dans Chromium au format téléphone, auto-test du moteur dans l'émulateur Android 14.
