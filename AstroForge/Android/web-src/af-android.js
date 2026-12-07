@@ -17,7 +17,7 @@ const LOG = [];
 const log = (t) => { LOG.push(new Date().toLocaleString('fr-FR') + ' · ' + t); if (LOG.length > 300) LOG.shift(); console.log('[AstroForge] ' + t); };
 
 /* ---------- réglages ---------- */
-const DEFAULT_CONFIG = { lang: (navigator.language || 'fr').startsWith('fr') ? 'fr' : 'en', profiles: [{ name: 'Par défaut', focal: 0, pixel: 0, observer: 'Obs' }], profile: 0, catalog: '', gpu: 'auto', majAuto: true };
+const DEFAULT_CONFIG = { lang: 'fr', profiles: [{ name: 'Par défaut', focal: 0, pixel: 0, observer: 'Obs' }], profile: 0, catalog: '', gpu: 'auto', majAuto: true };
 let CONFIG = Object.assign({}, DEFAULT_CONFIG);
 try { Object.assign(CONFIG, JSON.parse(localStorage.getItem('astroforge.config') || '{}')); } catch (e) { /* première ouverture */ }
 const saveConfig = () => { try { localStorage.setItem('astroforge.config', JSON.stringify(CONFIG)); } catch (e) { /* stockage plein */ } };

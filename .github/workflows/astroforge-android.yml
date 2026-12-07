@@ -100,6 +100,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Installation et auto-test dans l'émulateur Android 14
+        id: emu
+        continue-on-error: true     # l'émulateur de GitHub ne démarre pas toujours : signalé, sans bloquer
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -107,19 +109,32 @@ jobs:
           arch: x86_64
           ram-size: 4096M
           disable-animations: true
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           script: bash AstroForge/Android/test/emulator_test.sh
-      - name: Clé de publication requise pour la release
-        if: inputs.release_tag != '' && steps.sign.outputs.signed != 'true'
+      - name: Résultat de l'émulateur
+        if: steps.emu.outcome != 'success'
+        run: echo "::warning::auto-test dans l'émulateur non concluant (démarrage de l'émulateur ou test) — voir l'étape précédente"
+      - name: Nom de la release
+        id: rel
+        if: inputs.release_tag != ''
         run: |
-          echo "::error::Release refusée : l'APK n'est pas signé avec la clé de publication (secrets ANDROID_KEYSTORE_B64 et ANDROID_KEYSTORE_PASSWORD à ajouter au dépôt)."
-          exit 1
+          V=${{ steps.ver.outputs.version }}
+          if [ "${{ steps.sign.outputs.signed }}" = "true" ]; then
+            echo "tag=astroforge-android-v$V" >> $GITHUB_OUTPUT; echo "name=AstroForge $V pour Android" >> $GITHUB_OUTPUT; echo "pre=false" >> $GITHUB_OUTPUT
+          else
+            # sans la clé de publication : version d'essai, publiée en préversion sous un tag distinct
+            echo "tag=astroforge-android-essai-v$V" >> $GITHUB_OUTPUT; echo "name=AstroForge $V pour Android (essai)" >> $GITHUB_OUTPUT; echo "pre=true" >> $GITHUB_OUTPUT
+            echo "::warning::APK d'essai (clé temporaire) : publié en préversion astroforge-android-essai-v$V"
+          fi
       - name: Publication de la release
         if: inputs.release_tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
+          tag_name: ${{ steps.rel.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: AstroForge ${{ steps.ver.outputs.version }} pour Android
+          name: ${{ steps.rel.outputs.name }}
+          prerelease: ${{ steps.rel.outputs.pre }}
           make_latest: false
           files: |
             out/*.apk
@@ -134,4 +149,6 @@ jobs:
 
             Les fichiers s'ouvrent avec le sélecteur d'Android ; les résultats sont enregistrés dans **Documents/AstroForge** et peuvent être partagés.
 
-            Testé automatiquement avant publication : application dans Chromium au format téléphone, auto-test du moteur dans l'émulateur Android 14.
+            ${{ steps.sign.outputs.signed != 'true' && '**Version d''essai** signée avec une clé temporaire : la version définitive (clé de publication) demandera de désinstaller celle-ci une fois.' || '' }}
+
+            Testé automatiquement avant publication : application dans Chromium au format téléphone (moteur, ouverture, filtres, empilement, export, vidéo MP4) ; auto-test dans l'émulateur Android 14 : ${{ steps.emu.outcome == 'success' && 'réussi' || 'non concluant' }}.

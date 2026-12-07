@@ -46,5 +46,6 @@ les secrets du dépôt :
 | `ANDROID_KEYSTORE_B64` | fichier `astroforge-android.jks` encodé en base64 |
 | `ANDROID_KEYSTORE_PASSWORD` | mot de passe du fichier (et de la clé, alias `astroforge`) |
 
-Le workflow vérifie l'empreinte SHA-256 du certificat. Sans ces secrets, il produit seulement un APK d'essai
-(clé temporaire) et refuse de publier une release.
+Le workflow vérifie l'empreinte SHA-256 du certificat. Sans ces secrets, il produit un APK d'essai (clé temporaire),
+publié en préversion sous le tag `astroforge-android-essai-vX.Y.Z` ; passer ensuite à la version signée demande de
+désinstaller l'essai une fois.

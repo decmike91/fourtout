@@ -78,7 +78,7 @@ const attendre = async (f, ms = 60000) => { const t = Date.now(); for (;;) { con
     await win.click('.onglet[data-tab=planet]');
     win.once('filechooser', fc => fc.setFiles(mp4));
     await win.locator('#p-planet .carte button').first().click();
-    const okv = await attendre(async () => /25 (images|frames)/.test(await win.textContent('#p-planet')), 60000);
+    const okv = await attendre(async () => /25 images/.test(await win.textContent('#p-planet')), 60000);
     if (!okv) console.log('    état :', await win.textContent('#etat'), '| toast :', await win.textContent('#toast'), '| panneau :', (await win.textContent('#p-planet')).slice(0, 200));
     ok(okv, 'vidéo MP4 décodée dans le worker (25 images)');
     await win.screenshot({ path: path.join(OUT, 'a5_planetaire.png') });
