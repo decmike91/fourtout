@@ -1,7 +1,8 @@
-# FreeCAD Lite 1.0 — modeleur 3D paramétrique pour Android
+# FreeCAD Lite 1.1 — modeleur 3D paramétrique pour Android
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
-avec trois ateliers : **Part**, **Part Design** et **Sketcher**. Tout le calcul est fait sur l'appareil, sans connexion.
+avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture / modification de maillages
+**.obj** et **.glb**. Tout le calcul est fait sur l'appareil, sans connexion.
 
 | Vue 3D (exemple « bride ») | Esquisse posée sur une face |
 |---|---|
@@ -9,7 +10,7 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**. Tout le calcul 
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.0.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.1.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
@@ -34,8 +35,19 @@ Solveur Levenberg-Marquardt avec affichage des degrés de liberté ; l'esquisse 
 entièrement contrainte. Les cotes se modifient d'un double appui, les points se déplacent au doigt.
 La silhouette de la pièce est affichée en fond dans le plan de l'esquisse.
 
+**Maillages OBJ / GLB / glTF** — *Ouvrir* charge le fichier dans un nouveau document (le précédent reste
+récupérable avec *Annuler*), *Importer* (menu ou bouton de l'atelier Part) l'ajoute au document courant ; un
+objet par pièce du fichier (`o`/`g` en OBJ, nœuds en glTF, avec leurs transformations). Sur Android,
+l'application apparaît aussi dans « Ouvrir avec » et « Partager ». Propriétés modifiables : axe vertical
+(Y ou Z), échelle (les glTF sont en mètres : ×1000 par défaut, comme FreeCAD), origine (fichier, centrée,
+posée sur XY), simplification et placement. Un maillage **fermé** devient un solide : on peut le percer,
+le découper, l'assembler avec les primitives et esquisses (booléens, symétrie). Un maillage **ouvert** se
+déplace, se met à l'échelle et se réexporte. Export **GLB** (glTF 2.0 validé, mètres, Y vers le haut) et
+**OBJ** (millimètres, Y vers le haut). Non pris en charge : textures et couleurs, glTF compressé
+(Draco / meshopt), .gltf avec fichier .bin séparé.
+
 **Commun** — arborescence (visibilité, renommage, suppression), propriétés modifiables, annuler / rétablir,
-enregistrement et ouverture de documents `.fcl` (JSON), export **STL** et **OBJ** (impression 3D),
+enregistrement et ouverture de documents `.fcl` (JSON, maillages inclus), export **STL**, **OBJ** et **GLB**,
 sauvegarde automatique sur l'appareil, deux exemples (bride Part Design, booléens Part), bouton retour
 d'Android géré.
 

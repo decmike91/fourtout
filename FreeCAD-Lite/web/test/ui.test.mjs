@@ -1,6 +1,8 @@
 // Test de l'interface réelle (Chromium sans écran, format téléphone) avec captures.
 import { chromium } from 'playwright-core';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { initGeom, torus, meshOf } from '../src/geom.js';
+import { writeGLB, parseGLB } from '../src/meshio.js';
 import { fileURLToPath } from 'node:url';
 
 const exe = process.env.CHROME || '/opt/pw-browsers/chromium-1243/chrome-linux64/chrome';
@@ -176,6 +178,56 @@ const dist = await page.evaluate(() => { const s = window.fcApp.doc.get(window.f
 check(Math.abs(dist - 40) < 1e-6, 'cote modifiée par double appui (longueur ' + dist.toFixed(4) + ')');
 await page.screenshot({ path: `${shots}/9-arc.png` });
 await tool('Fermer');
+
+
+// Maillages : ouvrir un .glb, le percer, importer un .obj, réexporter en GLB et OBJ.
+await initGeom();
+const tm = meshOf(torus(0.02, 0.006)); // tore de 2 cm en mètres, Y vers le haut après conversion
+const tp = new Float32Array(tm.pos.length / tm.numProp * 3);
+for (let i = 0; i < tp.length / 3; i++) { const x = tm.pos[i * tm.numProp], y = tm.pos[i * tm.numProp + 1], z = tm.pos[i * tm.numProp + 2]; tp[i * 3] = x; tp[i * 3 + 1] = z; tp[i * 3 + 2] = -y; }
+writeFileSync(`${shots}/anneau.glb`, writeGLB([{ name: 'Anneau', pos: tp, idx: tm.tri }]));
+writeFileSync(`${shots}/plaque.obj`, 'o Plaque\nv -30 -1 -30\nv 30 -1 -30\nv 30 -1 30\nv -30 -1 30\nf 1 2 3 4\n');
+await page.click('#btnMenu');
+let chooser = page.waitForEvent('filechooser');
+await page.locator('#menuList button', { hasText: 'Ouvrir' }).click();
+await (await chooser).setFiles(`${shots}/anneau.glb`);
+await page.waitForFunction(() => window.fcApp.doc.objects.some((o) => o.type === 'Mesh::Import'), null, { timeout: 15000 });
+await page.waitForTimeout(300);
+const ring = await page.evaluate(() => { const { doc } = window.fcApp; const o = doc.objects[0]; const e = doc.cache.get(o.id); const b = e.shape.boundingBox(); return { n: doc.objects.length, name: doc.data.name, vol: e.shape.volume(), zmax: b.max[2], xmax: b.max[0] }; });
+check(ring.n === 1 && ring.name === 'anneau' && Math.abs(ring.xmax - 26) < 0.1 && Math.abs(ring.zmax - 6) < 0.1, `GLB ouvert (mètres → mm, Y → Z) ${JSON.stringify(ring)}`);
+await tool('Cylindre');
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.evaluate(() => { const a = window.fcApp; const [m, c] = a.doc.objects; c.props.radius = 4; c.props.placement = { pos: [20, 0, -5], rot: [0, 0, 0] }; a.state.history = [m.id, c.id]; });
+await tool('Soustraire');
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.waitForTimeout(300);
+const cut = await page.evaluate(() => { const { doc } = window.fcApp; const o = doc.objects.find((x) => x.type === 'Part::Boolean'); const e = doc.cache.get(o.id); return { err: e.error, vol: e.shape?.volume() }; });
+check(!cut.err && cut.vol < ring.vol, `maillage percé par un booléen (${ring.vol.toFixed(0)} → ${cut.vol?.toFixed(0)} mm³)`);
+await page.click('#btnMenu');
+chooser = page.waitForEvent('filechooser');
+await page.locator('#menuList button', { hasText: 'Importer un maillage' }).click();
+await (await chooser).setFiles(`${shots}/plaque.obj`);
+await page.waitForFunction(() => window.fcApp.doc.objects.filter((o) => o.type === 'Mesh::Import').length === 2, null, { timeout: 15000 });
+const plate = await page.evaluate(() => { const { doc } = window.fcApp; const o = doc.objects.filter((x) => x.type === 'Mesh::Import')[1]; const e = doc.cache.get(o.id); return { open: !!e.mesh, warn: !!e.warning, name: o.name }; });
+check(plate.open && plate.warn && plate.name === 'Plaque', 'OBJ ouvert importé dans le document (maillage non fermé signalé)');
+await page.evaluate(() => window.fcApp.select(null));
+await page.click('#btnMenu');
+let dl = page.waitForEvent('download');
+await page.locator('#menuList button', { hasText: 'Exporter en GLB' }).click();
+const glbPath = `${shots}/export.glb`;
+await (await dl).saveAs(glbPath);
+const gb = readFileSync(glbPath);
+const back = parseGLB(gb.buffer.slice(gb.byteOffset, gb.byteOffset + gb.length));
+check(back.length === 2, `export GLB relu (${back.length} objets, ${gb.length} octets)`);
+await page.click('#btnMenu');
+dl = page.waitForEvent('download');
+await page.locator('#menuList button', { hasText: 'Exporter en OBJ' }).click();
+const objTxt = await (await dl).createReadStream().then((st) => new Promise((r) => { let d = ''; st.on('data', (c) => { d += c; }); st.on('end', () => r(d)); }));
+check(/^o Plaque/m.test(objTxt) && /^f /m.test(objTxt), 'export OBJ');
+await page.screenshot({ path: `${shots}/10-maillages.png` });
+await page.waitForTimeout(700);
+const persisted = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('fclite', 1); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('autosave'); q.onsuccess = () => res(q.result ? q.result.length : 0); }; r.onerror = () => res(0); }));
+check(persisted > 1000, `sauvegarde automatique avec les maillages (IndexedDB, ${persisted} caractères)`);
 
 check(errors.length === 0, 'aucune erreur JavaScript ' + (errors.length ? JSON.stringify(errors) : ''));
 await browser.close();

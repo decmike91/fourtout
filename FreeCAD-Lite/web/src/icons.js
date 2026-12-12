@@ -66,6 +66,7 @@ export const ICONS = {
   front: S('<rect x="5" y="5" width="14" height="14" fill="#8fb3ff" fill-opacity=".45"/><text x="12" y="15.5" fill="currentColor" stroke="none" font-size="8" text-anchor="middle" font-family="sans-serif">F</text>'),
   top: S('<path d="M12 4l8 4-8 4-8-4z" fill="#8fb3ff" fill-opacity=".6"/><path d="M4 8v8l8 4 8-4V8"/>'),
   right: S('<path d="M12 12l8-4v8l-8 4z" fill="#8fb3ff" fill-opacity=".6"/><path d="M12 12L4 8v8l8 4M4 8l8-4 8 4"/>'),
+  meshimp: S('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="#5fb0c8" fill-opacity=".3"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9M4 16.5l8-4.5 8 4.5M12 3v9" stroke-width="1.1"/>'),
   info: S('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
   check: S('<path d="M5 12l5 5 9-10" stroke-width="2.2"/>'),
   warn: S('<path d="M12 3l10 18H2z" fill="#e0a020" fill-opacity=".35"/><path d="M12 10v5M12 18v.5"/>'),

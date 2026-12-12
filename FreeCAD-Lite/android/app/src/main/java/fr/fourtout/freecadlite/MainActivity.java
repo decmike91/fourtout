@@ -2,6 +2,8 @@ package fr.fourtout.freecadlite;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
@@ -13,6 +15,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
@@ -28,6 +32,9 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingData;
     private String pendingName;
+    private boolean pageLoaded;
+    private String[] pendingOpen; // { nom, base64 } en attente du chargement de la page
+    private static final long MAX_OPEN = 80L * 1024 * 1024;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,6 +64,12 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                pageLoaded = true;
+                flushOpen();
+            }
         });
 
         web.setWebChromeClient(new WebChromeClient() {
@@ -80,6 +93,74 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.loadUrl("file:///android_asset/index.html");
+        handleIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+    }
+
+    /** Fichier reçu par « Ouvrir avec » ou « Partager » : transmis à l'application web. */
+    private void handleIntent(Intent intent) {
+        if (intent == null) return;
+        Uri uri = null;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) uri = intent.getData();
+        else if (Intent.ACTION_SEND.equals(intent.getAction())) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        if (uri == null) return;
+        final Uri u = uri;
+        new Thread(() -> {
+            String name = displayName(u);
+            String b64 = null;
+            try (InputStream in = getContentResolver().openInputStream(u)) {
+                if (in != null) {
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[65536];
+                    int n;
+                    long total = 0;
+                    while ((n = in.read(buf)) > 0) {
+                        total += n;
+                        if (total > MAX_OPEN) throw new Exception("trop gros");
+                        bos.write(buf, 0, n);
+                    }
+                    b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+                }
+            } catch (Exception e) {
+                b64 = null;
+            }
+            final String fn = name, data = b64;
+            runOnUiThread(() -> {
+                if (data == null) {
+                    web.evaluateJavascript("window.fcOpenFailed && fcOpenFailed()", null);
+                    return;
+                }
+                pendingOpen = new String[]{fn, data};
+                flushOpen();
+            });
+        }).start();
+        intent.setAction(null);
+    }
+
+    private void flushOpen() {
+        if (!pageLoaded || pendingOpen == null) return;
+        String name = pendingOpen[0].replace("\\", "").replace("'", "");
+        String js = "window.fcOpenExternal && fcOpenExternal('" + name + "','" + pendingOpen[1] + "')";
+        pendingOpen = null;
+        web.evaluateJavascript(js, null);
+    }
+
+    private String displayName(Uri uri) {
+        String name = null;
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception ignored) {
+        }
+        if (name == null) name = uri.getLastPathSegment();
+        if (name == null) name = "fichier";
+        int slash = name.lastIndexOf('/');
+        return slash >= 0 ? name.substring(slash + 1) : name;
     }
 
     /** Pont appelé depuis JavaScript (window.AndroidBridge). */

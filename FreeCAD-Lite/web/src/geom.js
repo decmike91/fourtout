@@ -138,3 +138,29 @@ export function objText(meshes, names) {
   });
   return s;
 }
+
+// Solide à partir d'un maillage triangulé (sommets fusionnés, faces réorientées si besoin).
+// Renvoie { shape } (non suivi : à libérer par l'appelant) ou { error }.
+export function fromMesh(pos, idx) {
+  const { Mesh, Manifold } = api();
+  const build = (tri) => {
+    const mesh = new Mesh({ numProp: 3, vertProperties: pos, triVerts: tri });
+    mesh.merge();
+    return new Manifold(mesh);
+  };
+  try {
+    let m = build(idx);
+    if (m.volume() < 0) {
+      m.delete();
+      const flip = idx.slice();
+      for (let i = 0; i < flip.length; i += 3) { const t = flip[i + 1]; flip[i + 1] = flip[i + 2]; flip[i + 2] = t; }
+      m = build(flip);
+    }
+    if (m.isEmpty()) { m.delete(); return { error: 'Maillage vide' }; }
+    return { shape: m };
+  } catch (e) {
+    return { error: 'Maillage non fermé (pas un solide étanche)' };
+  }
+}
+
+export function simplify(m, tol) { return track(m.simplify(tol)); }

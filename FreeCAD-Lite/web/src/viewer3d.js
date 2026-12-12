@@ -114,7 +114,7 @@ export class Viewer3D {
       geo.setIndex(new THREE.BufferAttribute(new Uint32Array(tri), 1));
       const edgesGeo = new THREE.EdgesGeometry(geo, 25);
       geo = toCreasedNormals(geo, Math.PI / 7);
-      const mat = new THREE.MeshStandardMaterial({ color: COL_SHAPE, metalness: 0.05, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      const mat = new THREE.MeshStandardMaterial({ color: COL_SHAPE, metalness: 0.05, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: s.open ? THREE.DoubleSide : THREE.FrontSide });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.userData.id = s.id;
       const edges = new THREE.LineSegments(edgesGeo, new THREE.LineBasicMaterial({ color: COL_EDGE }));

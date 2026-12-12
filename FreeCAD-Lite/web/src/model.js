@@ -3,6 +3,7 @@ import { Matrix4, Vector3, Euler } from 'three';
 import * as G from './geom.js';
 import { sketchLoops } from './profile.js';
 import { solve } from './solver.js';
+import { unpackPart } from './meshio.js';
 
 const DEG = Math.PI / 180;
 
@@ -12,7 +13,7 @@ export const LABELS = {
   'Sketcher::Sketch': 'Esquisse', 'PartDesign::Body': 'Corps', 'PartDesign::Pad': 'Protrusion', 'PartDesign::Pocket': 'Cavité',
   'PartDesign::Revolution': 'Révolution', 'PartDesign::Groove': 'Rainure', 'PartDesign::Additive': 'Primitive additive',
   'PartDesign::Subtractive': 'Primitive soustractive', 'PartDesign::Mirrored': 'Symétrie', 'PartDesign::LinearPattern': 'Répétition linéaire',
-  'PartDesign::PolarPattern': 'Répétition circulaire',
+  'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé',
 };
 
 export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection' };
@@ -98,6 +99,13 @@ export const SCHEMAS = {
   'PartDesign::PolarPattern': [{ k: 'feature', label: 'Fonction', type: 'feature' }, { k: 'axis', label: 'Axe', type: 'select', options: [['Z', 'Z'], ['X', 'X'], ['Y', 'Y']], def: 'Z' }, A('angle', 'Angle', 360), { k: 'count', label: 'Occurrences', type: 'int', def: 4, min: 2 }],
 };
 SCHEMAS['PartDesign::Subtractive'] = SCHEMAS['PartDesign::Additive'];
+SCHEMAS['Mesh::Import'] = [
+  { k: 'up', label: 'Axe vertical du fichier', type: 'select', options: [['Y', 'Y vers le haut (glTF, Blender…)'], ['Z', 'Z vers le haut (FreeCAD, impression 3D)']], def: 'Y' },
+  { k: 'scale', label: 'Échelle', type: 'num', unit: '×', def: 1, min: 1e-6 },
+  { k: 'origin', label: 'Origine', type: 'select', options: [['file', 'Celle du fichier'], ['center', 'Centrée'], ['floor', 'Centrée, posée sur le plan XY']], def: 'file' },
+  { k: 'simplify', label: 'Simplification (tolérance)', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'placement', type: 'placement' },
+];
 
 export const PRIM_DIMS = {
   box: ['Longueur', 'Largeur', 'Hauteur'], cylinder: ['Rayon', 'Hauteur', null], sphere: ['Rayon', null, null],
@@ -133,6 +141,8 @@ export class Doc {
     this.undoStack = [];
     this.redoStack = [];
     this.listeners = [];
+    this.blobs = {}; // maillages importés (hors historique d'annulation) : clé -> base64
+    this.meshCache = new Map(); // clé -> { raw, base, error }
   }
   get objects() { return this.data.objects; }
   get(id) { return this.data.objects.find((o) => o.id === id); }
@@ -157,9 +167,19 @@ export class Doc {
     this.data = JSON.parse(this.redoStack.pop());
     return true;
   }
+  // Document complet pour un fichier : données + maillages utilisés.
+  serialize(pretty = false) {
+    const data = JSON.parse(this.snapshot());
+    const used = new Set(this.objects.map((o) => o.props.blob).filter(Boolean));
+    data.blobs = {};
+    for (const k of used) if (this.blobs[k]) data.blobs[k] = this.blobs[k];
+    return JSON.stringify(data, null, pretty ? 1 : 0);
+  }
+  addBlob(key, b64) { this.blobs[key] = b64; }
   load(json) {
     const d = typeof json === 'string' ? JSON.parse(json) : json;
     if (!d || !Array.isArray(d.objects)) throw new Error('Fichier non reconnu');
+    if (d.blobs) { Object.assign(this.blobs, d.blobs); delete d.blobs; }
     this.data = d;
     this.undoStack = []; this.redoStack = [];
   }
@@ -272,6 +292,7 @@ export class Doc {
     const e = this.cache.get(id);
     if (!e) throw new Error('Référence absente');
     if (e.error) throw new Error(`« ${this.get(id)?.name} » est en erreur`);
+    if (e.mesh) throw new Error(`« ${this.get(id)?.name} » est un maillage non fermé : il ne peut pas servir aux opérations booléennes`);
     if (!e.shape) throw new Error(`« ${this.get(id)?.name} » n'a pas de solide`);
     return e.shape;
   }
@@ -314,9 +335,60 @@ export class Doc {
         break;
       }
       case 'PartDesign::Body': this.buildBody(o, entry); break;
+      case 'Mesh::Import': this.buildMesh(o, entry); break;
       default: throw new Error('Type inconnu : ' + o.type);
     }
     if (entry.shape && G.isEmpty(entry.shape)) { entry.shape = null; entry.error = entry.error || 'Résultat vide'; }
+  }
+
+  meshData(key) {
+    let c = this.meshCache.get(key);
+    if (!c) {
+      if (!this.blobs[key]) throw new Error('Données du maillage absentes du document');
+      const raw = unpackPart(this.blobs[key]);
+      const r = G.fromMesh(raw.pos, raw.idx);
+      c = { raw, base: r.shape || null, error: r.error || null };
+      this.meshCache.set(key, c);
+    }
+    return c;
+  }
+
+  buildMesh(o, entry) {
+    const p = o.props;
+    const c = this.meshData(p.blob);
+    const pre = new Matrix4();
+    if (p.up === 'Y') pre.makeRotationX(Math.PI / 2);
+    const s = p.scale > 0 ? p.scale : 1;
+    pre.premultiply(new Matrix4().makeScale(s, s, s));
+    if (p.origin === 'center' || p.origin === 'floor') {
+      const e = pre.elements, P = c.raw.pos;
+      const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < P.length; i += 3) {
+        const x = P[i], y = P[i + 1], z = P[i + 2];
+        const w = [e[0] * x + e[4] * y + e[8] * z, e[1] * x + e[5] * y + e[9] * z, e[2] * x + e[6] * y + e[10] * z];
+        for (let k = 0; k < 3; k++) { if (w[k] < mn[k]) mn[k] = w[k]; if (w[k] > mx[k]) mx[k] = w[k]; }
+      }
+      const t = [-(mn[0] + mx[0]) / 2, -(mn[1] + mx[1]) / 2, p.origin === 'floor' ? -mn[2] : -(mn[2] + mx[2]) / 2];
+      pre.premultiply(new Matrix4().makeTranslation(...t));
+    }
+    const M = placementMatrix(p.placement).multiply(pre);
+    entry.triangles = c.raw.idx.length / 3;
+    if (c.base) {
+      let m = G.transform(c.base, M.elements);
+      if (p.simplify > 0) m = G.simplify(m, p.simplify);
+      entry.shape = m;
+      return;
+    }
+    // Maillage ouvert : affichage et export seulement.
+    const P = c.raw.pos, out = new Float32Array(P.length), e = M.elements;
+    for (let i = 0; i < P.length; i += 3) {
+      const x = P[i], y = P[i + 1], z = P[i + 2];
+      out[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      out[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      out[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    }
+    entry.mesh = { pos: out, numProp: 3, tri: c.raw.idx };
+    entry.warning = c.error + ' : affichage, déplacement et export possibles, mais pas les opérations booléennes.';
   }
 
   extrudeTool(sketchId, length, mode, reversed, length2 = 0) {
@@ -430,7 +502,7 @@ export class Doc {
       if (!o.visible || o.type === 'Sketcher::Sketch') continue;
       if (this.consumed(o.id)) continue;
       const e = this.cache.get(o.id);
-      if (e && e.shape) out.push({ id: o.id, shape: e.shape, name: o.name });
+      if (e && (e.shape || e.mesh)) out.push({ id: o.id, shape: e.shape, mesh: e.mesh, name: o.name });
     }
     return out;
   }

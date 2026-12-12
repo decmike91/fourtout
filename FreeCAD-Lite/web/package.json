@@ -1,9 +1,9 @@
 {
   "name": "freecad-lite",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "FreeCAD Lite : ateliers Part, Part Design et Sketcher pour Android",
   "scripts": {
-    "test": "node test/core.test.mjs",
+    "test": "node test/core.test.mjs && node test/mesh.test.mjs",
     "embed": "node scripts/embed-wasm.mjs",
     "build": "node scripts/embed-wasm.mjs && vite build",
     "dev": "node scripts/embed-wasm.mjs && vite",
@@ -15,6 +15,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "gltf-validator": "^2.0.0-dev.3.10",
     "playwright-core": "^1.65.2",
     "vite": "^8.4.1",
     "vite-plugin-singlefile": "^2.3.4"

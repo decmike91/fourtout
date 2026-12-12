@@ -1,7 +1,8 @@
 // FreeCAD Lite : application principale (interface, ateliers, fichiers).
 import './style.css';
 import { Vector3 } from 'three';
-import { initGeom, meshOf, stlBinary, objText, transform as gTransform, slice as gSlice, volume } from './geom.js';
+import { initGeom, meshOf, stlBinary, transform as gTransform, slice as gSlice, volume } from './geom.js';
+import { parseMeshFile, writeOBJ, writeGLB, packPart } from './meshio.js';
 import {
   Doc, LABELS, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
   newSketchData, getProp, setProp,
@@ -13,7 +14,7 @@ import { icon } from './icons.js';
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -112,42 +113,116 @@ function saveFile(name, mime, data) {
 }
 window.fcFileSaved = (ok, name) => toast(ok ? 'Fichier enregistré : ' + name : 'Enregistrement annulé', !ok);
 
-function openFile() {
-  const inp = el('input', { type: 'file', accept: '.fcl,.json,application/json,text/plain' });
+const MESH_EXT = /\.(obj|glb|gltf)$/i;
+
+// Ouvre un fichier : document .fcl, ou maillage .obj / .glb / .gltf (nouveau document ou import dans le document courant).
+function handleFile(name, buffer, { into = false } = {}) {
+  try {
+    const u8 = new Uint8Array(buffer);
+    const head = new TextDecoder().decode(u8.subarray(0, 4000));
+    const isDoc = !MESH_EXT.test(name) && /^\s*\{/.test(head) && /"objects"\s*:/.test(new TextDecoder().decode(u8));
+    leaveSketch(false);
+    // Le document précédent reste récupérable avec « Annuler ».
+    const replaceDoc = (data) => { doc.checkpoint(); const undo = doc.undoStack.slice(); doc.load(data); doc.undoStack = undo; };
+    if (isDoc) {
+      replaceDoc(new TextDecoder().decode(u8));
+      doc.data.name = name.replace(/\.(fcl|json)$/i, '');
+      state.sel = null;
+      refresh(true);
+      toast('Document ouvert : ' + name);
+      return;
+    }
+    const parts = parseMeshFile(name, buffer);
+    const base = name.replace(/\.[^.]+$/, '');
+    const gltf = /\.(glb|gltf)$/i.test(name) || (u8[0] === 0x67 && u8[1] === 0x6c);
+    if (!into) {
+      replaceDoc({ version: 1, name: base, nextId: 1, objects: [], activeBody: null });
+    } else doc.checkpoint();
+    const ids = [];
+    for (const part of parts) {
+      const { key, b64 } = packPart(part);
+      doc.addBlob(key, b64);
+      // glTF est en mètres (comme dans FreeCAD, ×1000 pour des millimètres) ; OBJ est pris tel quel.
+      const o = doc.add('Mesh::Import', { blob: key, up: 'Y', scale: gltf ? 1000 : 1, origin: 'file', simplify: 0 }, (part.name || base).replace(/\s+/g, '_').slice(0, 40));
+      ids.push(o.id);
+    }
+    state.sel = ids.length === 1 ? ids[0] : null;
+    setWorkbench('part');
+    refresh(true);
+    viewer.setView('iso');
+    const tris = parts.reduce((n, p) => n + p.idx.length / 3, 0);
+    const open = ids.filter((id) => doc.cache.get(id)?.mesh).length;
+    toast(`${name} : ${parts.length} objet(s), ${tris.toLocaleString('fr-FR')} triangles` + (open ? ` (${open} non fermé(s))` : ''), false);
+  } catch (e) { toast('Impossible d\'ouvrir ce fichier : ' + e.message, true); }
+}
+
+function pickFile(accept, opts) {
+  const inp = el('input', { type: 'file', accept });
   inp.addEventListener('change', () => {
     const f = inp.files[0];
     if (!f) return;
     const r = new FileReader();
-    r.onload = () => {
-      try {
-        leaveSketch(false);
-        doc.load(r.result);
-        doc.data.name = f.name.replace(/\.(fcl|json)$/i, '');
-        state.sel = null;
-        refresh(true);
-        toast('Document ouvert : ' + f.name);
-      } catch (e) { toast('Impossible d\'ouvrir ce fichier : ' + e.message, true); }
-    };
-    r.readAsText(f);
+    r.onload = () => handleFile(f.name, r.result, opts);
+    r.onerror = () => toast('Lecture du fichier impossible', true);
+    r.readAsArrayBuffer(f);
   });
   inp.click();
 }
+const openFile = () => pickFile('.fcl,.json,.obj,.glb,.gltf,application/json,model/gltf-binary,model/obj,text/plain,application/octet-stream');
+const importMesh = () => pickFile('.obj,.glb,.gltf,model/gltf-binary,model/obj,application/octet-stream', { into: true });
+
+window.fcOpenFailed = () => toast('Impossible de lire ce fichier (illisible ou plus de 80 Mo).', true);
+// Fichier transmis par Android (« Ouvrir avec » / « Partager »).
+let pendingExternal = null;
+window.fcOpenExternal = (name, b64) => {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  if (!window.fcReady) { pendingExternal = [name, bytes.buffer]; return; }
+  handleFile(name, bytes.buffer);
+};
 
 const safeName = () => (doc.data.name || 'Document').replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'Document';
 
 function exportMesh(kind) {
   const shapes = doc.displayShapes();
-  if (!shapes.length) { toast('Aucun solide visible à exporter.', true); return; }
+  if (!shapes.length) { toast('Aucun objet visible à exporter.', true); return; }
   const list = state.sel && shapes.some((s) => s.id === displayIdOf(state.sel)) ? shapes.filter((s) => s.id === displayIdOf(state.sel)) : shapes;
-  const meshes = list.map((s) => meshOf(s.shape));
-  if (kind === 'stl') saveFile(safeName() + '.stl', 'model/stl', stlBinary(meshes));
-  else saveFile(safeName() + '.obj', 'text/plain', objText(meshes, list.map((s) => s.name)));
+  const meshes = list.map((s) => s.mesh || meshOf(s.shape));
+  if (kind === 'stl') { saveFile(safeName() + '.stl', 'model/stl', stlBinary(meshes)); return; }
+  // OBJ et glTF : Y vers le haut ; glTF en mètres.
+  const k = kind === 'glb' ? 0.001 : 1;
+  const parts = meshes.map((me, i) => {
+    const n = me.pos.length / me.numProp, pos = new Float32Array(n * 3);
+    for (let v = 0; v < n; v++) {
+      const x = me.pos[v * me.numProp], y = me.pos[v * me.numProp + 1], z = me.pos[v * me.numProp + 2];
+      pos[v * 3] = x * k; pos[v * 3 + 1] = z * k; pos[v * 3 + 2] = -y * k;
+    }
+    return { name: list[i].name, pos, idx: me.tri };
+  });
+  if (kind === 'glb') saveFile(safeName() + '.glb', 'model/gltf-binary', writeGLB(parts));
+  else saveFile(safeName() + '.obj', 'text/plain', writeOBJ(parts));
 }
+
+// Sauvegarde automatique : IndexedDB (gros maillages), localStorage en secours.
+function idb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('IndexedDB indisponible')); return; }
+    const r = indexedDB.open('fclite', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function idbSet(k, v) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+async function idbGet(k) { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
 
 let saveTimer;
 function autosave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { localStorage.setItem('fclite.autosave', doc.snapshot()); } catch (e) { /* stockage indisponible */ } }, 400);
+  saveTimer = setTimeout(async () => {
+    const data = doc.serialize();
+    try { await idbSet('autosave', data); try { localStorage.removeItem('fclite.autosave'); } catch (e) { /* */ } return; } catch (e) { /* repli */ }
+    try { localStorage.setItem('fclite.autosave', data); } catch (e) { /* stockage plein ou indisponible */ }
+  }, 500);
 }
 
 // ---------- Sélection ----------
@@ -188,6 +263,7 @@ function updateStatus() {
   let s = `<b>${esc(o.name)}</b> · ${LABELS[o.type] || o.type}`;
   if (e?.error) s += ` · <span class="bad">${esc(e.error)}</span>`;
   else if (e?.shape) s += ` · volume ${fmt(volume(e.shape), 1)} mm³`;
+  else if (e?.mesh) s += ` · maillage ouvert, ${(e.triangles || 0).toLocaleString('fr-FR')} triangles`;
   setStatus(s);
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -231,7 +307,7 @@ function updateViewer(fit) {
   if (!viewer) return;
   const shapes = [];
   for (const s of doc.displayShapes()) {
-    try { shapes.push({ id: s.id, mesh: meshOf(s.shape) }); } catch (e) { console.warn(e); }
+    try { shapes.push({ id: s.id, mesh: s.mesh || meshOf(s.shape), open: !!s.mesh }); } catch (e) { console.warn(e); }
   }
   const sketches = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && o.visible).map((o) => ({ id: o.id, ...sketchSegments(o) }));
   viewer.setContent(shapes, sketches);
@@ -251,7 +327,7 @@ const TYPE_ICON = {
   'Part::Extrusion': 'extrude', 'Part::Revolution': 'revolve', 'Part::Mirror': 'mirror', 'Sketcher::Sketch': 'sketch',
   'PartDesign::Body': 'body', 'PartDesign::Pad': 'pad', 'PartDesign::Pocket': 'pocket', 'PartDesign::Revolution': 'pdrevolution',
   'PartDesign::Groove': 'groove', 'PartDesign::Additive': 'addprim', 'PartDesign::Subtractive': 'subprim',
-  'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat',
+  'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat', 'Mesh::Import': 'meshimp',
 };
 const typeIcon = (o) => (o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common' }[o.props.op]) : TYPE_ICON[o.type]);
 
@@ -280,6 +356,7 @@ function renderTree() {
       el('span', { class: 'name' }, o.name),
       isTip ? el('span', { class: 'tag tip', title: 'Fonction résultante' }, 'résultat') : null,
       e?.error ? el('span', { class: 'tag err', title: e.error, html: icon('warn') }) : null,
+      e?.mesh ? el('span', { class: 'tag', title: e.warning }, 'ouvert') : null,
       o.type === 'Sketcher::Sketch' && e && !e.error ? el('span', { class: 'tag ' + (e.dof === 0 ? 'ok' : '') }, e.dof === 0 ? '✓' : `${e.dof} ddl`) : null,
       eyeBtn,
     );
@@ -392,6 +469,8 @@ function renderProps() {
   host.append(el('div', { class: 'props-head' }, el('span', { class: 'ico big', html: icon(typeIcon(o)) }), el('div', {}, name, el('small', {}, LABELS[o.type] || o.type))));
   if (e?.error) host.append(el('div', { class: 'error' }, e.error));
   else if (e?.inactive) host.append(el('div', { class: 'note' }, 'Fonction située après la fonction résultante : non calculée.'));
+  else if (e?.warning) host.append(el('div', { class: 'note' }, e.warning));
+  if (o.type === 'Mesh::Import' && e && !e.error) host.append(el('div', { class: 'note' }, `${(e.triangles || 0).toLocaleString('fr-FR')} triangles dans le fichier` + (e.shape ? ` · solide fermé, ${e.shape.numTri().toLocaleString('fr-FR')} triangles après traitement` : '')));
   let first = true;
   host.append(buildForm(o, (k) => {
     if (first) { /* point de reprise pour annuler */ }
@@ -697,7 +776,7 @@ function toolbarItems() {
   const P = (type, ic, label, props) => ({ ic, label, action: () => create(type, props) });
   if (state.wb === 'part') {
     return [
-      [P('Part::Box', 'box', 'Cube'), P('Part::Cylinder', 'cylinder', 'Cylindre'), P('Part::Sphere', 'sphere', 'Sphère'), P('Part::Cone', 'cone', 'Cône'), P('Part::Torus', 'torus', 'Tore')],
+      [P('Part::Box', 'box', 'Cube'), P('Part::Cylinder', 'cylinder', 'Cylindre'), P('Part::Sphere', 'sphere', 'Sphère'), P('Part::Cone', 'cone', 'Cône'), P('Part::Torus', 'torus', 'Tore'), { ic: 'meshimp', label: 'Importer', action: importMesh }],
       [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') },
         { ic: 'mirror', label: 'Symétrie', action: () => { const s = displayIdOf(state.sel); if (!doc.get(s) || doc.get(s).type === 'Sketcher::Sketch') { toast('Sélectionnez un solide.', true); return; } create('Part::Mirror', { source: s }); } }],
       [{ ic: 'union', label: 'Union', action: () => partBoolean('fuse') }, { ic: 'cut', label: 'Soustraire', action: () => partBoolean('cut') }, { ic: 'common', label: 'Intersection', action: () => partBoolean('common') }],
@@ -742,11 +821,13 @@ function buildToolbar() {
 function openMenu() {
   const items = [
     ['Nouveau document', async () => { if (await confirmBox('Nouveau', 'Fermer le document courant ? (pensez à l\'enregistrer)', 'Nouveau')) { leaveSketch(false); doc.load({ version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null }); state.sel = null; refresh(true); } }],
-    ['Ouvrir… (.fcl)', openFile],
-    ['Enregistrer… (.fcl)', () => saveFile(safeName() + '.fcl', 'application/json', JSON.stringify(JSON.parse(doc.snapshot()), null, 1))],
+    ['Ouvrir… (.fcl, .obj, .glb)', openFile],
+    ['Importer un maillage… (.obj, .glb)', importMesh],
+    ['Enregistrer… (.fcl)', () => saveFile(safeName() + '.fcl', 'application/json', doc.serialize(true))],
     ['Renommer le document', async () => { const n = await askText('Nom du document', doc.data.name); if (n) { doc.data.name = n; refresh(); } }],
     ['Exporter en STL', () => exportMesh('stl')],
     ['Exporter en OBJ', () => exportMesh('obj')],
+    ['Exporter en GLB (glTF)', () => exportMesh('glb')],
     ['Exemple : bride (Part Design)', () => loadExample(exampleFlange(), 'partdesign')],
     ['Exemple : booléens (Part)', () => loadExample(exampleBooleans(), 'part')],
     ['Aide', showHelp],
@@ -788,7 +869,8 @@ function showHelp() {
   <p><b>Part</b> : primitives (cube, cylindre…), extrusion et révolution d'esquisses, symétrie, opérations booléennes. Pour un booléen, touchez la base puis l'outil, puis le bouton de l'opération.</p>
   <p><b>Part Design</b> : créez un <i>Corps</i>, puis une <i>Esquisse</i> fermée sur un plan ou sur une face, puis une <i>Protrusion</i>. Ajoutez des cavités, rainures, primitives et répétitions. La « fonction résultante » est l'état final du corps.</p>
   <p><b>Sketcher</b> : dessinez lignes (en continu), rectangles, cercles, arcs (centre, départ, fin) et points. L'accrochage colle aux points existants, aux axes et à la grille. Sélectionnez des éléments puis appliquez une contrainte. Les cotes rouges se modifient d'un double appui. L'esquisse devient verte quand elle est entièrement contrainte.</p>
-  <p><b>Fichiers</b> : enregistrement au format .fcl (JSON), export STL/OBJ pour l'impression 3D. Le travail est aussi sauvegardé automatiquement sur l'appareil.</p>
+  <p><b>Fichiers</b> : enregistrement au format .fcl (JSON), export STL, OBJ et GLB. Le travail est aussi sauvegardé automatiquement sur l'appareil.</p>
+  <p><b>Maillages .obj / .glb / .gltf</b> : « Ouvrir » les charge dans un nouveau document, « Importer » les ajoute au document courant (un objet par pièce du fichier). Dans les propriétés : axe vertical, échelle (les glTF sont en mètres, multipliés par 1000), origine, simplification et placement. Un maillage fermé devient un solide utilisable dans les booléens (par exemple pour percer ou découper un modèle) ; un maillage ouvert peut seulement être déplacé, mis à l'échelle et réexporté. Après modification, exportez en OBJ ou GLB.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
 }
@@ -869,7 +951,9 @@ async function boot() {
   try { const wb = localStorage.getItem('fclite.wb'); if (wb) state.wb = wb; } catch (e) { /* */ }
   let restored = false;
   try {
-    const s = localStorage.getItem('fclite.autosave');
+    let s = null;
+    try { s = await idbGet('autosave'); } catch (e) { /* */ }
+    if (!s) s = localStorage.getItem('fclite.autosave');
     if (s) { doc.load(s); restored = true; }
   } catch (e) { /* document corrompu : on repart d'un exemple */ }
   if (!restored) { doc.load(exampleFlange()); state.wb = 'partdesign'; }
@@ -879,6 +963,7 @@ async function boot() {
   viewer.setView('iso');
   $('#splash').remove();
   window.fcReady = true;
+  if (pendingExternal) { const [n, b] = pendingExternal; pendingExternal = null; handleFile(n, b); }
 }
 
 function afterHistory() {
