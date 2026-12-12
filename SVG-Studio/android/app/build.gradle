@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Version lue dans le projet web (une seule source de vérité).
+def webPkg = new groovy.json.JsonSlurper().parse(file('../../web/package.json'))
+def appVersion = webPkg.version
+def parts = appVersion.tokenize('.').collect { it.toInteger() }
+def appVersionCode = parts[0] * 10000 + parts[1] * 100 + parts[2]
+
+android {
+    namespace 'fr.fourtout.svgstudio'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'fr.fourtout.svgstudio'
+        minSdk 24
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersion
+    }
+
+    signingConfigs {
+        release {
+            // Clé fournie par les secrets GitHub si présents, sinon clé publique du dépôt.
+            def ks = System.getenv('SVS_KEYSTORE_FILE')
+            storeFile ks ? file(ks) : file('fourtout-lite.keystore')
+            storePassword System.getenv('SVS_KEYSTORE_PASSWORD') ?: 'android'
+            keyAlias System.getenv('SVS_KEY_ALIAS') ?: 'fourtout'
+            keyPassword System.getenv('SVS_KEY_PASSWORD') ?: 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        // Fichier HTML unique de l'application
+        noCompress 'html'
+    }
+}

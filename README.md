@@ -57,3 +57,10 @@ AUTRES LOGICIELS DU DÉPÔT
                                freecad-lite-v*, version navigateur
                                FreeCAD-Lite/FreeCAD-Lite.html
                                (voir FreeCAD-Lite/README.md)
+  SVG-Studio/                  SVG Studio 1.0 - éditeur de dessin vectoriel
+                               SVG pour Android dans l'esprit d'Inkscape
+                               (outils, nœuds, calques, dégradés, opérations
+                               booléennes, éditeur XML, export PNG) ; APK dans
+                               les releases svg-studio-v*, version navigateur
+                               SVG-Studio/SVG-Studio.html
+                               (voir SVG-Studio/README.md)

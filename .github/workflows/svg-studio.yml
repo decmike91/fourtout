@@ -1,0 +1,139 @@
+name: SVG Studio — APK Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['svg-studio-v*']
+    paths: ['SVG-Studio/**', '.github/workflows/svg-studio.yml']
+  pull_request:
+    paths: ['SVG-Studio/**', '.github/workflows/svg-studio.yml']
+  workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier la release svg-studio-v<version> avec l'APK"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: SVG-Studio/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: SVG-Studio/web/package-lock.json
+      - run: npm ci
+      - name: Tests du noyau (chemins, matrices, nœuds, couleurs)
+        run: npm test
+      - name: Application web (fichier HTML unique)
+        run: npm run build
+      - name: Test de l'interface réelle (Chrome, format téléphone)
+        run: CHROME="$(command -v google-chrome || command -v chromium)" SHOTS="$RUNNER_TEMP/captures" npm run test:ui
+      - name: Captures du test d'interface
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: svg-studio-captures
+          path: ${{ runner.temp }}/captures/*.png
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: Version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/svg-studio-v* && "$GITHUB_REF_NAME" != "svg-studio-v$VERSION" ]]; then
+            echo "Le tag $GITHUB_REF_NAME ne correspond pas à la version $VERSION"; exit 1
+          fi
+          mkdir -p ../android/app/src/main/assets
+          cp dist/index.html ../android/app/src/main/assets/index.html
+          cp dist/index.html "$RUNNER_TEMP/SVG-Studio.html"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilation de l'APK
+        working-directory: SVG-Studio/android
+        env:
+          # Même clé de signature que FreeCAD Lite si elle est configurée dans les secrets
+          SVS_KEYSTORE_B64: ${{ secrets.FCL_KEYSTORE_B64 }}
+          SVS_KEYSTORE_PASSWORD: ${{ secrets.FCL_KEYSTORE_PASSWORD }}
+          SVS_KEY_ALIAS: ${{ secrets.FCL_KEY_ALIAS }}
+          SVS_KEY_PASSWORD: ${{ secrets.FCL_KEY_PASSWORD }}
+        run: |
+          if [ -n "$SVS_KEYSTORE_B64" ]; then
+            echo "$SVS_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export SVS_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          APK="SVG-Studio-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs "$RUNNER_TEMP/$APK" | head -3
+          ls -la "$RUNNER_TEMP/$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+      - name: APK en artefact (facultatif)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          retention-days: 1
+          name: SVG-Studio-android
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/${{ env.APK }}
+            ${{ runner.temp }}/SVG-Studio.html
+      - name: Ajout de l'APK au dépôt (une fois par version)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: SVG-Studio
+        run: |
+          DEST="SVG-Studio-$VERSION.apk"
+          if [ -f "$DEST" ]; then echo "$DEST est déjà dans le dépôt"; exit 0; fi
+          rm -f SVG-Studio-*.apk
+          cp "$RUNNER_TEMP/$APK" "$DEST"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A .
+          git commit -m "SVG Studio $VERSION : APK compilé par GitHub Actions"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Publication de la release
+        if: startsWith(github.ref, 'refs/tags/svg-studio-v') || inputs.publier
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: svg-studio-v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: SVG Studio ${{ env.VERSION }}
+          make_latest: false
+          files: |
+            ${{ runner.temp }}/${{ env.APK }}
+            ${{ runner.temp }}/SVG-Studio.html
+          body: |
+            ## SVG Studio ${{ env.VERSION }} — éditeur de dessin vectoriel SVG pour Android
+
+            Ouvrez, modifiez et créez des fichiers `.svg` sur le téléphone, avec les outils d'Inkscape :
+
+            - **Outils** : sélecteur (déplacer, redimensionner, pivoter, incliner), nœuds (déplacer nœuds et poignées, ajouter, supprimer, joindre, séparer, angle / doux / symétrique, segments droits ou courbes), rectangle à coins arrondis, ellipse, étoiles et polygones, spirale, crayon, plume de Bézier, texte, pipette, mesure, zoom.
+            - **Objet** : grouper / dégrouper, entrer dans un groupe, ordre d'empilement, miroirs, rotation 90°, cloner, découpe et masque, aligner et distribuer, panneau Transformer (déplacer, dimension, rotation, inclinaison, matrice).
+            - **Chemin** : objet en chemin, union, différence, intersection, exclusion, division, combiner, séparer, simplifier, inverser le sens.
+            - **Remplissage et contour** : couleur unie avec transparence, dégradés linéaires et radiaux (arrêts, angle, répétition), épaisseur, pointillés, extrémités, jonctions, marqueurs (flèches…), flou, opacité, mode de fusion.
+            - **Calques et objets** : ajouter, renommer, masquer, verrouiller, réordonner, déplacer la sélection entre calques ; arbre des objets.
+            - **Éditeur XML** : arbre du document, modification de tous les attributs, ajout et suppression de nœuds.
+            - **Document** : format de page, unités, échelle, couleur de fond, grille et magnétisme (grille, boîtes, nœuds, page), titre et description.
+            - **Fichiers** : ouverture SVG et SVGZ (aussi par « Ouvrir avec » et « Partager »), import d'images et de SVG, enregistrement SVG Inkscape ou SVG simple, export PNG / JPEG / WebP de la page, du dessin ou de la sélection. Annuler / rétablir, enregistrement automatique.
+
+            Interface tactile : deux doigts pour zoomer et se déplacer, appui long pour le menu contextuel, double-touche pour entrer dans un groupe ou modifier un texte. Raccourcis clavier d'Inkscape avec un clavier physique.
+
+            **Installation :** téléchargez **${{ env.APK }}** sur le téléphone (Android 7 ou plus), ouvrez-le et autorisez l'installation depuis cette source si Android le demande.
+
+            **Version navigateur :** `SVG-Studio.html` s'ouvre hors ligne dans Chrome, Edge ou Firefox.

@@ -1,3 +1,9 @@
 node_modules/
 dist/
 *.idsig
+SVG-Studio/web/dist/
+SVG-Studio/web/shots/
+SVG-Studio/android/.gradle/
+SVG-Studio/android/app/build/
+SVG-Studio/android/build/
+SVG-Studio/android/app/src/main/assets/

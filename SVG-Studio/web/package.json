@@ -1,0 +1,17 @@
+{
+  "name": "svg-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SVG Studio - éditeur de dessin vectoriel SVG pour Android, dans l'esprit d'Inkscape",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:ui": "node test/ui.mjs"
+  },
+  "dependencies": {
+    "paper": "0.12.18"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.57.0"
+  }
+}

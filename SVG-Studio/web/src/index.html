@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#151B27">
+<title>SVG Studio</title>
+<style>/*@@STYLE@@*/</style>
+</head>
+<body>
+<div id="ss-app">
+  <header id="ss-top">
+    <button id="ss-btn-menu" class="ib" title="Menu" aria-label="Menu"></button>
+    <div id="ss-title"><span id="ss-name">dessin.svg</span><span id="ss-dirty"></span></div>
+    <button id="ss-btn-undo" class="ib" title="Annuler (Ctrl+Z)" aria-label="Annuler"></button>
+    <button id="ss-btn-redo" class="ib" title="Rétablir (Ctrl+Maj+Z)" aria-label="Rétablir"></button>
+    <button id="ss-btn-fit" class="ib" title="Ajuster la page (5)" aria-label="Ajuster la page"></button>
+    <button id="ss-btn-save" class="ib" title="Enregistrer (Ctrl+S)" aria-label="Enregistrer"></button>
+    <button id="ss-btn-panels" class="ib" title="Panneaux" aria-label="Panneaux"></button>
+  </header>
+  <div id="ss-ctl"></div>
+  <div id="ss-main">
+    <nav id="ss-tools"></nav>
+    <div id="ss-canvas">
+      <svg id="ss-stage" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="ss-checker" width="16" height="16" patternUnits="userSpaceOnUse">
+            <rect width="16" height="16" fill="#fff"/><rect width="8" height="8" fill="#ddd"/><rect x="8" y="8" width="8" height="8" fill="#ddd"/>
+          </pattern>
+          <filter id="ss-shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-opacity="0.45"/></filter>
+        </defs>
+        <g id="ss-viewport">
+          <rect id="ss-page-shadow" filter="url(#ss-shadow)" fill="#fff"/>
+          <rect id="ss-page" fill="#fff"/>
+        </g>
+        <g id="ss-overlay"></g>
+      </svg>
+      <div id="ss-zoomlbl"></div>
+    </div>
+  </div>
+  <footer id="ss-bottom">
+    <div id="ss-styleind" title="Remplissage et contour"></div>
+    <button id="ss-paltarget" title="Cible de la palette"></button>
+    <div id="ss-palette"></div>
+  </footer>
+  <div id="ss-status"></div>
+
+  <div id="ss-panel" class="hidden">
+    <div class="ph"><div id="ss-panel-tabs"></div><button id="ss-panel-close" class="ib" aria-label="Fermer"></button></div>
+    <div id="ss-panel-body"></div>
+  </div>
+  <div id="ss-menu" class="hidden"><div id="ss-menu-inner"></div></div>
+  <div id="ss-ctxmenu" class="hidden"></div>
+  <div id="ss-modal" class="hidden"><div id="ss-modal-box"></div></div>
+  <div id="ss-toast"></div>
+  <input type="file" id="ss-file-open" accept=".svg,.svgz,image/svg+xml" hidden>
+  <input type="file" id="ss-file-import" accept="image/*,.svg" hidden>
+</div>
+<script>/*@@PAPER@@*/</script>
+<script>/*@@GEOM@@*/</script>
+<script>/*@@APP@@*/</script>
+<script>/*@@PANELS@@*/</script>
+</body>
+</html>
