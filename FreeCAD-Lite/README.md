@@ -1,4 +1,4 @@
-# FreeCAD Lite 1.2 — modeleur 3D paramétrique pour Android
+# FreeCAD Lite 1.3 — modeleur 3D paramétrique pour Android
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
 avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture / modification de maillages
@@ -10,7 +10,7 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture 
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.2.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.3.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
@@ -55,6 +55,12 @@ après avoir touché une face est posée sur cette face. Couleur par pièce (rep
 en GLB). Les fichiers glTF sont découpés par matériau, les OBJ par `o` / `g` / `usemtl`. *Souder les sommets
 proches* répare les maillages aux coutures ouvertes pour en faire des solides. Les placements gagnent un
 étirement par axe (X, Y, Z), y compris sur les primitives et les résultats booléens.
+
+**Gros modèles** (testé sur un tronçon de l'Hermione : 236 pièces, 108 000 triangles) — jusqu'à 2000 pièces par
+fichier, rangées en groupes repliables d'après le début de leur nom ; recherche dans l'arborescence ; un groupe
+ou une sélection multiple se déplace, tourne et s'étire d'un seul geste ; faces mal orientées réparées
+automatiquement ; *Épaisseur* transforme une surface ouverte (pont, bordé) en solide ; couleurs des sommets
+(COLOR_0) reprises ; seules les pièces modifiées sont redessinées.
 
 **Commun** — arborescence (visibilité, renommage, suppression), propriétés modifiables, annuler / rétablir,
 enregistrement et ouverture de documents `.fcl` (JSON, maillages inclus), export **STL**, **OBJ** et **GLB**,

@@ -3,7 +3,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 
 // Une « pièce » = { name, pos: Float32Array (xyz), idx: Uint32Array (triangles) }.
 
-const MAX_PARTS = 64;
+const MAX_PARTS = 2000;
 
 function mergeParts(parts, name) {
   let nv = 0, nt = 0;
@@ -164,7 +164,22 @@ function gltfParts(gltf, buffers, fileName) {
       primPart(prim, matrix, pname, matColor(prim.material));
     });
   };
-  const primPart = (primIn, matrix, partName, color) => {
+  // Couleur moyenne des sommets (COLOR_0), utilisée faute de couleur de matériau.
+  const vertexColor = (prim) => {
+    if (prim.attributes.COLOR_0 === undefined) return null;
+    const acc = gltf.accessors[prim.attributes.COLOR_0];
+    const C = readAccessor(gltf, buffers, prim.attributes.COLOR_0);
+    const nc = NCOMP[acc.type];
+    const norm = !acc.normalized && acc.componentType !== 5126 ? (acc.componentType === 5121 ? 255 : 65535) : 1;
+    const sum = [0, 0, 0];
+    const n = C.length / nc;
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) sum[k] += C[i * nc + k] / norm;
+    // Valeurs reprises telles quelles (la plupart des exporteurs y écrivent des couleurs sRGB).
+    const h = (x) => Math.round(Math.max(0, Math.min(1, x / n)) * 255).toString(16).padStart(2, "0");
+    return n ? '#' + h(sum[0]) + h(sum[1]) + h(sum[2]) : null;
+  };
+  const primPart = (primIn, matrix, partName, colorIn) => {
+    const color = colorIn || vertexColor(primIn);
     const pos = [], idx = [];
     const v = new Vector3();
     for (const prim of [primIn]) {
@@ -395,4 +410,75 @@ export function splitComponents(pos, idx, maxParts = 100) {
 
 export function concatMeshes(list) {
   return mergeParts(list.map((m) => ({ pos: m.pos, idx: m.idx })), '');
+}
+
+// Réoriente les triangles pour que deux faces voisines parcourent leur arête commune en sens opposés.
+export function orientMesh(idx) {
+  const out = idx.slice();
+  const nt = out.length / 3;
+  const edges = new Map(); // arête non orientée -> triangles
+  const key = (a, b) => (a < b ? a + ',' + b : b + ',' + a);
+  for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) {
+    const e = key(out[t * 3 + k], out[t * 3 + (k + 1) % 3]);
+    if (!edges.has(e)) edges.set(e, []);
+    edges.get(e).push(t);
+  }
+  const done = new Uint8Array(nt);
+  const has = (t, a, b) => { for (let k = 0; k < 3; k++) if (out[t * 3 + k] === a && out[t * 3 + (k + 1) % 3] === b) return true; return false; };
+  for (let s = 0; s < nt; s++) {
+    if (done[s]) continue;
+    done[s] = 1;
+    const stack = [s];
+    while (stack.length) {
+      const t = stack.pop();
+      for (let k = 0; k < 3; k++) {
+        const a = out[t * 3 + k], b = out[t * 3 + (k + 1) % 3];
+        const nb = edges.get(key(a, b));
+        if (nb.length !== 2) continue;
+        const u = nb[0] === t ? nb[1] : nb[0];
+        if (done[u]) continue;
+        // La voisine doit contenir l'arête b→a ; sinon on la retourne.
+        if (has(u, a, b)) { const x = out[u * 3 + 1]; out[u * 3 + 1] = out[u * 3 + 2]; out[u * 3 + 2] = x; }
+        done[u] = 1;
+        stack.push(u);
+      }
+    }
+  }
+  return out;
+}
+
+// Transforme une surface ouverte en solide d'épaisseur t (décalage selon les normales, bords refermés).
+export function thickenMesh(pos, idx, t) {
+  const w = weldMesh(pos, idx, 0);
+  const tri = orientMesh(w.idx);
+  const P = w.pos, nv = P.length / 3;
+  const N = new Float64Array(nv * 3);
+  for (let i = 0; i < tri.length; i += 3) {
+    const a = tri[i] * 3, b = tri[i + 1] * 3, c = tri[i + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+    const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const v of [a, b, c]) { N[v] += nx; N[v + 1] += ny; N[v + 2] += nz; }
+  }
+  const out = new Float32Array(nv * 6);
+  out.set(P);
+  for (let v = 0; v < nv; v++) {
+    const l = Math.hypot(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]) || 1;
+    for (let k = 0; k < 3; k++) out[(nv + v) * 3 + k] = P[v * 3 + k] - (N[v * 3 + k] / l) * t;
+  }
+  const faces = [];
+  for (let i = 0; i < tri.length; i += 3) {
+    faces.push(tri[i], tri[i + 1], tri[i + 2]);
+    faces.push(tri[i] + nv, tri[i + 2] + nv, tri[i + 1] + nv);
+  }
+  // Arêtes de bord (une seule face) : on referme par des quadrilatères.
+  const count = new Map();
+  const key = (a, b) => (a < b ? a + ',' + b : b + ',' + a);
+  for (let i = 0; i < tri.length; i += 3) for (let k = 0; k < 3; k++) { const e = key(tri[i + k], tri[i + (k + 1) % 3]); count.set(e, (count.get(e) || 0) + 1); }
+  for (let i = 0; i < tri.length; i += 3) for (let k = 0; k < 3; k++) {
+    const a = tri[i + k], b = tri[i + (k + 1) % 3];
+    if (count.get(key(a, b)) !== 1) continue;
+    faces.push(b, a, a + nv, b, a + nv, b + nv);
+  }
+  return { pos: out, idx: new Uint32Array(faces) };
 }

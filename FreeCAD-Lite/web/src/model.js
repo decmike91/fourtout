@@ -3,7 +3,7 @@ import { Matrix4, Vector3, Euler, Quaternion } from 'three';
 import * as G from './geom.js';
 import { sketchLoops } from './profile.js';
 import { solve } from './solver.js';
-import { unpackPart, packPart, weldMesh, splitComponents, concatMeshes } from './meshio.js';
+import { unpackPart, packPart, weldMesh, orientMesh, thickenMesh, splitComponents, concatMeshes } from './meshio.js';
 
 const DEG = Math.PI / 180;
 
@@ -13,7 +13,7 @@ export const LABELS = {
   'Sketcher::Sketch': 'Esquisse', 'PartDesign::Body': 'Corps', 'PartDesign::Pad': 'Protrusion', 'PartDesign::Pocket': 'Cavité',
   'PartDesign::Revolution': 'Révolution', 'PartDesign::Groove': 'Rainure', 'PartDesign::Additive': 'Primitive additive',
   'PartDesign::Subtractive': 'Primitive soustractive', 'PartDesign::Mirrored': 'Symétrie', 'PartDesign::LinearPattern': 'Répétition linéaire',
-  'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé',
+  'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé', 'App::Group': 'Groupe',
 };
 
 export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection' };
@@ -111,11 +111,13 @@ export const SCHEMAS = {
   'PartDesign::PolarPattern': [{ k: 'feature', label: 'Fonction', type: 'feature' }, { k: 'axis', label: 'Axe', type: 'select', options: [['Z', 'Z'], ['X', 'X'], ['Y', 'Y']], def: 'Z' }, A('angle', 'Angle', 360), { k: 'count', label: 'Occurrences', type: 'int', def: 4, min: 2 }],
 };
 SCHEMAS['PartDesign::Subtractive'] = SCHEMAS['PartDesign::Additive'];
+SCHEMAS['App::Group'] = [];
 SCHEMAS['Mesh::Import'] = [
   { k: 'up', label: 'Axe vertical du fichier', type: 'select', options: [['Y', 'Y vers le haut (glTF, Blender…)'], ['Z', 'Z vers le haut (FreeCAD, impression 3D)']], def: 'Y' },
   { k: 'scale', label: 'Échelle', type: 'num', unit: '×', def: 1, min: 1e-6 },
   { k: 'origin', label: 'Origine', type: 'select', options: [['file', 'Celle du fichier'], ['center', 'Centrée'], ['floor', 'Centrée, posée sur le plan XY']], def: 'file' },
   { k: 'weld', label: 'Souder les sommets proches (réparation)', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'thickness', label: 'Épaisseur si surface ouverte (→ solide)', type: 'num', unit: 'mm', def: 0, min: 0 },
   { k: 'simplify', label: 'Simplification (tolérance)', type: 'num', unit: 'mm', def: 0, min: 0 },
   { k: 'placement', type: 'placement' },
 ];
@@ -225,8 +227,18 @@ export class Doc {
       for (const f of o.props.features) this.data.objects = this.data.objects.filter((x) => x.id !== f);
       if (this.data.activeBody === id) this.data.activeBody = null;
     }
-    // Les objets consommés redeviennent visibles.
-    for (const k of kids) { const c = this.get(k); if (c) c.visible = true; }
+    // Retrait des groupes qui le contenaient.
+    for (const g of this.objects) if (g.type === 'App::Group') g.props.items = g.props.items.filter((x) => x !== id);
+    // Les objets consommés redeviennent visibles (pas ceux d'un groupe, qui gardent leur état).
+    if (o.type !== 'App::Group') for (const k of kids) { const c = this.get(k); if (c) c.visible = true; }
+  }
+
+  groupOf(id) { return this.objects.find((g) => g.type === 'App::Group' && g.props.items.includes(id)); }
+
+  // Ajoute un objet au groupe d'un autre objet (s'il en a un).
+  joinGroupOf(refId, id) {
+    const g = this.groupOf(refId);
+    if (g && !g.props.items.includes(id)) g.props.items.push(id);
   }
 
   bodyOf(id) { return this.objects.find((b) => b.type === 'PartDesign::Body' && b.props.features.includes(id)); }
@@ -238,6 +250,7 @@ export class Doc {
       case 'PartDesign::Body': return p.features.filter((f) => !this.objects.some((x) => p.features.includes(x.id) && x.props.sketch === f));
       case 'Part::Boolean': return [p.base, ...boolTools(p)].filter((x) => x != null);
       case 'Part::Mirror': return p.source != null ? [p.source] : [];
+      case 'App::Group': return p.items.filter((id) => this.get(id) && !this.consumed(id));
       default: return p.sketch != null ? [p.sketch] : [];
     }
   }
@@ -251,7 +264,7 @@ export class Doc {
   // Objets dont on affiche le solide (non consommés par un autre objet).
   consumed(id) {
     for (const o of this.objects) {
-      if (o.id === id) continue;
+      if (o.id === id || o.type === 'App::Group') continue;
       if (o.type === 'PartDesign::Body' && o.props.features.includes(id)) return true;
       if (this.childrenOf(o).includes(id) && this.get(id)?.type !== 'Sketcher::Sketch') return true;
     }
@@ -380,19 +393,31 @@ export class Doc {
       }
       case 'PartDesign::Body': this.buildBody(o, entry); break;
       case 'Mesh::Import': this.buildMesh(o, entry); break;
+      case 'App::Group': break;
       default: throw new Error('Type inconnu : ' + o.type);
     }
     if (entry.shape && G.isEmpty(entry.shape)) { entry.shape = null; entry.error = entry.error || 'Résultat vide'; }
   }
 
-  meshData(key, weld = 0) {
-    const ck = key + '|' + weld;
+  meshData(key, weld = 0, thick = 0) {
+    const ck = key + '|' + weld + '|' + thick;
     let c = this.meshCache.get(ck);
     if (!c) {
       if (!this.blobs[key]) throw new Error('Données du maillage absentes du document');
       let raw = unpackPart(this.blobs[key]);
       if (weld > 0) raw = weldMesh(raw.pos, raw.idx, weld);
-      const r = G.fromMesh(raw.pos, raw.idx);
+      let r = G.fromMesh(raw.pos, raw.idx);
+      if (!r.shape) {
+        // Réparation automatique : sommets confondus fusionnés et faces réorientées.
+        const w = weldMesh(raw.pos, raw.idx, 0);
+        const r2 = G.fromMesh(w.pos, orientMesh(w.idx));
+        if (r2.shape) { r = r2; raw = { pos: w.pos, idx: w.idx }; }
+      }
+      if (!r.shape && thick > 0) {
+        const th = thickenMesh(raw.pos, raw.idx, thick);
+        const r3 = G.fromMesh(th.pos, th.idx);
+        if (r3.shape) { r = r3; raw = th; } else r.error = 'Épaississement impossible (surface trop irrégulière)';
+      }
       c = { raw, base: r.shape || null, error: r.error || null };
       this.meshCache.set(ck, c);
     }
@@ -402,7 +427,7 @@ export class Doc {
   buildMesh(o, entry) {
     const p = o.props;
     const s0 = p.scale > 0 ? p.scale : 1;
-    const c = this.meshData(p.blob, p.weld > 0 ? p.weld / s0 : 0);
+    const c = this.meshData(p.blob, p.weld > 0 ? p.weld / s0 : 0, p.thickness > 0 ? p.thickness / s0 : 0);
     const pre = new Matrix4();
     if (p.up === 'Y') pre.makeRotationX(Math.PI / 2);
     const s = p.scale > 0 ? p.scale : 1;
@@ -435,7 +460,7 @@ export class Doc {
       out[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
     }
     entry.mesh = { pos: out, numProp: 3, tri: c.raw.idx };
-    entry.warning = c.error + ' : affichage, déplacement et export possibles, mais pas les opérations booléennes.';
+    entry.warning = c.error + ' : déplacement, étirement, union et export possibles ; pour soustraire, donnez-lui une épaisseur dans les propriétés.';
   }
 
   extrudeTool(sketchId, length, mode, reversed, length2 = 0) {
@@ -565,6 +590,7 @@ export class Doc {
       const { key, b64 } = packPart({ pos: rel, idx: pc.idx });
       this.addBlob(key, b64);
       const n = this.add('Mesh::Import', { blob: key, up: 'Z', scale: 1, origin: 'file', weld: 0, simplify: 0, placement: { pos: c, rot: [0, 0, 0], scale: [1, 1, 1] }, color: o.props.color }, `${o.name}_${String(k + 1).padStart(2, '0')}`);
+      this.joinGroupOf(id, n.id);
       created.push(n);
     });
     if (o.type === 'Mesh::Import' && !this.objects.some((x) => x.id !== id && this.deps(x).includes(id))) this.remove(id);
@@ -577,7 +603,9 @@ export class Doc {
     const o = this.get(id);
     if (!o || !(o.type.startsWith('Part::') && o.props.placement) && o.type !== 'Mesh::Import') throw new Error('Seuls les primitives et les maillages se dupliquent');
     const props = JSON.parse(JSON.stringify(o.props));
-    return this.add(o.type, props, o.name);
+    const c = this.add(o.type, props, o.name);
+    this.joinGroupOf(id, c.id);
+    return c;
   }
 
   // Solides à afficher : [{id, shape}]

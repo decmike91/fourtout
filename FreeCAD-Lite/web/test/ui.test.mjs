@@ -312,5 +312,54 @@ await page.locator('#viewBtns button[data-v="iso"]').click();
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${shots}/13-fusion.png` });
 
+
+// Fichier à nombreuses pièces nommées : groupes, recherche, poignée sur un groupe, épaisseur.
+{
+  const { Manifold } = (await import('../src/geom.js')).api();
+  const parts = [];
+  for (let i = 0; i < 16; i++) {
+    const m = Manifold.cube([0.01, 0.01, 0.01], true).translate([i * 0.02, 0, 0]).getMesh();
+    const pos = new Float32Array(m.vertProperties.length / m.numProp * 3);
+    for (let k = 0; k < pos.length / 3; k++) for (let j = 0; j < 3; j++) pos[k * 3 + j] = m.vertProperties[k * m.numProp + j];
+    parts.push({ name: (i < 8 ? 'AR1_piece' : 'AV1_piece') + i, pos, idx: m.triVerts });
+  }
+  parts.push({ name: 'pont_plat', pos: new Float32Array([0, 0.05, 0, 0.1, 0.05, 0, 0.1, 0.05, 0.1, 0, 0.05, 0.1]), idx: new Uint32Array([0, 2, 1, 0, 3, 2]) });
+  writeFileSync(`${shots}/navire.glb`, writeGLB(parts));
+}
+await page.click('#btnMenu');
+chooser = page.waitForEvent('filechooser');
+await page.locator('#menuList button', { hasText: 'Ouvrir' }).click();
+await (await chooser).setFiles(`${shots}/navire.glb`);
+await page.waitForFunction(() => window.fcApp.doc.data.name === 'navire', null, { timeout: 15000 });
+await page.waitForTimeout(300);
+const grp = await page.evaluate(() => window.fcApp.doc.objects.filter((o) => o.type === 'App::Group').map((g) => g.name + ':' + g.props.items.length).join(' '));
+check(grp === 'AR1:8 AV1:8', '17 pièces séparées, rangées en groupes ' + grp);
+check(await page.locator('.tree-row').count() === 3, 'groupes repliés dans l\'arborescence');
+await page.fill('#tree .tree-search', 'piece1');
+await page.waitForTimeout(150);
+check(await page.locator('.tree-row').count() === 7, 'recherche par nom (piece1, piece10…15)');
+await page.fill('#tree .tree-search', '');
+await page.locator('.tree-row', { hasText: 'AV1' }).click();
+await tool('Déplacer');
+const gm = await page.evaluate(() => {
+  const a = window.fcApp, v = a.viewer, g = a.doc.get(a.state.sel);
+  v.gizmoTarget.onCommit(v.pivot.matrix.clone().makeTranslation(0, 0, 50));
+  return a.doc.childrenOf(g).filter((id) => a.doc.get(id).props.placement.pos[2] === 50).length;
+});
+check(gm === 8, 'groupe entier déplacé avec la poignée');
+await tool('Déplacer');
+const thick = await page.evaluate(() => { const a = window.fcApp; const o = a.doc.objects.find((x) => x.name === 'pont_plat'); const before = !!a.doc.cache.get(o.id).mesh; o.props.thickness = 5; a.refresh(); return { before, vol: a.doc.cache.get(o.id).shape?.volume() }; });
+check(thick.before && Math.abs(thick.vol - 100 * 100 * 5) < 1, 'surface ouverte épaissie en solide (' + thick.vol + ' mm³)');
+await page.locator('.tree-row', { hasText: 'AV1' }).click();
+await page.locator('.tabs button', { hasText: 'Propriétés' }).click();
+await page.locator('#props .act', { hasText: 'Sélectionner les pièces' }).click();
+check(await page.evaluate(() => window.fcApp.state.sels.length === 8 && window.fcApp.state.multi), 'sélection des pièces d\'un groupe');
+await page.locator('#props .act', { hasText: 'Fusionner' }).click();
+await page.waitForTimeout(300);
+const fu = await page.evaluate(() => { const a = window.fcApp; const u = a.doc.objects.find((o) => o.type === 'Part::Boolean'); return { err: a.doc.cache.get(u.id).error, inGroup: a.doc.groupOf(u.id)?.name }; });
+check(!fu.err && fu.inGroup === 'AV1', 'fusion des pièces du groupe, rangée dans le groupe ' + JSON.stringify(fu));
+await tool('Multiple');
+await page.locator('.tabs button', { hasText: 'Modèle' }).click();
+
 check(errors.length === 0, 'aucune erreur JavaScript ' + (errors.length ? JSON.stringify(errors) : ''));
 await browser.close();

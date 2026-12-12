@@ -15,7 +15,7 @@ import { icon } from './icons.js';
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -30,7 +30,7 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 const doc = new Doc();
-const state = { wb: 'partdesign', sel: null, sels: [], multi: false, gizmo: null, history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
+const state = { wb: 'partdesign', sel: null, sels: [], multi: false, gizmo: null, filter: '', history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
 let viewer, editor;
 
 // ---------- Messages ----------
@@ -147,6 +147,21 @@ function handleFile(name, buffer, { into = false } = {}) {
       const o = doc.add('Mesh::Import', { blob: key, up: 'Y', scale: gltf ? 1000 : 1, origin: 'file', weld: 0, simplify: 0, color: part.color || undefined }, (part.name || base).replace(/\s+/g, '_').slice(0, 40));
       ids.push(o.id);
     }
+    // Beaucoup de pièces : rangement en groupes selon le début du nom (ex. « AR6_… », « quille_… »).
+    let groups = 0;
+    if (ids.length > 12) {
+      const by = new Map();
+      for (const id of ids) {
+        const k = doc.get(id).name.split(/[_\s.-]/)[0] || 'Pièces';
+        if (!by.has(k)) by.set(k, []);
+        by.get(k).push(id);
+      }
+      for (const [k, list] of by) {
+        if (list.length < 2) continue;
+        doc.add('App::Group', { items: list, open: false }, k);
+        groups++;
+      }
+    }
     setSelection(ids.length === 1 ? [ids[0]] : []);
     setWorkbench('part');
     refresh(true);
@@ -158,7 +173,9 @@ function handleFile(name, buffer, { into = false } = {}) {
       const n = splitComponents(parts[0].pos, parts[0].idx, 1000).length;
       if (n > 1) hint = ` · ${n} pièces séparées détectées : touchez « Décomposer » pour les sélectionner une par une`;
     }
-    toast(`${name} : ${parts.length} objet(s), ${tris.toLocaleString('fr-FR')} triangles` + (open ? ` (${open} non fermé(s))` : '') + hint, false);
+    if (groups) hint += ` · rangées en ${groups} groupes`;
+    if (open) hint += ' · pour les surfaces ouvertes, réglez « Épaisseur » dans leurs propriétés';
+    toast(`${name} : ${parts.length} pièce(s), ${tris.toLocaleString('fr-FR')} triangles` + (open ? ` (${open} ouverte(s))` : '') + hint, false);
   } catch (e) { toast('Impossible d\'ouvrir ce fichier : ' + e.message, true); }
 }
 
@@ -237,7 +254,7 @@ function displayIdOf(id) {
   if (b) return b.id;
   let cur = id;
   for (let guard = 0; guard < 50; guard++) {
-    const parent = doc.objects.find((o) => o.type !== 'Sketcher::Sketch' && doc.childrenOf(o).includes(cur) && doc.get(cur)?.type !== 'Sketcher::Sketch');
+    const parent = doc.objects.find((o) => o.type !== 'Sketcher::Sketch' && o.type !== 'App::Group' && doc.childrenOf(o).includes(cur) && doc.get(cur)?.type !== 'Sketcher::Sketch');
     if (!parent) break;
     cur = parent.id;
   }
@@ -292,21 +309,40 @@ function bboxCenter(id) {
   return null;
 }
 
+// Pièces manipulées par la poignée : la sélection, ou le contenu d'un groupe sélectionné.
+function gizmoTargets() {
+  const o = doc.get(state.sel);
+  let ids = state.sels.length === 1 && o?.type === 'App::Group' ? doc.childrenOf(o) : state.sels;
+  return ids.map((id) => doc.get(id)).filter((x) => hasPlacement(x) && !doc.cache.get(x.id)?.error).map((x) => x.id);
+}
+
 function updateGizmo() {
   if (!viewer) return;
-  const o = doc.get(state.sel);
-  if (!state.gizmo || state.editing || state.sels.length !== 1 || !hasPlacement(o) || doc.cache.get(o.id)?.error) { viewer.detachGizmo(); return; }
-  const pl = o.props.placement || { pos: [0, 0, 0], rot: [0, 0, 0] };
-  const c = bboxCenter(o.id) || pl.pos;
-  const q = new Quaternion().setFromEuler(new Euler(...pl.rot.map((r) => r * Math.PI / 180), 'ZYX'));
+  const ids = state.gizmo && !state.editing ? gizmoTargets() : [];
+  if (!ids.length) { viewer.detachGizmo(); return; }
+  const centers = [];
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (const id of ids) {
+    const e = doc.cache.get(id);
+    let b = null;
+    if (e?.shape) b = e.shape.boundingBox();
+    else if (e?.mesh) { const c = bboxCenter(id); b = { min: c, max: c }; }
+    if (!b) continue;
+    for (let j = 0; j < 3; j++) { mn[j] = Math.min(mn[j], b.min[j]); mx[j] = Math.max(mx[j], b.max[j]); }
+    centers.push(1);
+  }
+  const first = doc.get(ids[0]);
+  const c = centers.length ? mn.map((v, j) => (v + mx[j]) / 2) : (first.props.placement?.pos || [0, 0, 0]);
+  const rot = ids.length === 1 ? (first.props.placement?.rot || [0, 0, 0]) : [0, 0, 0];
+  const q = new Quaternion().setFromEuler(new Euler(...rot.map((r) => r * Math.PI / 180), 'ZYX'));
   const m = new Matrix4().compose(new Vector3(...c), q, new Vector3(1, 1, 1));
   viewer.attachGizmo({
-    displayId: displayIdOf(o.id) === o.id ? o.id : null, matrix: m, mode: state.gizmo,
+    displayIds: ids.filter((id) => displayIdOf(id) === id), matrix: m, mode: state.gizmo,
     onCommit: (D) => {
       doc.checkpoint();
-      const npl = matrixToPlacement(D.clone().multiply(placementMatrix(o.props.placement)));
-      if (npl.scale.some((v) => v <= 1e-6)) { doc.undoStack.pop(); toast('Échelle trop petite.', true); refresh(); return; }
-      o.props.placement = npl;
+      const news = ids.map((id) => matrixToPlacement(D.clone().multiply(placementMatrix(doc.get(id).props.placement))));
+      if (news.some((pl) => pl.scale.some((v) => v <= 1e-6))) { doc.undoStack.pop(); toast('Échelle trop petite.', true); refresh(); return; }
+      ids.forEach((id, i) => { doc.get(id).props.placement = news[i]; });
       refresh();
     },
   });
@@ -316,7 +352,8 @@ function setGizmo(mode) {
   state.gizmo = state.gizmo === mode ? null : mode;
   buildToolbar();
   const o = doc.get(state.sel);
-  if (state.gizmo && (!hasPlacement(o) || state.sels.length !== 1)) toast(`${GIZMO_NAMES[state.gizmo]} : touchez une pièce (primitive, maillage ou booléen).`);
+  void o;
+  if (state.gizmo && !gizmoTargets().length) toast(`${GIZMO_NAMES[state.gizmo]} : touchez une pièce, un groupe, ou sélectionnez-en plusieurs.`);
   else if (state.gizmo) toast(state.gizmo === 'scale' ? 'Tirez une poignée pour étirer selon un axe, ou le centre pour agrandir.' : `${GIZMO_NAMES[state.gizmo]} : tirez les poignées colorées.`);
   updateGizmo();
 }
@@ -421,7 +458,13 @@ function updateViewer(fit) {
   if (!viewer) return;
   const shapes = [];
   for (const s of doc.displayShapes()) {
-    try { shapes.push({ id: s.id, mesh: s.mesh || meshOf(s.shape), open: !!s.mesh, color: doc.get(s.id)?.props.color }); } catch (e) { console.warn(e); }
+    try {
+      const color = doc.get(s.id)?.props.color;
+      let sig;
+      if (s.shape) { const b = s.shape.boundingBox(); sig = `s${s.shape.numTri()}|${s.shape.volume().toPrecision(12)}|${b.min.join()}|${b.max.join()}`; }
+      else { const P = s.mesh.pos; let h = 0; for (let i = 0; i < P.length; i += 7) h = (h * 31 + P[i] * 1000) % 1e12; sig = `m${P.length}|${s.mesh.tri.length}|${h}`; }
+      shapes.push({ id: s.id, sig: sig + '|' + color, open: !!s.mesh, color, mesh: s.mesh, getMesh: () => meshOf(s.shape) });
+    } catch (e) { console.warn(e); }
   }
   const sketches = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && o.visible).map((o) => ({ id: o.id, ...sketchSegments(o) }));
   viewer.setContent(shapes, sketches);
@@ -443,14 +486,22 @@ const TYPE_ICON = {
   'PartDesign::Groove': 'groove', 'PartDesign::Additive': 'addprim', 'PartDesign::Subtractive': 'subprim',
   'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat', 'Mesh::Import': 'meshimp',
 };
-const typeIcon = (o) => (o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common' }[o.props.op]) : TYPE_ICON[o.type]);
+const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common' }[o.props.op]) : TYPE_ICON[o.type]);
 
 function renderTree() {
   const host = $('#tree');
   host.innerHTML = '';
   host.append(el('div', { class: 'tree-doc' }, el('span', { class: 'ico', html: icon('folder') }), doc.data.name || 'Sans nom'));
+  // Recherche par nom quand le document est grand.
+  if (doc.objects.length > 15 || state.filter) {
+    const q = el('input', { type: 'search', class: 'tree-search', placeholder: `Rechercher parmi ${doc.objects.length} objets…`, value: state.filter });
+    q.addEventListener('input', () => { state.filter = q.value; renderTree(); const n = $('#tree .tree-search'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); });
+    host.append(q);
+  }
+  // Ouvre les groupes qui contiennent la sélection.
+  for (const id of state.sels) { const g = doc.groupOf(id); if (g) g.props.open = true; }
   const seen = new Set();
-  const row = (o, depth) => {
+  const row = (o, depth, flat = false) => {
     if (!o || seen.has(o.id)) return;
     seen.add(o.id);
     let e = doc.cache.get(o.id);
@@ -461,13 +512,23 @@ function renderTree() {
     if (state.sels.includes(o.id)) cls.push('sel');
     if (e?.inactive) cls.push('inactive');
     if (o.type === 'PartDesign::Body' && doc.data.activeBody === o.id) cls.push('active');
+    const isGroup = o.type === 'App::Group';
+    const vis = isGroup ? o.props.items.some((id) => doc.get(id)?.visible) : o.visible;
     const eyeBtn = el('button', {
-      class: 'eye' + (o.visible ? '' : ' off'), title: 'Afficher / masquer', html: icon(o.visible ? 'eye' : 'eyeoff'),
-      onclick: (ev) => { ev.stopPropagation(); doc.checkpoint(); o.visible = !o.visible; refresh(); },
+      class: 'eye' + (vis ? '' : ' off'), title: 'Afficher / masquer', html: icon(vis ? 'eye' : 'eyeoff'),
+      onclick: (ev) => {
+        ev.stopPropagation(); doc.checkpoint();
+        if (isGroup) for (const id of o.props.items) { const x = doc.get(id); if (x) x.visible = !vis; }
+        else o.visible = !o.visible;
+        refresh();
+      },
     });
-    const r = el('div', { class: cls.join(' '), style: `padding-left:${8 + depth * 16}px`, onclick: () => select(o.id), ondblclick: () => editObject(o.id) },
+    const chevron = isGroup ? el('button', { class: 'chev' + (o.props.open ? ' open' : ''), title: 'Déplier / replier', onclick: (ev) => { ev.stopPropagation(); o.props.open = !o.props.open; renderTree(); } }, '▸') : null;
+    const r = el('div', { class: cls.join(' '), style: `padding-left:${(isGroup ? 0 : 8) + depth * 16}px`, onclick: () => select(o.id), ondblclick: () => editObject(o.id) },
+      chevron,
       el('span', { class: 'ico', html: icon(typeIcon(o)) }),
       el('span', { class: 'name' }, o.name),
+      isGroup ? el('span', { class: 'tag' }, String(doc.childrenOf(o).length)) : null,
       isTip ? el('span', { class: 'tag tip', title: 'Fonction résultante' }, 'résultat') : null,
       e?.error ? el('span', { class: 'tag err', title: e.error, html: icon('warn') }) : null,
       e?.mesh ? el('span', { class: 'tag', title: e.warning }, 'ouvert') : null,
@@ -475,8 +536,18 @@ function renderTree() {
       eyeBtn,
     );
     host.append(r);
+    if (flat) return;
+    if (isGroup && !o.props.open) { for (const c of o.props.items) markSeen(c); return; }
     for (const c of doc.childrenOf(o)) row(doc.get(c), depth + 1);
   };
+  const markSeen = (id) => { if (seen.has(id)) return; seen.add(id); const x = doc.get(id); if (x) for (const c of doc.childrenOf(x)) markSeen(c); };
+  if (state.filter.trim()) {
+    const f = state.filter.trim().toLowerCase();
+    const hits = doc.objects.filter((o) => o.name.toLowerCase().includes(f));
+    for (const o of hits) row(o, 0, true);
+    if (!hits.length) host.append(el('p', { class: 'hint' }, 'Aucun objet ne correspond.'));
+    return;
+  }
   for (const o of doc.roots()) row(o, 0);
   for (const o of doc.objects) row(o, 0);
   if (!doc.objects.length) host.append(el('p', { class: 'hint' }, 'Document vide. Choisissez un atelier puis un outil dans la barre du haut, ou ouvrez un exemple depuis le menu ☰.'));
@@ -595,6 +666,7 @@ function renderProps() {
   host.innerHTML = '';
   if (state.editing) { renderSketchInfo(host); return; }
   if (state.sels.length > 1) { renderMultiProps(host); return; }
+  if (doc.get(state.sel)?.type === 'App::Group') { renderGroupProps(host, doc.get(state.sel)); return; }
   const o = doc.get(state.sel);
   if (!o) { host.append(el('p', { class: 'hint' }, 'Touchez un objet dans la vue 3D ou dans l\'arborescence pour voir et modifier ses propriétés.')); return; }
   const e = doc.cache.get(o.id);
@@ -627,6 +699,26 @@ function renderProps() {
   if (o.type === 'PartDesign::Body' && doc.data.activeBody !== o.id) acts.append(btn('body', 'Activer', () => { doc.data.activeBody = o.id; renderTree(); renderProps(); }));
   acts.append(btn(o.visible ? 'eyeoff' : 'eye', o.visible ? 'Masquer' : 'Afficher', () => { doc.checkpoint(); o.visible = !o.visible; refresh(); }));
   acts.append(btn('trash', 'Supprimer', () => deleteObject(o.id), 'danger'));
+  host.append(acts);
+}
+
+function renderGroupProps(host, g) {
+  const items = doc.childrenOf(g);
+  const name = el('input', { class: 'rename', value: g.name });
+  name.addEventListener('change', () => { const v = name.value.trim(); if (v) { doc.checkpoint(); g.name = v; refresh(); } });
+  host.append(el('div', { class: 'props-head' }, el('span', { class: 'ico big', html: icon('folder') }), el('div', {}, name, el('small', {}, `Groupe de ${items.length} pièce(s)`))));
+  host.append(el('p', { class: 'hint' }, 'Avec Déplacer, Tourner ou Étirer, la poignée agit sur tout le groupe.'));
+  const col = el('input', { type: 'color', value: doc.get(items[0])?.props.color || '#cccccc' });
+  col.addEventListener('change', () => { doc.checkpoint(); for (const id of items) doc.get(id).props.color = col.value; refresh(); });
+  host.append(el('div', { class: 'form' }, el('label', { class: 'field colorline' }, el('span', {}, 'Couleur de tout le groupe'), col)));
+  const acts = el('div', { class: 'actions' });
+  acts.append(btn('multi', 'Sélectionner les pièces', () => {
+    state.multi = true; setSelection(items); buildToolbar();
+    viewer.setSelection(viewIds()); renderTree(); renderProps(); updateStatus(); updateGizmo();
+    toast(`${items.length} pièces sélectionnées : Fusionner, Soustraire… dans Propriétés.`);
+  }, 'primary'));
+  acts.append(btn('union', 'Fusionner le groupe', () => { setSelection(items); partBoolean('fuse'); }));
+  acts.append(btn('trash', 'Dégrouper', () => { doc.checkpoint(); doc.remove(g.id); setSelection([]); refresh(); toast('Groupe supprimé, les pièces sont conservées.'); }, 'danger'));
   host.append(acts);
 }
 
@@ -835,7 +927,9 @@ function partBoolean(op) {
   const [base, ...tools] = ids;
   const keepMulti = state.multi;
   state.multi = false;
-  create('Part::Boolean', { op, base, tools, color: doc.get(base)?.props.color }, { name: BOOL_NAMES[op], dialog: ids.length === 2 && !keepMulti });
+  const made = create('Part::Boolean', { op, base, tools, color: doc.get(base)?.props.color }, { name: BOOL_NAMES[op], dialog: ids.length === 2 && !keepMulti });
+  doc.joinGroupOf(base, made.id);
+  renderTree();
   state.multi = keepMulti;
   setSelection([state.sel]);
   buildToolbar();
@@ -1067,6 +1161,7 @@ function showHelp() {
   <p><b>Fichiers</b> : enregistrement au format .fcl (JSON), export STL, OBJ et GLB. Le travail est aussi sauvegardé automatiquement sur l'appareil.</p>
   <p><b>Maillages .obj / .glb / .gltf</b> : « Ouvrir » les charge dans un nouveau document, « Importer » les ajoute au document courant (un objet par pièce du fichier). Dans les propriétés : axe vertical, échelle (les glTF sont en mètres, multipliés par 1000), origine, simplification et placement. Un maillage fermé devient un solide utilisable dans les booléens (par exemple pour percer ou découper un modèle) ; un maillage ouvert peut seulement être déplacé, mis à l'échelle et réexporté. Après modification, exportez en OBJ ou GLB.</p>
   <p><b>Modifier des pièces</b> (atelier Part, premiers boutons) : <i>Décomposer</i> sépare un modèle d'un seul tenant en pièces ; <i>Multiple</i> permet de toucher plusieurs pièces (la première sert de base) puis <i>Fusionner</i>, <i>Soustraire</i> ou <i>Intersection</i> dans Propriétés ; <i>Déplacer</i>, <i>Tourner</i> et <i>Étirer</i> affichent une poignée à tirer au doigt (étirement par axe, ou au centre pour agrandir) ; <i>Dupliquer</i> copie une pièce. Pour ajouter un élément, touchez une face puis Cube, Cylindre… : il est posé sur la face. La couleur se règle dans Propriétés.</p>
+  <p><b>Gros modèles</b> : les pièces nommées sont rangées en groupes repliables (selon le début du nom, ex. AR6, quille) et une recherche apparaît en haut de l'arborescence. Un groupe sélectionné se déplace, tourne ou s'étire d'un seul geste ; « Sélectionner les pièces » le prépare pour une fusion ou une soustraction. Une surface ouverte (pont, bordé) devient un solide avec « Épaisseur » dans ses propriétés.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
 }

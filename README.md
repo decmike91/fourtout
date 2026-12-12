@@ -51,7 +51,7 @@ AUTRES LOGICIELS DU DÉPÔT
                                Time-lapse multi-vidéos ; programmes Windows
                                dans AstroForge-rs/Windows (voir
                                AstroForge-rs/README.md)
-  FreeCAD-Lite/                FreeCAD Lite 1.2 - modeleur 3D paramétrique
+  FreeCAD-Lite/                FreeCAD Lite 1.3 - modeleur 3D paramétrique
                                léger pour Android (ateliers Part, Part Design
                                et Sketcher, maillages .obj / .glb) ; APK dans les releases
                                freecad-lite-v*, version navigateur

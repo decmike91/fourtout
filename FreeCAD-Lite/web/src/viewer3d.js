@@ -102,12 +102,24 @@ export class Viewer3D {
     it.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
   }
 
-  // shapes: [{id, mesh:{pos,numProp,tri}}] ; sketches: [{id, segs:Float32Array, constr:Float32Array}]
+  // shapes : [{ id, sig, color, open, mesh | getMesh() }] ; sketches : [{ id, segs, constr }].
+  // Un solide dont la signature n'a pas changé est réutilisé tel quel (gros modèles).
   setContent(shapes, sketches) {
-    this.clear();
+    const old = this.items;
+    this.items = new Map();
+    this.root.clear();
     const box = new THREE.Box3();
     for (const s of shapes) {
-      const { pos, numProp, tri } = s.mesh;
+      const prev = old.get(s.id);
+      if (prev && prev.kind === 'shape' && s.sig && prev.sig === s.sig) {
+        old.delete(s.id);
+        prev.group.matrix.identity(); prev.group.matrixAutoUpdate = true;
+        this.root.add(prev.group);
+        this.items.set(s.id, prev);
+        box.union(prev.box);
+        continue;
+      }
+      const { pos, numProp, tri } = s.mesh || s.getMesh();
       const n = pos.length / numProp;
       const p = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { p[i * 3] = pos[i * numProp]; p[i * 3 + 1] = pos[i * numProp + 1]; p[i * 3 + 2] = pos[i * numProp + 2]; }
@@ -124,10 +136,11 @@ export class Viewer3D {
       const group = new THREE.Group();
       group.add(mesh, edges);
       this.root.add(group);
-      this.items.set(s.id, { group, mesh, edges, kind: 'shape', base });
       geo.computeBoundingBox();
+      this.items.set(s.id, { group, mesh, edges, kind: 'shape', base, sig: s.sig, box: geo.boundingBox.clone() });
       box.union(geo.boundingBox);
     }
+    for (const it of old.values()) this.disposeItem(it);
     for (const s of sketches) {
       const group = new THREE.Group();
       const mk = (arr, color) => {
@@ -215,18 +228,21 @@ export class Viewer3D {
       else this.commitGizmo();
     });
     g.addEventListener('objectChange', () => {
-      const it = this.items.get(this.gizmoTarget?.displayId);
-      if (!it || !this.g0) return;
+      if (!this.gizmoTarget || !this.g0) return;
       this.pivot.updateMatrix();
       const D = this.pivot.matrix.clone().multiply(this.g0.clone().invert());
-      it.group.matrixAutoUpdate = false;
-      it.group.matrix.copy(D);
-      it.group.matrixWorldNeedsUpdate = true;
+      for (const id of this.gizmoTarget.displayIds || []) {
+        const it = this.items.get(id);
+        if (!it) continue;
+        it.group.matrixAutoUpdate = false;
+        it.group.matrix.copy(D);
+        it.group.matrixWorldNeedsUpdate = true;
+      }
       this.render();
     });
   }
 
-  // target : { displayId, matrix (pivot), mode, onCommit(D) }
+  // target : { displayIds, matrix (pivot), mode, onCommit(D) }
   attachGizmo(target) {
     this.gizmoTarget = target;
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
@@ -247,8 +263,10 @@ export class Viewer3D {
     this.pivot.updateMatrix();
     const D = this.pivot.matrix.clone().multiply(this.g0.clone().invert());
     this.g0 = null;
-    const it = this.items.get(t.displayId);
-    if (it) { it.group.matrix.identity(); it.group.matrixAutoUpdate = true; }
+    for (const id of t.displayIds || []) {
+      const it = this.items.get(id);
+      if (it) { it.group.matrix.identity(); it.group.matrixAutoUpdate = true; }
+    }
     const id = D.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-9);
     if (!id) t.onCommit(D);
   }
