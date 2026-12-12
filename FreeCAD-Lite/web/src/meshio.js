@@ -30,7 +30,7 @@ export function parseOBJ(text, fileName = 'Maillage') {
   const V = [];
   const parts = [];
   let cur = null;
-  const start = (name) => { cur = { name, tris: [] }; parts.push(cur); };
+  const start = (name, base = name) => { cur = { name, base, tris: [] }; parts.push(cur); };
   const lines = text.split(/\r?\n/);
   for (let li = 0; li < lines.length; li++) {
     let line = lines[li];
@@ -41,9 +41,14 @@ export function parseOBJ(text, fileName = 'Maillage') {
     const k = sp[0];
     if (k === 'v') {
       V.push(+sp[1] || 0, +sp[2] || 0, +sp[3] || 0);
+    } else if (k === 'usemtl') {
+      const m = sp.slice(1).join(' ');
+      const base = cur ? cur.base : fileName;
+      if (!cur || cur.tris.length) start(base + '_' + m, base);
+      else cur.name = base + '_' + m;
     } else if (k === 'o' || k === 'g') {
       const name = sp.slice(1).join(' ') || fileName;
-      if (!cur || cur.tris.length) start(name); else cur.name = name;
+      if (!cur || cur.tris.length) start(name); else { cur.name = name; cur.base = name; }
     } else if (k === 'f') {
       if (!cur) start(fileName);
       const nv = V.length / 3;
@@ -143,11 +148,26 @@ function gltfParts(gltf, buffers, fileName) {
     throw new Error(draco ? 'Maillage compressé (Draco / meshopt) non pris en charge : réexportez le fichier sans compression' : 'Extension glTF requise non prise en charge : ' + unsupported.join(', '));
   }
   const parts = [];
+  const matColor = (mi) => {
+    const m = gltf.materials && gltf.materials[mi];
+    const f = m && m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorFactor;
+    if (!f) return null;
+    const h = (x) => Math.round(Math.max(0, Math.min(1, Math.pow(x, 1 / 2.2))) * 255).toString(16).padStart(2, '0');
+    return '#' + h(f[0]) + h(f[1]) + h(f[2]);
+  };
   const meshPart = (meshIndex, matrix, name) => {
     const mesh = gltf.meshes[meshIndex];
+    const prims = (mesh.primitives || []).filter((pr) => [undefined, 4, 5, 6].includes(pr.mode) && pr.attributes.POSITION !== undefined);
+    prims.forEach((prim, k) => {
+      const mat = gltf.materials && gltf.materials[prim.material];
+      const pname = prims.length > 1 ? `${name || mesh.name || fileName}_${(mat && mat.name) || k + 1}` : (name || mesh.name || fileName);
+      primPart(prim, matrix, pname, matColor(prim.material));
+    });
+  };
+  const primPart = (primIn, matrix, partName, color) => {
     const pos = [], idx = [];
     const v = new Vector3();
-    for (const prim of mesh.primitives || []) {
+    for (const prim of [primIn]) {
       const mode = prim.mode === undefined ? 4 : prim.mode;
       if (![4, 5, 6].includes(mode) || prim.attributes.POSITION === undefined) continue;
       const P = readAccessor(gltf, buffers, prim.attributes.POSITION);
@@ -161,7 +181,7 @@ function gltfParts(gltf, buffers, fileName) {
     }
     // Un déterminant négatif retourne les faces : on les remet dans le bon sens.
     if (matrix.determinant() < 0) for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
-    if (idx.length) parts.push({ name: name || mesh.name || fileName, pos: new Float32Array(pos), idx: new Uint32Array(idx) });
+    if (idx.length) parts.push({ name: partName, color, pos: new Float32Array(pos), idx: new Uint32Array(idx) });
   };
   const nodes = gltf.nodes || [];
   const visit = (ni, parentM, depth) => {
@@ -211,6 +231,17 @@ export function writeGLB(parts) {
   const views = [], accessors = [], meshes = [], nodes = [];
   const chunks = [];
   let len = 0;
+  const materials = [];
+  const matByColor = new Map();
+  const matIndex = (hex) => {
+    const c = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex.toLowerCase() : '#cccccc';
+    if (!matByColor.has(c)) {
+      const lin = [1, 3, 5].map((i) => Math.pow(parseInt(c.slice(i, i + 2), 16) / 255, 2.2));
+      materials.push({ name: 'Couleur ' + c, pbrMetallicRoughness: { baseColorFactor: [...lin.map((x) => +x.toFixed(4)), 1], metallicFactor: 0.05, roughnessFactor: 0.6 } });
+      matByColor.set(c, materials.length - 1);
+    }
+    return matByColor.get(c);
+  };
   const addView = (arr, target) => {
     const bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
     views.push({ buffer: 0, byteOffset: len, byteLength: bytes.length, target });
@@ -228,13 +259,13 @@ export function writeGLB(parts) {
     accessors.push({ bufferView: pv, componentType: 5126, count: n, type: 'VEC3', min, max });
     const iv = addView(p.idx instanceof Uint32Array ? p.idx : new Uint32Array(p.idx), 34963);
     accessors.push({ bufferView: iv, componentType: 5125, count: p.idx.length, type: 'SCALAR' });
-    meshes.push({ name: p.name, primitives: [{ attributes: { POSITION: accessors.length - 2 }, indices: accessors.length - 1, material: 0, mode: 4 }] });
+    meshes.push({ name: p.name, primitives: [{ attributes: { POSITION: accessors.length - 2 }, indices: accessors.length - 1, material: matIndex(p.color), mode: 4 }] });
     nodes.push({ name: p.name || 'Objet' + (k + 1), mesh: k });
   });
   const gltf = {
     asset: { version: '2.0', generator: 'FreeCAD Lite' },
     scene: 0, scenes: [{ nodes: nodes.map((_, i) => i) }], nodes, meshes,
-    materials: [{ name: 'Gris', pbrMetallicRoughness: { baseColorFactor: [0.8, 0.8, 0.8, 1], metallicFactor: 0.05, roughnessFactor: 0.6 }, doubleSided: false }],
+    materials,
     accessors, bufferViews: views, buffers: [{ byteLength: len }],
   };
   let jsonBytes = new TextEncoder().encode(JSON.stringify(gltf));
@@ -286,4 +317,82 @@ export function unpackPart(b64) {
   const dv = new DataView(bytes.buffer);
   const nv = dv.getUint32(0, true), nt = dv.getUint32(4, true);
   return { pos: new Float32Array(bytes.buffer.slice(8, 8 + nv * 12)), idx: new Uint32Array(bytes.buffer.slice(8 + nv * 12, 8 + nv * 12 + nt * 4)) };
+}
+
+// ---------- Outils de maillage ----------
+
+// Soude les sommets distants de moins de « tol » et retire les triangles dégénérés ou en double.
+export function weldMesh(pos, idx, tol = 0) {
+  const n = pos.length / 3;
+  const map = new Uint32Array(n);
+  const keyOf = tol > 0
+    ? (i) => `${Math.round(pos[i * 3] / tol)},${Math.round(pos[i * 3 + 1] / tol)},${Math.round(pos[i * 3 + 2] / tol)}`
+    : (i) => `${pos[i * 3]},${pos[i * 3 + 1]},${pos[i * 3 + 2]}`;
+  const seen = new Map();
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const k = keyOf(i);
+    let j = seen.get(k);
+    if (j === undefined) { j = out.length / 3; seen.set(k, j); out.push(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); }
+    map[i] = j;
+  }
+  const tris = new Map(); // triangle trié -> [indice dans la liste, orientation]
+  const keep = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = map[idx[t]], b = map[idx[t + 1]], c = map[idx[t + 2]];
+    if (a === b || b === c || a === c) continue;
+    const s = [a, b, c].sort((x, y) => x - y);
+    const k = s.join(',');
+    // Orientation : rotation paire de (a,b,c) par rapport à l'ordre trié.
+    const rot = (a === s[0] && b === s[1]) || (b === s[0] && c === s[1]) || (c === s[0] && a === s[1]);
+    const prev = tris.get(k);
+    if (prev) {
+      if (prev.rot !== rot) { keep[prev.i] = null; tris.delete(k); } // faces opposées collées : faces internes
+      continue;
+    }
+    tris.set(k, { i: keep.length, rot });
+    keep.push([a, b, c]);
+  }
+  const tri = keep.filter(Boolean);
+  const outIdx = new Uint32Array(tri.length * 3);
+  tri.forEach((t, i) => outIdx.set(t, i * 3));
+  return { pos: new Float32Array(out), idx: outIdx };
+}
+
+// Composantes connexes (par sommets communs, après soudure exacte). Renvoie des pièces { pos, idx }.
+export function splitComponents(pos, idx, maxParts = 100) {
+  const w = weldMesh(pos, idx, 0);
+  const nv = w.pos.length / 3;
+  const parent = new Int32Array(nv).map((_, i) => i);
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  for (let t = 0; t < w.idx.length; t += 3) {
+    const a = find(w.idx[t]), b = find(w.idx[t + 1]), c = find(w.idx[t + 2]);
+    if (a !== b) parent[a] = b;
+    const b2 = find(b);
+    if (find(c) !== b2) parent[find(c)] = b2;
+  }
+  const groups = new Map();
+  for (let t = 0; t < w.idx.length; t += 3) {
+    const r = find(w.idx[t]);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(t);
+  }
+  let list = [...groups.values()].sort((a, b) => b.length - a.length);
+  if (list.length > maxParts) list = [...list.slice(0, maxParts - 1), list.slice(maxParts - 1).flat()];
+  return list.map((tris) => {
+    const map = new Map(), p = [], ix = new Uint32Array(tris.length * 3);
+    tris.forEach((t, k) => {
+      for (let j = 0; j < 3; j++) {
+        const v = w.idx[t + j];
+        let m = map.get(v);
+        if (m === undefined) { m = p.length / 3; map.set(v, m); p.push(w.pos[v * 3], w.pos[v * 3 + 1], w.pos[v * 3 + 2]); }
+        ix[k * 3 + j] = m;
+      }
+    });
+    return { pos: new Float32Array(p), idx: ix };
+  });
+}
+
+export function concatMeshes(list) {
+  return mergeParts(list.map((m) => ({ pos: m.pos, idx: m.idx })), '');
 }

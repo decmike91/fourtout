@@ -1,6 +1,7 @@
 // Vue 3D : Three.js, Z vers le haut (comme FreeCAD), rendu à la demande.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const COL_SHAPE = 0xcccccc;
@@ -44,6 +45,7 @@ export class Viewer3D {
     this.raycaster.params.Line.threshold = 1.5;
 
     this.installPicking();
+    this.installGizmo();
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas.parentElement);
     this.camera.position.set(100, -100, 100);
@@ -114,14 +116,15 @@ export class Viewer3D {
       geo.setIndex(new THREE.BufferAttribute(new Uint32Array(tri), 1));
       const edgesGeo = new THREE.EdgesGeometry(geo, 25);
       geo = toCreasedNormals(geo, Math.PI / 7);
-      const mat = new THREE.MeshStandardMaterial({ color: COL_SHAPE, metalness: 0.05, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: s.open ? THREE.DoubleSide : THREE.FrontSide });
+      const base = s.color ? new THREE.Color(s.color).getHex() : COL_SHAPE;
+      const mat = new THREE.MeshStandardMaterial({ color: base, metalness: 0.05, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: s.open ? THREE.DoubleSide : THREE.FrontSide });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.userData.id = s.id;
       const edges = new THREE.LineSegments(edgesGeo, new THREE.LineBasicMaterial({ color: COL_EDGE }));
       const group = new THREE.Group();
       group.add(mesh, edges);
       this.root.add(group);
-      this.items.set(s.id, { group, mesh, edges, kind: 'shape' });
+      this.items.set(s.id, { group, mesh, edges, kind: 'shape', base });
       geo.computeBoundingBox();
       box.union(geo.boundingBox);
     }
@@ -155,7 +158,10 @@ export class Viewer3D {
   applySelection() {
     for (const [id, it] of this.items) {
       const sel = this.selected.has(id);
-      if (it.kind === 'shape') it.mesh.material.color.setHex(sel ? COL_SEL : COL_SHAPE);
+      if (it.kind === 'shape') {
+        it.mesh.material.color.setHex(sel ? COL_SEL : it.base);
+        it.edges.material.color.setHex(sel ? 0x0b5e0b : COL_EDGE);
+      }
       else it.group.children.forEach((l) => l.material.color.setHex(sel ? COL_SEL : l.userData.baseColor));
     }
     this.render();
@@ -163,9 +169,10 @@ export class Viewer3D {
 
   installPicking() {
     let down = null;
-    this.canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now(), n: (down?.n || 0) }; });
+    this.canvas.addEventListener('pointerdown', (e) => { this.gizmoUsed = false; down = { x: e.clientX, y: e.clientY, t: performance.now(), n: (down?.n || 0) }; });
     this.canvas.addEventListener('pointerup', (e) => {
       if (!down) return;
+      if (this.gizmoUsed) { down = null; return; }
       const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
       if (moved < 8 && performance.now() - down.t < 450) this.pickAt(e.clientX, e.clientY);
       down = null;
@@ -190,6 +197,60 @@ export class Viewer3D {
     let normal = null;
     if (h.face) normal = h.face.normal.clone().transformDirection(h.object.matrixWorld).toArray();
     this.onPick?.({ id: h.object.userData.id, point: h.point.toArray(), normal, isFace: !!h.face });
+  }
+
+  // ---------- Poignée de manipulation (déplacer / tourner / étirer) ----------
+  installGizmo() {
+    const g = new TransformControls(this.camera, this.canvas);
+    g.setSize(1.35);
+    g.setSpace('local');
+    this.gizmo = g;
+    this.pivot = new THREE.Object3D();
+    this.scene.add(this.pivot);
+    this.scene.add(g.getHelper());
+    g.addEventListener('change', () => this.render());
+    g.addEventListener('dragging-changed', (e) => {
+      this.controls.enabled = !e.value;
+      if (e.value) { this.gizmoUsed = true; this.pivot.updateMatrix(); this.g0 = this.pivot.matrix.clone(); }
+      else this.commitGizmo();
+    });
+    g.addEventListener('objectChange', () => {
+      const it = this.items.get(this.gizmoTarget?.displayId);
+      if (!it || !this.g0) return;
+      this.pivot.updateMatrix();
+      const D = this.pivot.matrix.clone().multiply(this.g0.clone().invert());
+      it.group.matrixAutoUpdate = false;
+      it.group.matrix.copy(D);
+      it.group.matrixWorldNeedsUpdate = true;
+      this.render();
+    });
+  }
+
+  // target : { displayId, matrix (pivot), mode, onCommit(D) }
+  attachGizmo(target) {
+    this.gizmoTarget = target;
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+    target.matrix.decompose(p, q, sc);
+    this.pivot.position.copy(p); this.pivot.quaternion.copy(q); this.pivot.scale.set(1, 1, 1);
+    this.pivot.updateMatrix();
+    this.gizmo.setMode(target.mode);
+    this.gizmo.setSpace(target.mode === 'translate' ? 'world' : 'local');
+    this.gizmo.attach(this.pivot);
+    this.render();
+  }
+
+  detachGizmo() { this.gizmoTarget = null; this.gizmo.detach(); this.render(); }
+
+  commitGizmo() {
+    const t = this.gizmoTarget;
+    if (!t || !this.g0) return;
+    this.pivot.updateMatrix();
+    const D = this.pivot.matrix.clone().multiply(this.g0.clone().invert());
+    this.g0 = null;
+    const it = this.items.get(t.displayId);
+    if (it) { it.group.matrix.identity(); it.group.matrixAutoUpdate = true; }
+    const id = D.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-9);
+    if (!id) t.onCommit(D);
   }
 
   setView(name) {

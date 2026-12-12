@@ -1,9 +1,9 @@
 // Document paramétrique : objets, recalcul, annuler/rétablir.
-import { Matrix4, Vector3, Euler } from 'three';
+import { Matrix4, Vector3, Euler, Quaternion } from 'three';
 import * as G from './geom.js';
 import { sketchLoops } from './profile.js';
 import { solve } from './solver.js';
-import { unpackPart } from './meshio.js';
+import { unpackPart, packPart, weldMesh, splitComponents, concatMeshes } from './meshio.js';
 
 const DEG = Math.PI / 180;
 
@@ -27,10 +27,21 @@ export function defaultPlacement() { return { pos: [0, 0, 0], rot: [0, 0, 0] }; 
 export function placementMatrix(pl) {
   const m = new Matrix4();
   if (!pl) return m;
-  m.makeRotationFromEuler(new Euler(pl.rot[0] * DEG, pl.rot[1] * DEG, pl.rot[2] * DEG, 'ZYX'));
-  m.setPosition(pl.pos[0], pl.pos[1], pl.pos[2]);
-  return m;
+  const q = new Quaternion().setFromEuler(new Euler(pl.rot[0] * DEG, pl.rot[1] * DEG, pl.rot[2] * DEG, 'ZYX'));
+  const sc = pl.scale || [1, 1, 1];
+  return m.compose(new Vector3(...pl.pos), q, new Vector3(sc[0] || 1, sc[1] || 1, sc[2] || 1));
 }
+
+// Placement à partir d'une matrice (position, rotation ZYX en degrés, échelle par axe).
+export function matrixToPlacement(m) {
+  const p = new Vector3(), q = new Quaternion(), sc = new Vector3();
+  m.decompose(p, q, sc);
+  const e = new Euler().setFromQuaternion(q, 'ZYX');
+  const r = (v, d = 6) => { const x = +v.toFixed(d); return Object.is(x, -0) ? 0 : x; };
+  return { pos: p.toArray().map((v) => r(v, 4)), rot: [e.x, e.y, e.z].map((v) => r(v / DEG, 3)), scale: sc.toArray().map((v) => r(v, 5)) };
+}
+
+export const boolTools = (p) => (Array.isArray(p.tools) ? p.tools : p.tool != null ? [p.tool] : []);
 
 // Repère d'une esquisse : colonnes = axe x, axe y, normale, origine.
 export function sketchMatrix(support) {
@@ -78,7 +89,8 @@ export const SCHEMAS = {
   'Part::Torus': [L('radius1', 'Rayon 1', 10), L('radius2', 'Rayon 2', 2), { k: 'placement', type: 'placement' }],
   'Part::Boolean': [
     { k: 'op', label: 'Opération', type: 'select', options: [['fuse', 'Union'], ['cut', 'Soustraction'], ['common', 'Intersection']], def: 'fuse' },
-    { k: 'base', label: 'Base', type: 'shape' }, { k: 'tool', label: 'Outil', type: 'shape' },
+    { k: 'base', label: 'Base', type: 'shape' }, { k: 'tools', label: 'Outils', type: 'shapelist' },
+    { k: 'placement', type: 'placement' },
   ],
   'Part::Extrusion': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, L('length', 'Longueur', 10), { k: 'symmetric', label: 'Symétrique', type: 'bool', def: false }, { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
   'Part::Revolution': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'axis', label: 'Axe', type: 'select', options: [['V', 'Axe V de l\'esquisse'], ['H', 'Axe H de l\'esquisse']], def: 'V' }, A('angle', 'Angle', 360)],
@@ -103,6 +115,7 @@ SCHEMAS['Mesh::Import'] = [
   { k: 'up', label: 'Axe vertical du fichier', type: 'select', options: [['Y', 'Y vers le haut (glTF, Blender…)'], ['Z', 'Z vers le haut (FreeCAD, impression 3D)']], def: 'Y' },
   { k: 'scale', label: 'Échelle', type: 'num', unit: '×', def: 1, min: 1e-6 },
   { k: 'origin', label: 'Origine', type: 'select', options: [['file', 'Celle du fichier'], ['center', 'Centrée'], ['floor', 'Centrée, posée sur le plan XY']], def: 'file' },
+  { k: 'weld', label: 'Souder les sommets proches (réparation)', type: 'num', unit: 'mm', def: 0, min: 0 },
   { k: 'simplify', label: 'Simplification (tolérance)', type: 'num', unit: 'mm', def: 0, min: 0 },
   { k: 'placement', type: 'placement' },
 ];
@@ -223,7 +236,7 @@ export class Doc {
     const p = o.props;
     switch (o.type) {
       case 'PartDesign::Body': return p.features.filter((f) => !this.objects.some((x) => p.features.includes(x.id) && x.props.sketch === f));
-      case 'Part::Boolean': return [p.base, p.tool].filter((x) => x != null);
+      case 'Part::Boolean': return [p.base, ...boolTools(p)].filter((x) => x != null);
       case 'Part::Mirror': return p.source != null ? [p.source] : [];
       default: return p.sketch != null ? [p.sketch] : [];
     }
@@ -263,7 +276,7 @@ export class Doc {
     const d = [];
     if (p.sketch != null) d.push(p.sketch);
     if (p.base != null) d.push(p.base);
-    if (p.tool != null) d.push(p.tool);
+    if (o.type === 'Part::Boolean') d.push(...boolTools(p));
     if (p.source != null) d.push(p.source);
     if (o.type === 'PartDesign::Body') d.push(...p.features);
     return d;
@@ -288,11 +301,20 @@ export class Doc {
     return out;
   }
 
-  shapeOf(id) {
+  // Maillage affichable d'un résultat (solide ou maillage ouvert).
+  entryMesh(id) {
+    const e = this.cache.get(id);
+    if (!e) return null;
+    if (e.mesh) return e.mesh;
+    if (e.shape) return G.meshOf(e.shape);
+    return null;
+  }
+
+  shapeOf(id, allowMesh = false) {
     const e = this.cache.get(id);
     if (!e) throw new Error('Référence absente');
     if (e.error) throw new Error(`« ${this.get(id)?.name} » est en erreur`);
-    if (e.mesh) throw new Error(`« ${this.get(id)?.name} » est un maillage non fermé : il ne peut pas servir aux opérations booléennes`);
+    if (e.mesh) { if (allowMesh) return null; throw new Error(`« ${this.get(id)?.name} » est un maillage non fermé : il ne peut pas servir aux opérations booléennes`); }
     if (!e.shape) throw new Error(`« ${this.get(id)?.name} » n'a pas de solide`);
     return e.shape;
   }
@@ -316,9 +338,31 @@ export class Doc {
       case 'Part::Cone': entry.shape = place(G.cone(p.radius1, p.radius2, p.height)); break;
       case 'Part::Torus': entry.shape = place(G.torus(p.radius1, p.radius2)); break;
       case 'Part::Boolean': {
-        if (p.base == null || p.tool == null) throw new Error('Choisir la base et l\'outil');
-        const a = this.shapeOf(p.base), b = this.shapeOf(p.tool);
-        entry.shape = p.op === 'cut' ? G.difference(a, b) : p.op === 'common' ? G.intersection(a, b) : G.union(a, b);
+        const tools = boolTools(p).filter((t) => t !== p.base);
+        if (p.base == null || !tools.length) throw new Error('Choisir la base et au moins un outil');
+        const ids = [p.base, ...tools];
+        const open = ids.filter((id) => this.cache.get(id)?.mesh);
+        if (open.length) {
+          if (p.op !== 'fuse') throw new Error(`« ${this.get(open[0])?.name} » est un maillage non fermé : la soustraction et l'intersection demandent des solides étanches (essayez « Souder les sommets proches » dans ses propriétés)`);
+          // Union de maillages ouverts : assemblage simple des surfaces.
+          const meshes = ids.map((id) => { this.shapeOf(id, true); const m = this.entryMesh(id); return { pos: m.pos, idx: m.tri, numProp: m.numProp }; });
+          const flat = meshes.map((m) => ({ pos: m.numProp === 3 ? m.pos : stripProps(m.pos, m.numProp), idx: m.idx }));
+          const c = concatMeshes(flat);
+          const P = c.pos, e = placementMatrix(p.placement).elements;
+          for (let i = 0; i < P.length; i += 3) {
+            const x = P[i], y = P[i + 1], z = P[i + 2];
+            P[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+          }
+          entry.mesh = { pos: P, numProp: 3, tri: c.idx };
+          entry.warning = 'Union de maillages non fermés : les surfaces sont assemblées sans calcul d\'intersection.';
+          break;
+        }
+        const base = this.shapeOf(p.base);
+        const others = tools.map((t) => this.shapeOf(t));
+        if (p.op === 'cut') entry.shape = G.difference(base, G.unionAll(others));
+        else if (p.op === 'common') { let r = base; for (const t of others) r = G.intersection(r, t); entry.shape = r; }
+        else entry.shape = G.unionAll([base, ...others]);
+        if (p.placement) entry.shape = place(entry.shape);
         break;
       }
       case 'Part::Mirror': {
@@ -341,21 +385,24 @@ export class Doc {
     if (entry.shape && G.isEmpty(entry.shape)) { entry.shape = null; entry.error = entry.error || 'Résultat vide'; }
   }
 
-  meshData(key) {
-    let c = this.meshCache.get(key);
+  meshData(key, weld = 0) {
+    const ck = key + '|' + weld;
+    let c = this.meshCache.get(ck);
     if (!c) {
       if (!this.blobs[key]) throw new Error('Données du maillage absentes du document');
-      const raw = unpackPart(this.blobs[key]);
+      let raw = unpackPart(this.blobs[key]);
+      if (weld > 0) raw = weldMesh(raw.pos, raw.idx, weld);
       const r = G.fromMesh(raw.pos, raw.idx);
       c = { raw, base: r.shape || null, error: r.error || null };
-      this.meshCache.set(key, c);
+      this.meshCache.set(ck, c);
     }
     return c;
   }
 
   buildMesh(o, entry) {
     const p = o.props;
-    const c = this.meshData(p.blob);
+    const s0 = p.scale > 0 ? p.scale : 1;
+    const c = this.meshData(p.blob, p.weld > 0 ? p.weld / s0 : 0);
     const pre = new Matrix4();
     if (p.up === 'Y') pre.makeRotationX(Math.PI / 2);
     const s = p.scale > 0 ? p.scale : 1;
@@ -495,6 +542,44 @@ export class Doc {
     if (!cur && body.props.features.some((f) => this.get(f) && this.get(f).type !== 'Sketcher::Sketch')) entry.error = 'Corps sans solide';
   }
 
+  // Découpe un objet affiché en pièces séparées (composantes connexes). Renvoie les nouveaux objets.
+  decompose(id) {
+    const o = this.get(id);
+    const e = this.cache.get(id);
+    if (!o || !e || (!e.shape && !e.mesh)) throw new Error('Rien à décomposer');
+    let pieces;
+    if (e.shape) {
+      const list = e.shape.decompose();
+      pieces = list.map((m) => { const me = G.meshOf(m); m.delete(); return { pos: stripProps(me.pos, me.numProp), idx: me.tri }; });
+    } else pieces = splitComponents(e.mesh.pos, e.mesh.tri);
+    if (pieces.length < 2) return [];
+    pieces.sort((a, b) => b.idx.length - a.idx.length);
+    const created = [];
+    pieces.forEach((pc, k) => {
+      // Coordonnées relatives au centre de la pièce : la poignée de manipulation y sera placée.
+      const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < pc.pos.length; i += 3) for (let j = 0; j < 3; j++) { mn[j] = Math.min(mn[j], pc.pos[i + j]); mx[j] = Math.max(mx[j], pc.pos[i + j]); }
+      const c = mn.map((v, j) => +((v + mx[j]) / 2).toFixed(4));
+      const rel = new Float32Array(pc.pos.length);
+      for (let i = 0; i < pc.pos.length; i += 3) for (let j = 0; j < 3; j++) rel[i + j] = pc.pos[i + j] - c[j];
+      const { key, b64 } = packPart({ pos: rel, idx: pc.idx });
+      this.addBlob(key, b64);
+      const n = this.add('Mesh::Import', { blob: key, up: 'Z', scale: 1, origin: 'file', weld: 0, simplify: 0, placement: { pos: c, rot: [0, 0, 0], scale: [1, 1, 1] }, color: o.props.color }, `${o.name}_${String(k + 1).padStart(2, '0')}`);
+      created.push(n);
+    });
+    if (o.type === 'Mesh::Import' && !this.objects.some((x) => x.id !== id && this.deps(x).includes(id))) this.remove(id);
+    else o.visible = false;
+    return created;
+  }
+
+  // Copie d'un objet simple (primitive ou maillage).
+  duplicate(id) {
+    const o = this.get(id);
+    if (!o || !(o.type.startsWith('Part::') && o.props.placement) && o.type !== 'Mesh::Import') throw new Error('Seuls les primitives et les maillages se dupliquent');
+    const props = JSON.parse(JSON.stringify(o.props));
+    return this.add(o.type, props, o.name);
+  }
+
   // Solides à afficher : [{id, shape}]
   displayShapes() {
     const out = [];
@@ -506,4 +591,11 @@ export class Doc {
     }
     return out;
   }
+}
+
+function stripProps(pos, np) {
+  if (np === 3) return pos;
+  const n = pos.length / np, out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { out[i * 3] = pos[i * np]; out[i * 3 + 1] = pos[i * np + 1]; out[i * 3 + 2] = pos[i * np + 2]; }
+  return out;
 }

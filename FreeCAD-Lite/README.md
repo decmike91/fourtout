@@ -1,4 +1,4 @@
-# FreeCAD Lite 1.1 — modeleur 3D paramétrique pour Android
+# FreeCAD Lite 1.2 — modeleur 3D paramétrique pour Android
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
 avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture / modification de maillages
@@ -10,7 +10,7 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture 
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.1.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.2.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
@@ -45,6 +45,16 @@ le découper, l'assembler avec les primitives et esquisses (booléens, symétrie
 déplace, se met à l'échelle et se réexporte. Export **GLB** (glTF 2.0 validé, mètres, Y vers le haut) et
 **OBJ** (millimètres, Y vers le haut). Non pris en charge : textures et couleurs, glTF compressé
 (Draco / meshopt), .gltf avec fichier .bin séparé.
+
+**Modifier des pièces** (premiers boutons de l'atelier Part) — *Décomposer* sépare un modèle d'un seul
+tenant en pièces indépendantes (composantes connexes), chacune sélectionnable d'un appui ; *Multiple* permet de
+sélectionner plusieurs pièces (dans la vue ou l'arborescence) puis de les *Fusionner*, *Soustraire* (la première
+touchée sert de base) ou d'en garder l'*Intersection* ; *Déplacer*, *Tourner* et *Étirer* affichent une poignée
+à tirer au doigt (étirement par axe, ou uniforme au centre) ; *Dupliquer* copie une pièce ; une primitive ajoutée
+après avoir touché une face est posée sur cette face. Couleur par pièce (reprise des matériaux glTF et réexportée
+en GLB). Les fichiers glTF sont découpés par matériau, les OBJ par `o` / `g` / `usemtl`. *Souder les sommets
+proches* répare les maillages aux coutures ouvertes pour en faire des solides. Les placements gagnent un
+étirement par axe (X, Y, Z), y compris sur les primitives et les résultats booléens.
 
 **Commun** — arborescence (visibilité, renommage, suppression), propriétés modifiables, annuler / rétablir,
 enregistrement et ouverture de documents `.fcl` (JSON, maillages inclus), export **STL**, **OBJ** et **GLB**,

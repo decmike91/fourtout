@@ -229,5 +229,88 @@ await page.waitForTimeout(700);
 const persisted = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('fclite', 1); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('autosave'); q.onsuccess = () => res(q.result ? q.result.length : 0); }; r.onerror = () => res(0); }));
 check(persisted > 1000, `sauvegarde automatique avec les maillages (IndexedDB, ${persisted} caractères)`);
 
+
+// Pièces d'un .glb d'un seul tenant : décomposer, sélection multiple, fusion, manipulation au doigt.
+{
+  const { Manifold } = (await import('../src/geom.js')).api();
+  const a = Manifold.cube([0.02, 0.02, 0.02], true), b = Manifold.sphere(0.008, 32).translate([0.04, 0, 0]);
+  const both = Manifold.compose([a, b]);
+  const me = both.getMesh();
+  const pos = new Float32Array(me.vertProperties.length / me.numProp * 3);
+  for (let i = 0; i < pos.length / 3; i++) for (let j = 0; j < 3; j++) pos[i * 3 + j] = me.vertProperties[i * me.numProp + j];
+  writeFileSync(`${shots}/robot.glb`, writeGLB([{ name: 'Robot', pos, idx: me.triVerts, color: '#3366cc' }]));
+}
+await page.click('#btnMenu');
+chooser = page.waitForEvent('filechooser');
+await page.locator('#menuList button', { hasText: 'Ouvrir' }).click();
+await (await chooser).setFiles(`${shots}/robot.glb`);
+await page.waitForFunction(() => window.fcApp.doc.data.name === 'robot', null, { timeout: 15000 });
+await page.waitForTimeout(300);
+const hint = await page.locator('#toast').textContent();
+check(/2 pièces séparées/.test(hint), 'pièces détectées à l\'ouverture : ' + hint);
+check(await page.evaluate(() => window.fcApp.doc.objects[0].props.color === '#3366cc'), 'couleur du matériau glTF reprise');
+await tool('Décomposer');
+await page.waitForTimeout(300);
+const pcs = await page.evaluate(() => window.fcApp.doc.objects.filter((o) => o.type === 'Mesh::Import').map((o) => ({ id: o.id, name: o.name, solid: !!window.fcApp.doc.cache.get(o.id).shape })));
+check(pcs.length === 2 && pcs.every((p) => p.solid), 'décomposition en 2 pièces solides ' + JSON.stringify(pcs));
+// Sélection d'une pièce en la touchant dans la vue 3D.
+const scr = await page.evaluate((id) => {
+  const a = window.fcApp, v = a.viewer;
+  const e = a.doc.cache.get(id).shape.boundingBox();
+  const c = e.min.map((x, i) => (x + e.max[i]) / 2);
+  const r = v.canvas.getBoundingClientRect();
+  const THREE = v.camera.position.constructor; const p = new THREE(...c).project(v.camera);
+  return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
+}, pcs[1].id);
+await page.mouse.click(scr.x, scr.y);
+await page.waitForTimeout(150);
+check(await page.evaluate((id) => window.fcApp.state.sel === id, pcs[1].id), 'pièce sélectionnée en la touchant dans la vue 3D');
+// Déplacer au doigt avec la poignée (centre de la poignée).
+await tool('Déplacer');
+await page.waitForTimeout(200);
+const before = await page.evaluate((id) => window.fcApp.doc.get(id).props.placement.pos.slice(), pcs[1].id);
+const piv = await page.evaluate(() => {
+  const v = window.fcApp.viewer; const r = v.canvas.getBoundingClientRect();
+  const p = v.pivot.position.clone().project(v.camera);
+  return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
+});
+await page.mouse.move(piv.x, piv.y); await page.mouse.down();
+await page.mouse.move(piv.x + 30, piv.y + 10, { steps: 4 }); await page.mouse.move(piv.x + 60, piv.y + 20, { steps: 4 }); await page.mouse.up();
+await page.waitForTimeout(300);
+const after = await page.evaluate((id) => window.fcApp.doc.get(id).props.placement.pos.slice(), pcs[1].id);
+check(JSON.stringify(after) !== JSON.stringify(before) && await page.evaluate((id) => window.fcApp.state.sel === id, pcs[1].id), `pièce déplacée au doigt ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+await page.screenshot({ path: `${shots}/11-deplacer.png` });
+// Étirer (poignée simulée : facteur 2 en X autour du centre).
+await tool('Étirer');
+const vol0 = await page.evaluate((id) => window.fcApp.doc.cache.get(id).shape.volume(), pcs[1].id);
+await page.evaluate(() => {
+  const v = window.fcApp.viewer, t = v.gizmoTarget;
+  const M = v.pivot.matrix.clone(), S = M.clone().makeScale(2, 1, 1);
+  t.onCommit(M.clone().multiply(S).multiply(M.clone().invert()));
+});
+await page.waitForTimeout(200);
+const vol1 = await page.evaluate((id) => window.fcApp.doc.cache.get(id).shape.volume(), pcs[1].id);
+check(Math.abs(vol1 / vol0 - 2) < 1e-3, `pièce étirée ×2 en X (volume ${vol0.toFixed(0)} → ${vol1.toFixed(0)})`);
+await tool('Étirer');
+// Ajouter un cylindre, sélection multiple de trois pièces, fusion.
+await tool('Cylindre');
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await tool('Multiple');
+await page.locator('.tabs button', { hasText: 'Modèle' }).click();
+for (const name of [pcs[0].name, pcs[1].name]) // le cylindre reste sélectionné en passant en mode multiple
+  await page.locator('.tree-row', { hasText: name }).first().click();
+check(await page.evaluate(() => window.fcApp.state.sels.length === 3), 'trois pièces sélectionnées');
+await page.locator('.tabs button', { hasText: 'Propriétés' }).click();
+await page.screenshot({ path: `${shots}/12-multiple.png` });
+await page.locator('#props .act', { hasText: 'Fusionner' }).click();
+await page.waitForTimeout(300);
+const fused = await page.evaluate(() => { const { doc } = window.fcApp; const o = doc.objects.find((x) => x.type === 'Part::Boolean'); const e = doc.cache.get(o.id); return { tools: o.props.tools.length, err: e.error, vis: doc.displayShapes().length }; });
+check(fused.tools === 2 && !fused.err && fused.vis === 1, 'fusion des trois pièces ' + JSON.stringify(fused));
+await tool('Multiple');
+await page.locator('.tabs button', { hasText: 'Modèle' }).click();
+await page.locator('#viewBtns button[data-v="iso"]').click();
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${shots}/13-fusion.png` });
+
 check(errors.length === 0, 'aucune erreur JavaScript ' + (errors.length ? JSON.stringify(errors) : ''));
 await browser.close();

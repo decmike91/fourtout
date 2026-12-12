@@ -141,10 +141,61 @@ await t('maillage ouvert : affichage et export, booléen refusé', () => {
   assert.equal(e.error, null);
   assert.ok(e.mesh && e.warning);
   near(e.mesh.pos[0], 100);
+  const eb = d.cache.get(b.id);
+  assert.equal(eb.error, null);
+  assert.ok(eb.mesh && eb.mesh.tri.length === e.mesh.tri.length + 36, 'union de maillage ouvert = assemblage');
+  b.props.op = 'cut'; d.recompute();
   assert.match(d.cache.get(b.id).error, /non fermé/);
-  b.visible = true; d.remove(b.id); d.recompute();
+  d.remove(b.id); d.recompute();
   assert.equal(d.displayShapes().length, 2);
   assert.ok(writeOBJ([{ name: 'x', pos: e.mesh.pos, idx: e.mesh.tri }]).includes('f 1'));
+});
+
+await t('soudure : un maillage à coutures redevient un solide', async () => {
+  const { weldMesh } = await import('../src/meshio.js');
+  const p = parseOBJ(CUBE)[0];
+  // Sommets dupliqués par face et décalés de 1e-4 (couture de textures).
+  const pos = [], idx = [];
+  for (let t = 0; t < p.idx.length; t++) { const v = p.idx[t]; pos.push(p.pos[v * 3] + (t % 3) * 1e-4, p.pos[v * 3 + 1], p.pos[v * 3 + 2]); idx.push(t); }
+  const d = new Doc();
+  const { key, b64 } = packPart({ pos: new Float32Array(pos), idx: new Uint32Array(idx) }); d.addBlob(key, b64);
+  const m = d.add('Mesh::Import', { blob: key, up: 'Z', scale: 1, origin: 'file', simplify: 0, weld: 0 });
+  d.recompute();
+  assert.ok(d.cache.get(m.id).mesh, 'ouvert avant soudure');
+  m.props.weld = 0.01; d.recompute();
+  near(d.cache.get(m.id).shape.volume(), 8, 1e-2);
+  const w = weldMesh(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0]), new Uint32Array([0, 1, 2, 3, 2, 1, 1, 1, 2]));
+  assert.equal(w.idx.length, 0, 'faces opposées collées et triangles dégénérés retirés');
+});
+
+await t('décomposer, dupliquer, union de plusieurs outils, étirement', async () => {
+  const { matrixToPlacement, placementMatrix } = await import('../src/model.js');
+  const two = CUBE + 'v 10 0 0\nv 11 0 0\nv 11 1 0\nv 10 1 0\nv 10 0 1\nv 11 0 1\nv 11 1 1\nv 10 1 1\n' +
+    'f 9 12 11 10\nf 13 14 15 16\nf 9 10 14 13\nf 10 11 15 14\nf 11 12 16 15\nf 12 9 13 16\n';
+  const p = parseOBJ(two)[0];
+  const d = new Doc();
+  const { key, b64 } = packPart(p); d.addBlob(key, b64);
+  const m = d.add('Mesh::Import', { blob: key, up: 'Z', scale: 1, origin: 'file', simplify: 0, weld: 0, color: '#ff0000' });
+  d.recompute();
+  const parts = d.decompose(m.id);
+  assert.equal(parts.length, 2);
+  assert.equal(d.get(m.id), undefined, 'l\'original est remplacé');
+  d.recompute();
+  near(d.cache.get(parts[0].id).shape.volume(), 8, 1e-4);
+  near(d.cache.get(parts[1].id).shape.volume(), 1, 1e-4);
+  assert.deepEqual(parts[1].props.placement.pos, [10.5, 0.5, 0.5]);
+  assert.equal(parts[1].props.color, '#ff0000');
+  const cp = d.duplicate(parts[1].id);
+  cp.props.placement.pos = [0.5, 0.5, 2.5];
+  cp.props.placement.scale = [2, 1, 3]; // étiré : 2 × 1 × 3
+  d.recompute();
+  near(d.cache.get(cp.id).shape.volume(), 6, 1e-4);
+  const u = d.add('Part::Boolean', { op: 'fuse', base: parts[0].id, tools: [parts[1].id, cp.id] });
+  d.recompute();
+  near(d.cache.get(u.id).shape.volume(), 8 + 1 + 6 - 1.5, 1e-3); // recouvrement de 1,5 avec le cube
+  const pl = { pos: [1, 2, 3], rot: [10, 20, 30], scale: [1, 2, 3] };
+  const back = matrixToPlacement(placementMatrix(pl));
+  back.pos.forEach((v, i) => near(v, pl.pos[i])); back.rot.forEach((v, i) => near(v, pl.rot[i], 1e-3)); back.scale.forEach((v, i) => near(v, pl.scale[i]));
 });
 
 console.log(`\n${n} tests réussis`);

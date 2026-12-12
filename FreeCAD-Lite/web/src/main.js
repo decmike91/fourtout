@@ -2,9 +2,10 @@
 import './style.css';
 import { Vector3 } from 'three';
 import { initGeom, meshOf, stlBinary, transform as gTransform, slice as gSlice, volume } from './geom.js';
-import { parseMeshFile, writeOBJ, writeGLB, packPart } from './meshio.js';
+import { parseMeshFile, writeOBJ, writeGLB, packPart, splitComponents } from './meshio.js';
+import { Matrix4, Quaternion, Euler } from 'three';
 import {
-  Doc, LABELS, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
+  Doc, LABELS, matrixToPlacement, placementMatrix, boolTools, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
   newSketchData, getProp, setProp,
 } from './model.js';
 import { Viewer3D } from './viewer3d.js';
@@ -14,7 +15,7 @@ import { icon } from './icons.js';
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -29,7 +30,7 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 const doc = new Doc();
-const state = { wb: 'partdesign', sel: null, history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
+const state = { wb: 'partdesign', sel: null, sels: [], multi: false, gizmo: null, history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
 let viewer, editor;
 
 // ---------- Messages ----------
@@ -143,16 +144,21 @@ function handleFile(name, buffer, { into = false } = {}) {
       const { key, b64 } = packPart(part);
       doc.addBlob(key, b64);
       // glTF est en mètres (comme dans FreeCAD, ×1000 pour des millimètres) ; OBJ est pris tel quel.
-      const o = doc.add('Mesh::Import', { blob: key, up: 'Y', scale: gltf ? 1000 : 1, origin: 'file', simplify: 0 }, (part.name || base).replace(/\s+/g, '_').slice(0, 40));
+      const o = doc.add('Mesh::Import', { blob: key, up: 'Y', scale: gltf ? 1000 : 1, origin: 'file', weld: 0, simplify: 0, color: part.color || undefined }, (part.name || base).replace(/\s+/g, '_').slice(0, 40));
       ids.push(o.id);
     }
-    state.sel = ids.length === 1 ? ids[0] : null;
+    setSelection(ids.length === 1 ? [ids[0]] : []);
     setWorkbench('part');
     refresh(true);
     viewer.setView('iso');
     const tris = parts.reduce((n, p) => n + p.idx.length / 3, 0);
     const open = ids.filter((id) => doc.cache.get(id)?.mesh).length;
-    toast(`${name} : ${parts.length} objet(s), ${tris.toLocaleString('fr-FR')} triangles` + (open ? ` (${open} non fermé(s))` : ''), false);
+    let hint = '';
+    if (ids.length === 1) {
+      const n = splitComponents(parts[0].pos, parts[0].idx, 1000).length;
+      if (n > 1) hint = ` · ${n} pièces séparées détectées : touchez « Décomposer » pour les sélectionner une par une`;
+    }
+    toast(`${name} : ${parts.length} objet(s), ${tris.toLocaleString('fr-FR')} triangles` + (open ? ` (${open} non fermé(s))` : '') + hint, false);
   } catch (e) { toast('Impossible d\'ouvrir ce fichier : ' + e.message, true); }
 }
 
@@ -196,7 +202,7 @@ function exportMesh(kind) {
       const x = me.pos[v * me.numProp], y = me.pos[v * me.numProp + 1], z = me.pos[v * me.numProp + 2];
       pos[v * 3] = x * k; pos[v * 3 + 1] = z * k; pos[v * 3 + 2] = -y * k;
     }
-    return { name: list[i].name, pos, idx: me.tri };
+    return { name: list[i].name, pos, idx: me.tri, color: doc.get(list[i].id)?.props.color };
   });
   if (kind === 'glb') saveFile(safeName() + '.glb', 'model/gltf-binary', writeGLB(parts));
   else saveFile(safeName() + '.obj', 'text/plain', writeOBJ(parts));
@@ -238,27 +244,134 @@ function displayIdOf(id) {
   return cur;
 }
 
+// Sélection : un objet, ou plusieurs en mode « sélection multiple ».
+function setSelection(ids) {
+  state.sels = ids.filter((id) => doc.get(id));
+  state.sel = state.sels.length ? state.sels[state.sels.length - 1] : null;
+}
+
+function viewIds() {
+  return state.sels.map((id) => (doc.get(id)?.type === 'Sketcher::Sketch' ? id : displayIdOf(id)));
+}
+
 function select(id, { fromView = false } = {}) {
-  state.sel = id ?? null;
+  if (state.multi && id != null) {
+    const i = state.sels.indexOf(id);
+    setSelection(i >= 0 ? state.sels.filter((x) => x !== id) : [...state.sels, id]);
+  } else if (state.multi && fromView) {
+    // Appui dans le vide en mode multiple : on garde la sélection.
+  } else setSelection(id != null ? [id] : []);
   if (id != null) {
     state.history = state.history.filter((x) => x !== id);
     state.history.push(id);
     if (state.history.length > 6) state.history.shift();
   }
-  const o = doc.get(id);
+  const o = doc.get(state.sel);
   if (o?.type === 'PartDesign::Body') { doc.data.activeBody = o.id; }
   else if (o && doc.bodyOf(o.id)) doc.data.activeBody = doc.bodyOf(o.id).id;
-  viewer?.setSelection(id != null ? [o?.type === 'Sketcher::Sketch' ? id : displayIdOf(id)] : []);
+  viewer?.setSelection(viewIds());
   renderTree();
   renderProps();
   updateStatus();
-  if (fromView && id != null && state.tab !== 'props' && window.innerWidth < 700) { /* garder l'onglet courant */ }
+  updateGizmo();
+}
+
+// ---------- Poignée de manipulation ----------
+const GIZMO_NAMES = { translate: 'Déplacer', rotate: 'Tourner', scale: 'Étirer' };
+function hasPlacement(o) { return o && SCHEMAS[o.type]?.some((f) => f.type === 'placement'); }
+
+function bboxCenter(id) {
+  const e = doc.cache.get(id);
+  if (e?.shape) { const b = e.shape.boundingBox(); return b.min.map((v, i) => (v + b.max[i]) / 2); }
+  const m = e?.mesh;
+  if (m) {
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < m.pos.length; i += m.numProp) for (let j = 0; j < 3; j++) { const v = m.pos[i + j]; if (v < mn[j]) mn[j] = v; if (v > mx[j]) mx[j] = v; }
+    return mn.map((v, j) => (v + mx[j]) / 2);
+  }
+  return null;
+}
+
+function updateGizmo() {
+  if (!viewer) return;
+  const o = doc.get(state.sel);
+  if (!state.gizmo || state.editing || state.sels.length !== 1 || !hasPlacement(o) || doc.cache.get(o.id)?.error) { viewer.detachGizmo(); return; }
+  const pl = o.props.placement || { pos: [0, 0, 0], rot: [0, 0, 0] };
+  const c = bboxCenter(o.id) || pl.pos;
+  const q = new Quaternion().setFromEuler(new Euler(...pl.rot.map((r) => r * Math.PI / 180), 'ZYX'));
+  const m = new Matrix4().compose(new Vector3(...c), q, new Vector3(1, 1, 1));
+  viewer.attachGizmo({
+    displayId: displayIdOf(o.id) === o.id ? o.id : null, matrix: m, mode: state.gizmo,
+    onCommit: (D) => {
+      doc.checkpoint();
+      const npl = matrixToPlacement(D.clone().multiply(placementMatrix(o.props.placement)));
+      if (npl.scale.some((v) => v <= 1e-6)) { doc.undoStack.pop(); toast('Échelle trop petite.', true); refresh(); return; }
+      o.props.placement = npl;
+      refresh();
+    },
+  });
+}
+
+function setGizmo(mode) {
+  state.gizmo = state.gizmo === mode ? null : mode;
+  buildToolbar();
+  const o = doc.get(state.sel);
+  if (state.gizmo && (!hasPlacement(o) || state.sels.length !== 1)) toast(`${GIZMO_NAMES[state.gizmo]} : touchez une pièce (primitive, maillage ou booléen).`);
+  else if (state.gizmo) toast(state.gizmo === 'scale' ? 'Tirez une poignée pour étirer selon un axe, ou le centre pour agrandir.' : `${GIZMO_NAMES[state.gizmo]} : tirez les poignées colorées.`);
+  updateGizmo();
+}
+
+function toggleMulti() {
+  state.multi = !state.multi;
+  if (!state.multi && state.sels.length > 1) setSelection([state.sel]);
+  buildToolbar();
+  viewer.setSelection(viewIds()); renderTree(); renderProps(); updateGizmo();
+  toast(state.multi ? 'Sélection multiple : touchez les pièces une à une, puis Union, Soustraire…' : 'Sélection simple');
+}
+
+function selectedShapes() {
+  return state.sels.map((id) => displayIdOf(id)).filter((id, i, a) => a.indexOf(id) === i && doc.get(id)?.type !== 'Sketcher::Sketch');
+}
+
+function decomposeSelected() {
+  const ids = selectedShapes();
+  if (!ids.length) { toast('Sélectionnez la pièce à décomposer.', true); return; }
+  doc.checkpoint();
+  let made = [];
+  try { for (const id of ids) made = made.concat(doc.decompose(id)); } catch (e) { doc.undoStack.pop(); toast(e.message, true); return; }
+  if (!made.length) { doc.undoStack.pop(); toast('Cette pièce est d\'un seul tenant : rien à séparer.', true); return; }
+  setSelection([]);
+  refresh();
+  setTab('tree');
+  toast(`${made.length} pièces séparées : touchez-les pour les sélectionner.`);
+}
+
+function duplicateSelected() {
+  const ids = state.sels.length ? state.sels : [];
+  if (!ids.length) { toast('Sélectionnez une primitive ou un maillage à dupliquer.', true); return; }
+  doc.checkpoint();
+  const made = [];
+  try {
+    for (const id of ids) {
+      const c = doc.duplicate(id);
+      // Décalage visible de la copie.
+      const e = doc.cache.get(id);
+      let dx = 10;
+      if (e?.shape) { const b = e.shape.boundingBox(); dx = Math.max(1, (b.max[0] - b.min[0]) * 1.1); }
+      if (c.props.placement) c.props.placement.pos = [c.props.placement.pos[0] + dx, c.props.placement.pos[1], c.props.placement.pos[2]];
+      made.push(c.id);
+    }
+  } catch (e) { doc.undoStack.pop(); toast(e.message, true); return; }
+  setSelection(made);
+  refresh();
+  toast('Copie créée à côté de l\'original.');
 }
 
 function updateStatus() {
   if (state.editing) return;
   const o = doc.get(state.sel);
   if (!o) { setStatus(`<b>${esc(doc.data.name)}</b> · ${doc.objects.length} objet(s)`); return; }
+  if (state.sels.length > 1) { setStatus(`<b>${state.sels.length} objets sélectionnés</b> · ${state.sels.map((id) => esc(doc.get(id)?.name)).join(', ')}`); return; }
   const e = doc.cache.get(o.id);
   let s = `<b>${esc(o.name)}</b> · ${LABELS[o.type] || o.type}`;
   if (e?.error) s += ` · <span class="bad">${esc(e.error)}</span>`;
@@ -271,7 +384,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // ---------- Recalcul et affichage ----------
 function refresh(fit = false) {
   try { doc.recompute(); } catch (e) { toast('Erreur de recalcul : ' + e.message, true); }
-  if (state.sel != null && !doc.get(state.sel)) state.sel = null;
+  // state.sel peut avoir été modifié directement : il prime alors sur la sélection multiple.
+  setSelection(state.sel == null ? [] : state.sels.includes(state.sel) ? state.sels : [state.sel]);
   updateViewer(fit);
   renderTree();
   renderProps();
@@ -307,13 +421,13 @@ function updateViewer(fit) {
   if (!viewer) return;
   const shapes = [];
   for (const s of doc.displayShapes()) {
-    try { shapes.push({ id: s.id, mesh: s.mesh || meshOf(s.shape), open: !!s.mesh }); } catch (e) { console.warn(e); }
+    try { shapes.push({ id: s.id, mesh: s.mesh || meshOf(s.shape), open: !!s.mesh, color: doc.get(s.id)?.props.color }); } catch (e) { console.warn(e); }
   }
   const sketches = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && o.visible).map((o) => ({ id: o.id, ...sketchSegments(o) }));
   viewer.setContent(shapes, sketches);
-  const o = doc.get(state.sel);
-  viewer.setSelection(o ? [o.type === 'Sketcher::Sketch' ? o.id : displayIdOf(o.id)] : []);
+  viewer.setSelection(viewIds());
   if (fit) viewer.fit();
+  updateGizmo();
 }
 
 function updateUndo() {
@@ -344,7 +458,7 @@ function renderTree() {
     const body = doc.bodyOf(o.id);
     const isTip = body && body.props.tip === o.id;
     const cls = ['tree-row'];
-    if (state.sel === o.id) cls.push('sel');
+    if (state.sels.includes(o.id)) cls.push('sel');
     if (e?.inactive) cls.push('inactive');
     if (o.type === 'PartDesign::Body' && doc.data.activeBody === o.id) cls.push('active');
     const eyeBtn = el('button', {
@@ -435,8 +549,24 @@ function buildForm(o, onChange) {
         apply(f.k, v);
       });
       form.append(el('label', { class: 'field' }, el('span', {}, label), s));
+    } else if (f.type === 'shapelist') {
+      const cur = new Set(boolTools(o.props));
+      const box = el('div', { class: 'checklist' });
+      for (const c of shapeCandidates(o).filter((x) => x.id !== o.props.base)) {
+        const cb = el('input', { type: 'checkbox' });
+        cb.checked = cur.has(c.id);
+        cb.addEventListener('change', () => {
+          const list = boolTools(o.props).filter((x) => x !== c.id);
+          if (cb.checked) list.push(c.id);
+          delete o.props.tool;
+          apply('tools', list);
+        });
+        box.append(el('label', { class: 'field check' }, cb, el('span', {}, c.name)));
+      }
+      form.append(el('div', { class: 'field' }, el('span', {}, label), box));
     } else if (f.type === 'placement') {
       const pl = o.props.placement || { pos: [0, 0, 0], rot: [0, 0, 0] };
+      if (!pl.scale) pl.scale = [1, 1, 1];
       const grid = el('div', { class: 'placement' });
       const mk = (lab, arr, i, unit) => {
         const inp = el('input', { type: 'number', step: 'any', inputmode: 'decimal', value: arr[i] });
@@ -444,13 +574,16 @@ function buildForm(o, onChange) {
           const v = parseFloat(String(inp.value).replace(',', '.'));
           if (Number.isNaN(v)) { inp.value = arr[i]; return; }
           const npl = JSON.parse(JSON.stringify(o.props.placement || pl));
-          (unit === '°' ? npl.rot : npl.pos)[i] = v;
+          if (!npl.scale) npl.scale = [1, 1, 1];
+          if (unit === '×' && v <= 0) { inp.value = arr[i]; return; }
+          (unit === '°' ? npl.rot : unit === '×' ? npl.scale : npl.pos)[i] = v;
           apply('placement', npl);
         });
         return el('label', { class: 'mini' }, el('span', {}, lab), inp);
       };
       ['X', 'Y', 'Z'].forEach((a, i) => grid.append(mk('Pos. ' + a, pl.pos, i, 'mm')));
       ['X', 'Y', 'Z'].forEach((a, i) => grid.append(mk('Rot. ' + a + ' (°)', pl.rot, i, '°')));
+      ['X', 'Y', 'Z'].forEach((a, i) => grid.append(mk('Étir. ' + a + ' (×)', pl.scale, i, '×')));
       form.append(el('div', { class: 'field' }, el('span', {}, 'Placement'), grid));
     }
   }
@@ -461,6 +594,7 @@ function renderProps() {
   const host = $('#props');
   host.innerHTML = '';
   if (state.editing) { renderSketchInfo(host); return; }
+  if (state.sels.length > 1) { renderMultiProps(host); return; }
   const o = doc.get(state.sel);
   if (!o) { host.append(el('p', { class: 'hint' }, 'Touchez un objet dans la vue 3D ou dans l\'arborescence pour voir et modifier ses propriétés.')); return; }
   const e = doc.cache.get(o.id);
@@ -480,6 +614,11 @@ function renderProps() {
   }));
   // Le point de reprise est pris au premier focus d'un champ.
   host.querySelectorAll('input,select').forEach((i) => i.addEventListener('focus', () => { if (!host._cp) { doc.checkpoint(); host._cp = true; updateUndo(); } }, { once: true }));
+  if (o.type !== 'Sketcher::Sketch' && !doc.bodyOf(o.id)) {
+    const col = el('input', { type: 'color', value: o.props.color || '#cccccc' });
+    col.addEventListener('change', () => { doc.checkpoint(); o.props.color = col.value; refresh(); });
+    host.append(el('div', { class: 'form' }, el('label', { class: 'field colorline' }, el('span', {}, 'Couleur'), col)));
+  }
   const acts = el('div', { class: 'actions' });
   if (o.type === 'Sketcher::Sketch') acts.append(btn('editsketch', 'Éditer l\'esquisse', () => openSketch(o.id), 'primary'));
   else if (SCHEMAS[o.type]?.length) acts.append(btn('editsketch', 'Modifier…', () => editObject(o.id)));
@@ -488,6 +627,29 @@ function renderProps() {
   if (o.type === 'PartDesign::Body' && doc.data.activeBody !== o.id) acts.append(btn('body', 'Activer', () => { doc.data.activeBody = o.id; renderTree(); renderProps(); }));
   acts.append(btn(o.visible ? 'eyeoff' : 'eye', o.visible ? 'Masquer' : 'Afficher', () => { doc.checkpoint(); o.visible = !o.visible; refresh(); }));
   acts.append(btn('trash', 'Supprimer', () => deleteObject(o.id), 'danger'));
+  host.append(acts);
+}
+
+function renderMultiProps(host) {
+  host.append(el('div', { class: 'props-head' }, el('span', { class: 'ico big', html: icon('union') }), el('div', {}, el('b', {}, `${state.sels.length} objets sélectionnés`), el('small', {}, 'Le premier touché sert de base pour Soustraire.'))));
+  const list = el('div', { class: 'cons-list' });
+  state.sels.forEach((id, i) => {
+    const o = doc.get(id);
+    list.append(el('div', { class: 'cons-row' }, el('span', {}, `${i === 0 ? 'Base : ' : ''}${o?.name}`), el('button', { class: 'val', onclick: () => select(id) }, 'retirer')));
+  });
+  host.append(list);
+  const col = el('input', { type: 'color', value: doc.get(state.sels[0])?.props.color || '#cccccc' });
+  col.addEventListener('change', () => { doc.checkpoint(); for (const id of selectedShapes()) doc.get(id).props.color = col.value; refresh(); });
+  host.append(el('div', { class: 'form' }, el('label', { class: 'field colorline' }, el('span', {}, 'Couleur de toutes'), col)));
+  const acts = el('div', { class: 'actions' });
+  acts.append(btn('union', 'Fusionner', () => partBoolean('fuse'), 'primary'));
+  acts.append(btn('cut', 'Soustraire', () => partBoolean('cut')));
+  acts.append(btn('common', 'Intersection', () => partBoolean('common')));
+  acts.append(btn('eyeoff', 'Masquer', () => { doc.checkpoint(); for (const id of state.sels) doc.get(id).visible = false; setSelection([]); refresh(); }));
+  acts.append(btn('trash', 'Supprimer', async () => {
+    if (!(await confirmBox('Supprimer', `Supprimer ${state.sels.length} objets ?`, 'Supprimer'))) return;
+    doc.checkpoint(); for (const id of [...state.sels]) doc.remove(id); setSelection([]); refresh();
+  }, 'danger'));
   host.append(acts);
 }
 
@@ -583,7 +745,7 @@ function create(type, props = {}, { body = null, dialog = true, name } = {}) {
   if (body) insertInBody(body, o);
   if (props.sketch != null) { const s = doc.get(props.sketch); if (s) s.visible = false; }
   if (type === 'Part::Boolean') for (const k of ['base', 'tool']) { /* les entrées sont masquées par consommation */ }
-  state.sel = o.id;
+  setSelection([o.id]);
   refresh();
   if (dialog && SCHEMAS[type]?.length) taskDialog(o, { isNew: true });
   return o;
@@ -647,13 +809,37 @@ function partFromSketch(type) {
   create(type, { sketch: sk });
 }
 
+// Une nouvelle primitive est posée sur la face touchée en dernier (sinon à l'origine).
+function primitiveAtFace(type) {
+  const f = state.face;
+  if (!f || !f.isFace || !f.point) return {};
+  const d = { 'Part::Box': [-5, -5, 0], 'Part::Cylinder': [0, 0, 0], 'Part::Cone': [0, 0, 0], 'Part::Sphere': [0, 0, 0], 'Part::Torus': [0, 0, 0] }[type];
+  if (!d) return {};
+  const n = f.normal || [0, 0, 1];
+  // Orientation : l'axe Z de la primitive suit la normale de la face.
+  const q = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...n).normalize());
+  const e = new Euler().setFromQuaternion(q, 'ZYX');
+  const off = new Vector3(...d).applyQuaternion(q);
+  const r = (v) => +v.toFixed(3);
+  return { placement: { pos: f.point.map((v, i) => r(v + off.getComponent(i))), rot: [e.x, e.y, e.z].map((v) => r(v * 180 / Math.PI)), scale: [1, 1, 1] } };
+}
+
 function partBoolean(op) {
   const shapes = doc.objects.filter((o) => o.type !== 'Sketcher::Sketch' && !doc.bodyOf(o.id) && !doc.consumed(o.id));
   if (shapes.length < 2) { toast('Il faut au moins deux solides visibles.', true); return; }
-  const hist = state.history.map((id) => displayIdOf(id)).filter((id, i, a) => a.indexOf(id) === i && shapes.some((s) => s.id === id));
-  const base = hist.length >= 2 ? hist[hist.length - 2] : shapes[shapes.length - 2].id;
-  const tool = hist.length >= 2 ? hist[hist.length - 1] : shapes[shapes.length - 1].id;
-  create('Part::Boolean', { op, base, tool }, { name: BOOL_NAMES[op] });
+  let ids = selectedShapes().filter((id) => shapes.some((s) => s.id === id));
+  if (ids.length < 2) {
+    const hist = state.history.map((id) => displayIdOf(id)).filter((id, i, a) => a.indexOf(id) === i && shapes.some((s) => s.id === id));
+    ids = hist.length >= 2 ? hist.slice(-2) : shapes.slice(-2).map((s) => s.id);
+  }
+  const [base, ...tools] = ids;
+  const keepMulti = state.multi;
+  state.multi = false;
+  create('Part::Boolean', { op, base, tools, color: doc.get(base)?.props.color }, { name: BOOL_NAMES[op], dialog: ids.length === 2 && !keepMulti });
+  state.multi = keepMulti;
+  setSelection([state.sel]);
+  buildToolbar();
+  toast(`${BOOL_NAMES[op]} de ${ids.length} objets créée.`);
 }
 
 // Choix du plan d'une nouvelle esquisse.
@@ -773,9 +959,18 @@ function toolbarItems() {
         { ic: 'grid', label: 'Magnétisme', on: editor.snapGrid, action: () => { editor.snapGrid = !editor.snapGrid; buildToolbar(); toast(editor.snapGrid ? 'Accrochage à la grille activé' : 'Accrochage à la grille désactivé'); } }],
     ];
   }
-  const P = (type, ic, label, props) => ({ ic, label, action: () => create(type, props) });
+  const P = (type, ic, label, props) => ({ ic, label, action: () => create(type, { ...props, ...primitiveAtFace(type) }) });
+  const EDIT = [
+    { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti },
+    { ic: 'move', label: 'Déplacer', on: state.gizmo === 'translate', action: () => setGizmo('translate') },
+    { ic: 'rotate', label: 'Tourner', on: state.gizmo === 'rotate', action: () => setGizmo('rotate') },
+    { ic: 'stretch', label: 'Étirer', on: state.gizmo === 'scale', action: () => setGizmo('scale') },
+    { ic: 'duplicate', label: 'Dupliquer', action: duplicateSelected },
+    { ic: 'decompose', label: 'Décomposer', action: decomposeSelected },
+  ];
   if (state.wb === 'part') {
     return [
+      EDIT,
       [P('Part::Box', 'box', 'Cube'), P('Part::Cylinder', 'cylinder', 'Cylindre'), P('Part::Sphere', 'sphere', 'Sphère'), P('Part::Cone', 'cone', 'Cône'), P('Part::Torus', 'torus', 'Tore'), { ic: 'meshimp', label: 'Importer', action: importMesh }],
       [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') },
         { ic: 'mirror', label: 'Symétrie', action: () => { const s = displayIdOf(state.sel); if (!doc.get(s) || doc.get(s).type === 'Sketcher::Sketch') { toast('Sélectionnez un solide.', true); return; } create('Part::Mirror', { source: s }); } }],
@@ -871,6 +1066,7 @@ function showHelp() {
   <p><b>Sketcher</b> : dessinez lignes (en continu), rectangles, cercles, arcs (centre, départ, fin) et points. L'accrochage colle aux points existants, aux axes et à la grille. Sélectionnez des éléments puis appliquez une contrainte. Les cotes rouges se modifient d'un double appui. L'esquisse devient verte quand elle est entièrement contrainte.</p>
   <p><b>Fichiers</b> : enregistrement au format .fcl (JSON), export STL, OBJ et GLB. Le travail est aussi sauvegardé automatiquement sur l'appareil.</p>
   <p><b>Maillages .obj / .glb / .gltf</b> : « Ouvrir » les charge dans un nouveau document, « Importer » les ajoute au document courant (un objet par pièce du fichier). Dans les propriétés : axe vertical, échelle (les glTF sont en mètres, multipliés par 1000), origine, simplification et placement. Un maillage fermé devient un solide utilisable dans les booléens (par exemple pour percer ou découper un modèle) ; un maillage ouvert peut seulement être déplacé, mis à l'échelle et réexporté. Après modification, exportez en OBJ ou GLB.</p>
+  <p><b>Modifier des pièces</b> (atelier Part, premiers boutons) : <i>Décomposer</i> sépare un modèle d'un seul tenant en pièces ; <i>Multiple</i> permet de toucher plusieurs pièces (la première sert de base) puis <i>Fusionner</i>, <i>Soustraire</i> ou <i>Intersection</i> dans Propriétés ; <i>Déplacer</i>, <i>Tourner</i> et <i>Étirer</i> affichent une poignée à tirer au doigt (étirement par axe, ou au centre pour agrandir) ; <i>Dupliquer</i> copie une pièce. Pour ajouter un élément, touchez une face puis Cube, Cylindre… : il est posé sur la face. La couleur se règle dans Propriétés.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
 }
@@ -911,7 +1107,7 @@ async function boot() {
   }
   viewer = new Viewer3D($('#view3d'), {
     onPick: (hit) => {
-      if (!hit) { state.face = null; select(null, { fromView: true }); return; }
+      if (!hit) { if (!state.multi) state.face = null; select(null, { fromView: true }); return; }
       state.face = hit;
       select(hit.id, { fromView: true });
     },
