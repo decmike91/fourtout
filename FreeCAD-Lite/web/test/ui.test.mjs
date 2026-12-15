@@ -361,5 +361,59 @@ check(!fu.err && fu.inGroup === 'AV1', 'fusion des pièces du groupe, rangée da
 await tool('Multiple');
 await page.locator('.tabs button', { hasText: 'Modèle' }).click();
 
+
+// Booléens entre objets non solides : deux esquisses (2D) puis une surface ouverte et un cylindre.
+await page.evaluate(async () => {
+  const a = window.fcApp;
+  a.doc.load({ version: 1, name: 'NonSolides', nextId: 1, objects: [], activeBody: null });
+  a.state.sel = null; a.setWorkbench('sketcher'); a.refresh(true);
+});
+await page.evaluate(async () => {
+  const { doc } = window.fcApp;
+  const mk = (pts) => {
+    const props = { points: [{ id: 0, x: 0, y: 0 }], geo: [], constraints: [], nextId: 1, support: { mode: 'XY', offset: 0 } };
+    pts.forEach((p, i) => props.points.push({ id: i + 1, x: p[0], y: p[1] }));
+    pts.forEach((p, i) => props.geo.push({ id: 10 + i, type: 'line', p1: i + 1, p2: ((i + 1) % pts.length) + 1 }));
+    return doc.add('Sketcher::Sketch', props);
+  };
+  mk([[0, 0], [40, 0], [40, 20], [0, 20]]); mk([[20, 0], [60, 0], [60, 20], [20, 20]]);
+  window.fcApp.refresh(true);
+});
+await tool('Multiple');
+await page.locator('.tabs button', { hasText: 'Modèle' }).click();
+await page.locator('.tree-row', { hasText: 'Esquisse' }).nth(0).click();
+await page.locator('.tree-row', { hasText: 'Esquisse001' }).click();
+await tool('Diff. sym.');
+await page.waitForTimeout(300);
+const x2 = await page.evaluate(() => { const { doc } = window.fcApp; const b = doc.objects.find((o) => o.type === 'Part::Boolean'); const e = doc.cache.get(b.id); return { area: e.area, err: e.error, hidden: doc.objects.filter((o) => o.type === 'Sketcher::Sketch').every((o) => !o.visible) }; });
+check(!x2.err && Math.abs(x2.area - 800) < 1e-6 && x2.hidden, 'différence symétrique de deux esquisses : forme 2D de 800 mm² ' + JSON.stringify(x2));
+await tool('Multiple');
+await tool('Extrusion');
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.waitForTimeout(300);
+const ev = await page.evaluate(() => { const { doc } = window.fcApp; const o = doc.objects.find((x) => x.type === 'Part::Extrusion'); return doc.cache.get(o.id).shape?.volume(); });
+check(Math.abs(ev - 8000) < 1e-3, 'extrusion de la forme 2D (' + ev + ' mm³)');
+await page.screenshot({ path: `${shots}/14-esquisses.png` });
+// Surface ouverte moins cylindre.
+await page.evaluate(() => {
+  const a = window.fcApp; a.doc.load({ version: 1, name: 'Surface', nextId: 1, objects: [], activeBody: null }); a.state.sel = null; a.setWorkbench('part'); a.refresh(true);
+});
+await page.click('#btnMenu');
+chooser = page.waitForEvent('filechooser');
+await page.locator('#menuList button', { hasText: 'Importer un maillage' }).click();
+await (await chooser).setFiles(`${shots}/plaque.obj`);
+await page.waitForFunction(() => window.fcApp.doc.objects.length === 1, null, { timeout: 15000 });
+await tool('Cylindre');
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.evaluate(() => { const a = window.fcApp; const [m, c] = a.doc.objects; c.props.radius = 8; c.props.placement = { pos: [0, 0, -10], rot: [0, 0, 0], scale: [1, 1, 1] }; a.state.history = [m.id, c.id]; a.refresh(); });
+await tool('Soustraire');
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.waitForTimeout(300);
+const sc = await page.evaluate(() => { const { doc } = window.fcApp; const b = doc.objects.find((o) => o.type === 'Part::Boolean'); const e = doc.cache.get(b.id); return { err: e.error, vol: e.shape?.volume(), note: e.note }; });
+check(!sc.err && Math.abs(sc.vol - (3600 - Math.PI * 64) * 1) < 2 && /1 mm/.test(sc.note), 'surface ouverte percée par un cylindre ' + JSON.stringify(sc));
+await page.locator('#viewBtns button[data-v="iso"]').click();
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${shots}/15-surface-percee.png` });
+
 check(errors.length === 0, 'aucune erreur JavaScript ' + (errors.length ? JSON.stringify(errors) : ''));
 await browser.close();

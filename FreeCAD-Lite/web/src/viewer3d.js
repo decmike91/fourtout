@@ -155,6 +155,13 @@ export class Viewer3D {
       };
       const line = mk(s.segs, COL_SKETCH);
       mk(s.constr, COL_CONSTR);
+      if (s.fill && s.fill.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(s.fill, 3));
+        const face = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x6fb4ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
+        face.userData.id = s.id; face.userData.baseColor = 0x6fb4ff; face.userData.isFill = true;
+        group.add(face);
+      }
       this.root.add(group);
       this.items.set(s.id, { group, line, kind: 'sketch' });
     }

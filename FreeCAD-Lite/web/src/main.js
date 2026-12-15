@@ -3,7 +3,7 @@ import './style.css';
 import { Vector3 } from 'three';
 import { initGeom, meshOf, stlBinary, transform as gTransform, slice as gSlice, volume } from './geom.js';
 import { parseMeshFile, writeOBJ, writeGLB, packPart, splitComponents } from './meshio.js';
-import { Matrix4, Quaternion, Euler } from 'three';
+import { Matrix4, Quaternion, Euler, Vector2, ShapeUtils } from 'three';
 import {
   Doc, LABELS, matrixToPlacement, placementMatrix, boolTools, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
   newSketchData, getProp, setProp,
@@ -15,7 +15,7 @@ import { icon } from './icons.js';
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -413,6 +413,7 @@ function updateStatus() {
   let s = `<b>${esc(o.name)}</b> · ${LABELS[o.type] || o.type}`;
   if (e?.error) s += ` · <span class="bad">${esc(e.error)}</span>`;
   else if (e?.shape) s += ` · volume ${fmt(volume(e.shape), 1)} mm³`;
+  else if (e?.profile) s += ` · forme 2D, ${fmt(e.area, 1)} mm²`;
   else if (e?.mesh) s += ` · maillage ouvert, ${(e.triangles || 0).toLocaleString('fr-FR')} triangles`;
   setStatus(s);
 }
@@ -429,6 +430,28 @@ function refresh(fit = false) {
   updateStatus();
   updateUndo();
   autosave();
+}
+
+// Contours et face remplie d'une forme 2D, en coordonnées 3D.
+function profileDisplay({ loops, matrix }) {
+  const segs = [], fill = [];
+  const v = new Vector3();
+  const W = (x, y) => { v.set(x, y, 0).applyMatrix4(matrix); return [v.x, v.y, v.z]; };
+  for (const l of loops) for (let i = 0; i < l.length; i++) { segs.push(...W(...l[i]), ...W(...l[(i + 1) % l.length])); }
+  const area = (l) => l.reduce((a, p, i) => { const q = l[(i + 1) % l.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+  const inside = (pt, l) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) { const [xi, yi] = l[i], [xj, yj] = l[j]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const outers = loops.filter((l) => area(l) > 0).map((l) => ({ l, holes: [], a: area(l) }));
+  for (const h of loops.filter((l) => area(l) <= 0)) {
+    const host = outers.filter((o) => inside(h[0], o.l)).sort((x, y) => x.a - y.a)[0];
+    if (host) host.holes.push(h);
+  }
+  for (const o of outers) {
+    const contour = o.l.map(([x, y]) => new Vector2(x, y));
+    const holes = o.holes.map((h) => h.map(([x, y]) => new Vector2(x, y)));
+    const all = [...o.l, ...o.holes.flat()];
+    for (const t of ShapeUtils.triangulateShape(contour, holes)) for (const k of t) fill.push(...W(...all[k]));
+  }
+  return { segs: new Float32Array(segs), constr: new Float32Array(0), fill: new Float32Array(fill) };
 }
 
 function sketchSegments(o) {
@@ -467,6 +490,10 @@ function updateViewer(fit) {
     } catch (e) { console.warn(e); }
   }
   const sketches = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && o.visible).map((o) => ({ id: o.id, ...sketchSegments(o) }));
+  for (const o of doc.objects) {
+    const e = doc.cache.get(o.id);
+    if (o.type === 'Part::Boolean' && e?.profile && o.visible && !doc.consumed(o.id)) sketches.push({ id: o.id, ...profileDisplay(e.profile) });
+  }
   viewer.setContent(shapes, sketches);
   viewer.setSelection(viewIds());
   if (fit) viewer.fit();
@@ -486,7 +513,7 @@ const TYPE_ICON = {
   'PartDesign::Groove': 'groove', 'PartDesign::Additive': 'addprim', 'PartDesign::Subtractive': 'subprim',
   'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat', 'Mesh::Import': 'meshimp',
 };
-const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common' }[o.props.op]) : TYPE_ICON[o.type]);
+const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common', xor: 'xor' }[o.props.op]) : TYPE_ICON[o.type]);
 
 function renderTree() {
   const host = $('#tree');
@@ -560,12 +587,15 @@ function shapeCandidates(self) {
     if (o.id === target) return true;
     return doc.deps(o).some((d) => dependsOn(doc.get(d), target, depth + 1));
   };
-  return doc.objects.filter((o) => o.id !== self.id && o.type !== 'Sketcher::Sketch' && !doc.bodyOf(o.id) && !dependsOn(o, self.id));
+  const sk = self.type === 'Part::Boolean';
+  return doc.objects.filter((o) => o.id !== self.id && !['App::Group'].includes(o.type) && (o.type === 'Sketcher::Sketch' ? sk : !doc.bodyOf(o.id)) && !dependsOn(o, self.id));
 }
 
 function sketchCandidates(self) {
   const body = doc.bodyOf(self.id);
-  return doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && (body ? body.props.features.includes(o.id) : !doc.bodyOf(o.id) || true));
+  const list = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && (body ? body.props.features.includes(o.id) : !doc.bodyOf(o.id) || true));
+  if (!body) list.push(...doc.objects.filter((o) => o.type === 'Part::Boolean' && o.id !== self.id && doc.cache.get(o.id)?.profile));
+  return list;
 }
 
 function featureCandidates(self) {
@@ -676,6 +706,8 @@ function renderProps() {
   if (e?.error) host.append(el('div', { class: 'error' }, e.error));
   else if (e?.inactive) host.append(el('div', { class: 'note' }, 'Fonction située après la fonction résultante : non calculée.'));
   else if (e?.warning) host.append(el('div', { class: 'note' }, e.warning));
+  if (e?.note) host.append(el('div', { class: 'note' }, e.note + '. Réglez cette épaisseur ci-dessous.'));
+  if (e?.profile) host.append(el('div', { class: 'note' }, `Forme 2D de ${fmt(e.area, 1)} mm² : utilisez Extrusion ou Révolution (atelier Part ou Sketcher) pour en faire un volume.`));
   if (o.type === 'Mesh::Import' && e && !e.error) host.append(el('div', { class: 'note' }, `${(e.triangles || 0).toLocaleString('fr-FR')} triangles dans le fichier` + (e.shape ? ` · solide fermé, ${e.shape.numTri().toLocaleString('fr-FR')} triangles après traitement` : '')));
   let first = true;
   host.append(buildForm(o, (k) => {
@@ -737,6 +769,7 @@ function renderMultiProps(host) {
   acts.append(btn('union', 'Fusionner', () => partBoolean('fuse'), 'primary'));
   acts.append(btn('cut', 'Soustraire', () => partBoolean('cut')));
   acts.append(btn('common', 'Intersection', () => partBoolean('common')));
+  acts.append(btn('xor', 'Différence sym.', () => partBoolean('xor')));
   acts.append(btn('eyeoff', 'Masquer', () => { doc.checkpoint(); for (const id of state.sels) doc.get(id).visible = false; setSelection([]); refresh(); }));
   acts.append(btn('trash', 'Supprimer', async () => {
     if (!(await confirmBox('Supprimer', `Supprimer ${state.sels.length} objets ?`, 'Supprimer'))) return;
@@ -868,6 +901,7 @@ async function deleteObject(id) {
 function pickSketch({ inBody = null } = {}) {
   const sel = doc.get(state.sel);
   if (sel?.type === 'Sketcher::Sketch' && (!inBody || inBody.props.features.includes(sel.id))) return sel.id;
+  if (!inBody && sel?.type === 'Part::Boolean' && doc.cache.get(sel.id)?.profile) return sel.id;
   const used = new Set(doc.objects.map((o) => o.props.sketch).filter((x) => x != null));
   const pool = inBody ? inBody.props.features.map((i) => doc.get(i)).filter((o) => o?.type === 'Sketcher::Sketch') : doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && !doc.bodyOf(o.id));
   const free = pool.filter((o) => !used.has(o.id));
@@ -916,24 +950,36 @@ function primitiveAtFace(type) {
   return { placement: { pos: f.point.map((v, i) => r(v + off.getComponent(i))), rot: [e.x, e.y, e.z].map((v) => r(v * 180 / Math.PI)), scale: [1, 1, 1] } };
 }
 
+// Objets utilisables dans un booléen : solides, surfaces ouvertes, esquisses et formes 2D.
+const isOperand = (o) => o && !['App::Group', 'PartDesign::Body'].includes(o.type) && (o.type === 'Sketcher::Sketch' || !doc.bodyOf(o.id)) && !doc.consumed(o.id);
+const operandId = (id) => (doc.get(id)?.type === 'Sketcher::Sketch' ? id : displayIdOf(id));
+
 function partBoolean(op) {
-  const shapes = doc.objects.filter((o) => o.type !== 'Sketcher::Sketch' && !doc.bodyOf(o.id) && !doc.consumed(o.id));
-  if (shapes.length < 2) { toast('Il faut au moins deux solides visibles.', true); return; }
-  let ids = selectedShapes().filter((id) => shapes.some((s) => s.id === id));
+  const pool = doc.objects.filter((o) => isOperand(o) && (o.type === 'Sketcher::Sketch' ? o.visible : true));
+  let ids = state.sels.map(operandId).filter((id, i, a) => a.indexOf(id) === i && isOperand(doc.get(id)));
   if (ids.length < 2) {
-    const hist = state.history.map((id) => displayIdOf(id)).filter((id, i, a) => a.indexOf(id) === i && shapes.some((s) => s.id === id));
-    ids = hist.length >= 2 ? hist.slice(-2) : shapes.slice(-2).map((s) => s.id);
+    const hist = state.history.map(operandId).filter((id, i, a) => a.indexOf(id) === i && isOperand(doc.get(id)));
+    ids = hist.length >= 2 ? hist.slice(-2) : pool.slice(-2).map((o) => o.id);
   }
+  if (ids.length < 2) { toast('Il faut deux objets : sélectionnez-les (mode Multiple), ou touchez-les l\'un après l\'autre.', true); return; }
   const [base, ...tools] = ids;
+  const flat = ids.map((id) => doc.get(id)).filter((o) => o.type === 'Sketcher::Sketch' || doc.cache.get(o.id)?.profile);
+  if (flat.length && flat.length !== ids.length) { toast('Combinez des esquisses entre elles, ou des volumes et surfaces entre eux (extrudez d\'abord l\'esquisse).', true); return; }
   const keepMulti = state.multi;
   state.multi = false;
   const made = create('Part::Boolean', { op, base, tools, color: doc.get(base)?.props.color }, { name: BOOL_NAMES[op], dialog: ids.length === 2 && !keepMulti });
+  // Les esquisses utilisées sont masquées, comme dans FreeCAD.
+  for (const id of ids) { const x = doc.get(id); if (x?.type === 'Sketcher::Sketch') x.visible = false; }
   doc.joinGroupOf(base, made.id);
-  renderTree();
+  refresh();
   state.multi = keepMulti;
-  setSelection([state.sel]);
+  setSelection([made.id]);
   buildToolbar();
-  toast(`${BOOL_NAMES[op]} de ${ids.length} objets créée.`);
+  const e = doc.cache.get(made.id);
+  if (e?.error) toast(`${BOOL_NAMES[op]} : ${e.error}`, true);
+  else if (e?.profile) toast(`${BOOL_NAMES[op]} de ${ids.length} esquisses : forme 2D (surface ${fmt(e.area, 1)} mm²), à extruder avec Extrusion.`);
+  else if (e?.note) toast(`${BOOL_NAMES[op]} créée. ${e.note}.`);
+  else toast(`${BOOL_NAMES[op]} de ${ids.length} objets créée.`);
 }
 
 // Choix du plan d'une nouvelle esquisse.
@@ -1053,6 +1099,10 @@ function toolbarItems() {
         { ic: 'grid', label: 'Magnétisme', on: editor.snapGrid, action: () => { editor.snapGrid = !editor.snapGrid; buildToolbar(); toast(editor.snapGrid ? 'Accrochage à la grille activé' : 'Accrochage à la grille désactivé'); } }],
     ];
   }
+  const BOOL_TOOLS = [
+    { ic: 'union', label: 'Union', action: () => partBoolean('fuse') }, { ic: 'cut', label: 'Soustraire', action: () => partBoolean('cut') },
+    { ic: 'common', label: 'Intersection', action: () => partBoolean('common') }, { ic: 'xor', label: 'Diff. sym.', action: () => partBoolean('xor') },
+  ];
   const P = (type, ic, label, props) => ({ ic, label, action: () => create(type, { ...props, ...primitiveAtFace(type) }) });
   const EDIT = [
     { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti },
@@ -1068,13 +1118,16 @@ function toolbarItems() {
       [P('Part::Box', 'box', 'Cube'), P('Part::Cylinder', 'cylinder', 'Cylindre'), P('Part::Sphere', 'sphere', 'Sphère'), P('Part::Cone', 'cone', 'Cône'), P('Part::Torus', 'torus', 'Tore'), { ic: 'meshimp', label: 'Importer', action: importMesh }],
       [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') },
         { ic: 'mirror', label: 'Symétrie', action: () => { const s = displayIdOf(state.sel); if (!doc.get(s) || doc.get(s).type === 'Sketcher::Sketch') { toast('Sélectionnez un solide.', true); return; } create('Part::Mirror', { source: s }); } }],
-      [{ ic: 'union', label: 'Union', action: () => partBoolean('fuse') }, { ic: 'cut', label: 'Soustraire', action: () => partBoolean('cut') }, { ic: 'common', label: 'Intersection', action: () => partBoolean('common') }],
+      BOOL_TOOLS,
     ];
   }
   if (state.wb === 'sketcher') {
     return [
       [{ ic: 'newsketch', label: 'Nouvelle esquisse', action: newSketch },
-        { ic: 'editsketch', label: 'Éditer', action: () => { const o = doc.get(state.sel); if (o?.type === 'Sketcher::Sketch') openSketch(o.id); else toast('Sélectionnez une esquisse.', true); } }],
+        { ic: 'editsketch', label: 'Éditer', action: () => { const o = doc.get(state.sel); if (o?.type === 'Sketcher::Sketch') openSketch(o.id); else toast('Sélectionnez une esquisse.', true); } },
+        { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }],
+      BOOL_TOOLS,
+      [{ ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') }],
     ];
   }
   const body = (cb) => () => cb(activeBody(false));
@@ -1155,12 +1208,13 @@ function showHelp() {
   const b = el('div', { class: 'help' });
   b.innerHTML = `
   <p><b>Vue 3D</b> : un doigt pour tourner, deux doigts pour zoomer et déplacer. Touchez un solide pour le sélectionner (et une face pour y poser une esquisse).</p>
-  <p><b>Part</b> : primitives (cube, cylindre…), extrusion et révolution d'esquisses, symétrie, opérations booléennes. Pour un booléen, touchez la base puis l'outil, puis le bouton de l'opération.</p>
+  <p><b>Part</b> : primitives (cube, cylindre…), extrusion et révolution d'esquisses, symétrie, opérations booléennes. Pour un booléen, touchez la base puis l'outil (ou utilisez Multiple), puis le bouton de l'opération.</p>
   <p><b>Part Design</b> : créez un <i>Corps</i>, puis une <i>Esquisse</i> fermée sur un plan ou sur une face, puis une <i>Protrusion</i>. Ajoutez des cavités, rainures, primitives et répétitions. La « fonction résultante » est l'état final du corps.</p>
   <p><b>Sketcher</b> : dessinez lignes (en continu), rectangles, cercles, arcs (centre, départ, fin) et points. L'accrochage colle aux points existants, aux axes et à la grille. Sélectionnez des éléments puis appliquez une contrainte. Les cotes rouges se modifient d'un double appui. L'esquisse devient verte quand elle est entièrement contrainte.</p>
   <p><b>Fichiers</b> : enregistrement au format .fcl (JSON), export STL, OBJ et GLB. Le travail est aussi sauvegardé automatiquement sur l'appareil.</p>
   <p><b>Maillages .obj / .glb / .gltf</b> : « Ouvrir » les charge dans un nouveau document, « Importer » les ajoute au document courant (un objet par pièce du fichier). Dans les propriétés : axe vertical, échelle (les glTF sont en mètres, multipliés par 1000), origine, simplification et placement. Un maillage fermé devient un solide utilisable dans les booléens (par exemple pour percer ou découper un modèle) ; un maillage ouvert peut seulement être déplacé, mis à l'échelle et réexporté. Après modification, exportez en OBJ ou GLB.</p>
   <p><b>Modifier des pièces</b> (atelier Part, premiers boutons) : <i>Décomposer</i> sépare un modèle d'un seul tenant en pièces ; <i>Multiple</i> permet de toucher plusieurs pièces (la première sert de base) puis <i>Fusionner</i>, <i>Soustraire</i> ou <i>Intersection</i> dans Propriétés ; <i>Déplacer</i>, <i>Tourner</i> et <i>Étirer</i> affichent une poignée à tirer au doigt (étirement par axe, ou au centre pour agrandir) ; <i>Dupliquer</i> copie une pièce. Pour ajouter un élément, touchez une face puis Cube, Cylindre… : il est posé sur la face. La couleur se règle dans Propriétés.</p>
+  <p><b>Booléens sur objets non solides</b> : Union, Soustraire, Intersection et Diff. sym. (garde ce qui n'appartient qu'à un seul objet) acceptent aussi les <i>surfaces ouvertes</i> (elles reçoivent une fine épaisseur réglable dans les propriétés du booléen, 1 mm par défaut) et les <i>esquisses</i> d'un même plan, combinées en 2D : le résultat est une forme 2D à extruder ou à faire tourner. Ces boutons sont aussi dans l'atelier Sketcher.</p>
   <p><b>Gros modèles</b> : les pièces nommées sont rangées en groupes repliables (selon le début du nom, ex. AR6, quille) et une recherche apparaît en haut de l'arborescence. Un groupe sélectionné se déplace, tourne ou s'étire d'un seul geste ; « Sélectionner les pièces » le prépare pour une fusion ou une soustraction. Une surface ouverte (pont, bordé) devient un solide avec « Épaisseur » dans ses propriétés.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });

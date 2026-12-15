@@ -16,7 +16,7 @@ export const LABELS = {
   'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé', 'App::Group': 'Groupe',
 };
 
-export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection' };
+export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection', xor: 'Différence symétrique' };
 
 export function newDocument() {
   return { version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null };
@@ -88,8 +88,9 @@ export const SCHEMAS = {
   'Part::Cone': [L('radius1', 'Rayon 1', 2, 0), L('radius2', 'Rayon 2', 4, 0), L('height', 'Hauteur', 10), { k: 'placement', type: 'placement' }],
   'Part::Torus': [L('radius1', 'Rayon 1', 10), L('radius2', 'Rayon 2', 2), { k: 'placement', type: 'placement' }],
   'Part::Boolean': [
-    { k: 'op', label: 'Opération', type: 'select', options: [['fuse', 'Union'], ['cut', 'Soustraction'], ['common', 'Intersection']], def: 'fuse' },
+    { k: 'op', label: 'Opération', type: 'select', options: [['fuse', 'Union (additionner)'], ['cut', 'Soustraction'], ['common', 'Intersection (partie commune)'], ['xor', 'Différence symétrique (non commun)']], def: 'fuse' },
     { k: 'base', label: 'Base', type: 'shape' }, { k: 'tools', label: 'Outils', type: 'shapelist' },
+    { k: 'shellThickness', label: 'Épaisseur donnée aux surfaces ouvertes', type: 'num', unit: 'mm', def: 1, min: 0.001 },
     { k: 'placement', type: 'placement' },
   ],
   'Part::Extrusion': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, L('length', 'Longueur', 10), { k: 'symmetric', label: 'Symétrique', type: 'bool', def: false }, { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
@@ -314,6 +315,56 @@ export class Doc {
     return out;
   }
 
+  // Booléen entre solides, surfaces ouvertes (épaissies pour le calcul) ou esquisses 2D coplanaires.
+  buildBoolean(o, entry) {
+    const p = o.props;
+    const tools = boolTools(p).filter((t) => t !== p.base);
+    if (p.base == null || !tools.length) throw new Error('Choisir la base et au moins un outil');
+    const ids = [p.base, ...tools];
+    const is2D = (id) => { const x = this.get(id); return x?.type === 'Sketcher::Sketch' || (x?.type === 'Part::Boolean' && this.cache.get(id)?.profile); };
+    const flat = ids.filter(is2D);
+    if (flat.length) {
+      if (flat.length !== ids.length) throw new Error('Impossible de combiner une esquisse (2D) avec un volume : extrudez-la d\'abord, ou combinez seulement des esquisses entre elles');
+      const prof = ids.map((id) => this.sketchProfile(id));
+      const M0 = prof[0].matrix, inv = M0.clone().invert();
+      const local = prof.map((pr, k) => {
+        if (k === 0) return pr.loops;
+        const T = inv.clone().multiply(pr.matrix).elements;
+        if (Math.abs(T[2]) > 1e-6 || Math.abs(T[6]) > 1e-6 || Math.abs(T[14]) > 1e-4) throw new Error(`« ${pr.sketch.name} » n'est pas dans le même plan que « ${prof[0].sketch.name} »`);
+        return pr.loops.map((l) => l.map(([x, y]) => [T[0] * x + T[4] * y + T[12], T[1] * x + T[5] * y + T[13]]));
+      });
+      const r = G.profileBoolean(p.op, local[0], local.slice(1));
+      if (!r.loops.length || r.area < 1e-9) throw new Error('Résultat vide');
+      entry.profile = { loops: r.loops, matrix: placementMatrix(p.placement).multiply(M0) };
+      entry.area = r.area;
+      return;
+    }
+    const t = p.shellThickness > 0 ? p.shellThickness : 1;
+    const surfaces = [];
+    const solidOf = (id) => {
+      const e = this.cache.get(id);
+      if (!e) throw new Error('Référence absente');
+      if (e.error) throw new Error(`« ${this.get(id)?.name} » est en erreur`);
+      if (e.shape) return e.shape;
+      if (!e.mesh) throw new Error(`« ${this.get(id)?.name} » n'a pas de forme`);
+      surfaces.push(this.get(id)?.name);
+      const P = stripProps(e.mesh.pos, e.mesh.numProp);
+      const th = thickenMesh(P, e.mesh.tri, t);
+      let r = G.fromMesh(th.pos, th.idx);
+      if (!r.shape) r = G.shellFromSoup(P, e.mesh.tri, t);
+      if (!r.shape) throw new Error(`« ${this.get(id)?.name} » : ${r.error}`);
+      return G.track(r.shape);
+    };
+    const base = solidOf(p.base);
+    const others = tools.map(solidOf);
+    if (p.op === 'cut') entry.shape = G.difference(base, G.unionAll(others));
+    else if (p.op === 'common') { let r = base; for (const x of others) r = G.intersection(r, x); entry.shape = r; }
+    else if (p.op === 'xor') { let r = base; for (const x of others) r = G.symDifference(r, x); entry.shape = r; }
+    else entry.shape = G.unionAll([base, ...others]);
+    if (p.placement) entry.shape = G.transform(entry.shape, placementMatrix(p.placement).elements);
+    if (surfaces.length) entry.note = `Surface(s) ouverte(s) traitée(s) avec ${t} mm d'épaisseur : ${surfaces.join(', ')}`;
+  }
+
   // Maillage affichable d'un résultat (solide ou maillage ouvert).
   entryMesh(id) {
     const e = this.cache.get(id);
@@ -334,6 +385,9 @@ export class Doc {
 
   sketchProfile(id) {
     const s = this.get(id);
+    const e2 = this.cache.get(id);
+    if (s && s.type === 'Part::Boolean' && e2?.profile) return { loops: e2.profile.loops, matrix: e2.profile.matrix, sketch: s };
+    if (s && s.type === 'Part::Boolean') throw new Error(`« ${s.name} » n'est pas une forme 2D${e2?.error ? ' : ' + e2.error : ''}`);
     if (!s || s.type !== 'Sketcher::Sketch') throw new Error('Esquisse manquante');
     const { loops, error } = sketchLoops(s.props);
     if (error) throw new Error(`${s.name} : ${error}`);
@@ -350,34 +404,7 @@ export class Doc {
       case 'Part::Sphere': entry.shape = place(G.sphere(p.radius)); break;
       case 'Part::Cone': entry.shape = place(G.cone(p.radius1, p.radius2, p.height)); break;
       case 'Part::Torus': entry.shape = place(G.torus(p.radius1, p.radius2)); break;
-      case 'Part::Boolean': {
-        const tools = boolTools(p).filter((t) => t !== p.base);
-        if (p.base == null || !tools.length) throw new Error('Choisir la base et au moins un outil');
-        const ids = [p.base, ...tools];
-        const open = ids.filter((id) => this.cache.get(id)?.mesh);
-        if (open.length) {
-          if (p.op !== 'fuse') throw new Error(`« ${this.get(open[0])?.name} » est un maillage non fermé : la soustraction et l'intersection demandent des solides étanches (essayez « Souder les sommets proches » dans ses propriétés)`);
-          // Union de maillages ouverts : assemblage simple des surfaces.
-          const meshes = ids.map((id) => { this.shapeOf(id, true); const m = this.entryMesh(id); return { pos: m.pos, idx: m.tri, numProp: m.numProp }; });
-          const flat = meshes.map((m) => ({ pos: m.numProp === 3 ? m.pos : stripProps(m.pos, m.numProp), idx: m.idx }));
-          const c = concatMeshes(flat);
-          const P = c.pos, e = placementMatrix(p.placement).elements;
-          for (let i = 0; i < P.length; i += 3) {
-            const x = P[i], y = P[i + 1], z = P[i + 2];
-            P[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; P[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; P[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-          }
-          entry.mesh = { pos: P, numProp: 3, tri: c.idx };
-          entry.warning = 'Union de maillages non fermés : les surfaces sont assemblées sans calcul d\'intersection.';
-          break;
-        }
-        const base = this.shapeOf(p.base);
-        const others = tools.map((t) => this.shapeOf(t));
-        if (p.op === 'cut') entry.shape = G.difference(base, G.unionAll(others));
-        else if (p.op === 'common') { let r = base; for (const t of others) r = G.intersection(r, t); entry.shape = r; }
-        else entry.shape = G.unionAll([base, ...others]);
-        if (p.placement) entry.shape = place(entry.shape);
-        break;
-      }
+      case 'Part::Boolean': this.buildBoolean(o, entry); break;
       case 'Part::Mirror': {
         const n = { XY: [0, 0, 1], XZ: [0, 1, 0], YZ: [1, 0, 0] }[p.plane] || [1, 0, 0];
         entry.shape = G.mirror(this.shapeOf(p.source), n);
@@ -397,6 +424,7 @@ export class Doc {
       default: throw new Error('Type inconnu : ' + o.type);
     }
     if (entry.shape && G.isEmpty(entry.shape)) { entry.shape = null; entry.error = entry.error || 'Résultat vide'; }
+    if (o.type === 'Part::Boolean' && !entry.shape && !entry.profile && !entry.error) entry.error = 'Résultat vide';
   }
 
   meshData(key, weld = 0, thick = 0) {

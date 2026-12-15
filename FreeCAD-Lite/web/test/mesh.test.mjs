@@ -129,7 +129,7 @@ await t('maillage fermé aux faces inversées', () => {
   near(d.cache.get(m.id).shape.volume(), 8, 1e-6);
 });
 
-await t('maillage ouvert : affichage et export, booléen refusé', () => {
+await t('maillage ouvert : affichage, export et booléens par épaississement', () => {
   const p = parseOBJ(CUBE.split('\n').filter((l) => !l.startsWith('f -4')).join('\n'))[0];
   const d = new Doc();
   const { key, b64 } = packPart(p); d.addBlob(key, b64);
@@ -142,10 +142,10 @@ await t('maillage ouvert : affichage et export, booléen refusé', () => {
   assert.ok(e.mesh && e.warning);
   near(e.mesh.pos[0], 100);
   const eb = d.cache.get(b.id);
-  assert.equal(eb.error, null);
-  assert.ok(eb.mesh && eb.mesh.tri.length === e.mesh.tri.length + 36, 'union de maillage ouvert = assemblage');
+  assert.equal(eb.error, null, eb.error);
+  assert.ok(eb.shape && eb.note, 'union calculée avec une surface épaissie');
   b.props.op = 'cut'; d.recompute();
-  assert.match(d.cache.get(b.id).error, /non fermé/);
+  assert.equal(d.cache.get(b.id).error, null, 'soustraction possible sur une surface ouverte');
   d.remove(b.id); d.recompute();
   assert.equal(d.displayShapes().length, 2);
   assert.ok(writeOBJ([{ name: 'x', pos: e.mesh.pos, idx: e.mesh.tri }]).includes('f 1'));

@@ -1,4 +1,4 @@
-# FreeCAD Lite 1.3 — modeleur 3D paramétrique pour Android
+# FreeCAD Lite 1.4 — modeleur 3D paramétrique pour Android
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
 avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture / modification de maillages
@@ -10,7 +10,7 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture 
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.3.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.4.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
@@ -55,6 +55,14 @@ après avoir touché une face est posée sur cette face. Couleur par pièce (rep
 en GLB). Les fichiers glTF sont découpés par matériau, les OBJ par `o` / `g` / `usemtl`. *Souder les sommets
 proches* répare les maillages aux coutures ouvertes pour en faire des solides. Les placements gagnent un
 étirement par axe (X, Y, Z), y compris sur les primitives et les résultats booléens.
+
+**Booléens sur objets non solides** — union (additionner), soustraction, intersection et **différence
+symétrique** (ce qui n'appartient qu'à un seul des objets) fonctionnent aussi avec :
+les *surfaces ouvertes* (maillages non étanches : ponts, bordé…), qui reçoivent pour le calcul une fine
+épaisseur réglable dans le booléen (1 mm par défaut ; une surface trop irrégulière est enveloppée par une coque
+calculée par champ de distance) ; et les *esquisses* d'un même plan, combinées en 2D : le résultat est une
+forme 2D affichée remplie, que l'on extrude ou fait tourner ensuite (boutons aussi dans l'atelier Sketcher).
+Mélanger une esquisse et un volume est refusé avec un message clair.
 
 **Gros modèles** (testé sur un tronçon de l'Hermione : 236 pièces, 108 000 triangles) — jusqu'à 2000 pièces par
 fichier, rangées en groupes repliables d'après le début de leur nom ; recherche dans l'arborescence ; un groupe
