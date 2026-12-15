@@ -1,4 +1,4 @@
-# FreeCAD Lite 1.4 — modeleur 3D paramétrique pour Android
+# FreeCAD Lite 1.5 — modeleur 3D paramétrique pour Android
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
 avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture / modification de maillages
@@ -10,7 +10,7 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture 
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.4.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.5.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
@@ -63,6 +63,14 @@ les *surfaces ouvertes* (maillages non étanches : ponts, bordé…), qui reçoi
 calculée par champ de distance) ; et les *esquisses* d'un même plan, combinées en 2D : le résultat est une
 forme 2D affichée remplie, que l'on extrude ou fait tourner ensuite (boutons aussi dans l'atelier Sketcher).
 Mélanger une esquisse et un volume est refusé avec un message clair.
+
+**Aligner et uniformiser les épaisseurs** (ateliers Part et Part Design, et onglet Propriétés) — pour tous les
+objets ayant une forme : primitives, maillages, booléens, extrusions, révolutions, symétries, corps Part Design
+(qui ont désormais leur propre placement) et groupes. *Aligner* : minimum, centre ou maximum selon X, Y et/ou Z,
+sur le premier objet, sur l'ensemble de la sélection ou sur une cote ; raccourcis *Poser sur le plan XY*, *Même
+orientation que le premier*, *Répartir* (espaces égaux ou centres réguliers). *Épaisseur* : affiche l'épaisseur
+de chaque objet et les met toutes à la même valeur — épaisseur réelle pour une surface ouverte, étirement selon
+la dimension la plus fine (ou l'axe X, Y, Z propre à l'objet) pour les autres, centre ou côté minimum conservé.
 
 **Gros modèles** (testé sur un tronçon de l'Hermione : 236 pièces, 108 000 triangles) — jusqu'à 2000 pièces par
 fichier, rangées en groupes repliables d'après le début de leur nom ; recherche dans l'arborescence ; un groupe

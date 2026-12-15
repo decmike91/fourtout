@@ -12,10 +12,11 @@ import { Viewer3D } from './viewer3d.js';
 import { SketchEditor, fmt } from './sketcher.js';
 import { arcPoints, circlePoints } from './profile.js';
 import { icon } from './icons.js';
+import { arrangeTargets, align as alignObjs, distribute, sameRotation, thicknessOf, setThickness, AXES } from './arrange.js';
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -455,7 +456,7 @@ function profileDisplay({ loops, matrix }) {
 }
 
 function sketchSegments(o) {
-  const m = sketchMatrix(o.props.support);
+  const m = doc.bodyMatrix(o.id).multiply(sketchMatrix(o.props.support));
   const segs = [], cons = [];
   const v = new Vector3();
   const pm = new Map(o.props.points.map((p) => [p.id, p]));
@@ -729,6 +730,7 @@ function renderProps() {
   const body = doc.bodyOf(o.id);
   if (body && o.type !== 'Sketcher::Sketch' && body.props.tip !== o.id) acts.append(btn('tip', 'Fonction résultante', () => { doc.checkpoint(); body.props.tip = o.id; refresh(); }));
   if (o.type === 'PartDesign::Body' && doc.data.activeBody !== o.id) acts.append(btn('body', 'Activer', () => { doc.data.activeBody = o.id; renderTree(); renderProps(); }));
+  if (hasPlacement(o) || doc.bodyOf(o.id)) { acts.append(btn('align', 'Aligner…', alignDialog)); acts.append(btn('thickness', 'Épaisseur…', thicknessDialog)); }
   acts.append(btn(o.visible ? 'eyeoff' : 'eye', o.visible ? 'Masquer' : 'Afficher', () => { doc.checkpoint(); o.visible = !o.visible; refresh(); }));
   acts.append(btn('trash', 'Supprimer', () => deleteObject(o.id), 'danger'));
   host.append(acts);
@@ -749,6 +751,8 @@ function renderGroupProps(host, g) {
     viewer.setSelection(viewIds()); renderTree(); renderProps(); updateStatus(); updateGizmo();
     toast(`${items.length} pièces sélectionnées : Fusionner, Soustraire… dans Propriétés.`);
   }, 'primary'));
+  acts.append(btn('align', 'Aligner…', alignDialog));
+  acts.append(btn('thickness', 'Épaisseur…', thicknessDialog));
   acts.append(btn('union', 'Fusionner le groupe', () => { setSelection(items); partBoolean('fuse'); }));
   acts.append(btn('trash', 'Dégrouper', () => { doc.checkpoint(); doc.remove(g.id); setSelection([]); refresh(); toast('Groupe supprimé, les pièces sont conservées.'); }, 'danger'));
   host.append(acts);
@@ -770,6 +774,8 @@ function renderMultiProps(host) {
   acts.append(btn('cut', 'Soustraire', () => partBoolean('cut')));
   acts.append(btn('common', 'Intersection', () => partBoolean('common')));
   acts.append(btn('xor', 'Différence sym.', () => partBoolean('xor')));
+  acts.append(btn('align', 'Aligner…', alignDialog));
+  acts.append(btn('thickness', 'Épaisseur…', thicknessDialog));
   acts.append(btn('eyeoff', 'Masquer', () => { doc.checkpoint(); for (const id of state.sels) doc.get(id).visible = false; setSelection([]); refresh(); }));
   acts.append(btn('trash', 'Supprimer', async () => {
     if (!(await confirmBox('Supprimer', `Supprimer ${state.sels.length} objets ?`, 'Supprimer'))) return;
@@ -982,6 +988,114 @@ function partBoolean(op) {
   else toast(`${BOOL_NAMES[op]} de ${ids.length} objets créée.`);
 }
 
+// ---------- Aligner, répartir, uniformiser les épaisseurs ----------
+function arrangeSelection() {
+  if (!state.sels.length) { toast('Sélectionnez d\'abord les objets (bouton Multiple pour en prendre plusieurs).', true); return null; }
+  const r = arrangeTargets(doc, state.sels);
+  if (!r.ids.length) { toast('Ces objets ne peuvent pas être déplacés (esquisses ou objets sans forme).', true); return null; }
+  return r;
+}
+
+const seg = (opts, value, onChange) => {
+  const box = el('div', { class: 'seg' });
+  for (const [v, t] of opts) {
+    const b = el('button', { class: v === value ? 'on' : '', onclick: () => { box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); onChange(v); } }, t);
+    box.append(b);
+  }
+  return box;
+};
+
+function applyArrange(label, fn) {
+  doc.checkpoint();
+  try { const msg = fn(); refresh(); updateGizmo(); toast(msg || label); } catch (e) { doc.undoStack.pop(); toast(e.message, true); }
+}
+
+function alignDialog() {
+  const sel = arrangeSelection();
+  if (!sel) return;
+  const { ids, skipped } = sel;
+  const names = ids.map((id) => doc.get(id).name);
+  const axes = new Set([2]);
+  let mode = 'min', ref = ids.length > 1 ? 'first' : 'value';
+  const axisBox = el('div', { class: 'seg' });
+  AXES.forEach((a, k) => {
+    const b = el('button', { class: axes.has(k) ? 'on' : '', onclick: () => { axes.has(k) ? axes.delete(k) : axes.add(k); b.classList.toggle('on', axes.has(k)); } }, a);
+    axisBox.append(b);
+  });
+  const val = el('input', { type: 'number', step: 'any', inputmode: 'decimal', value: '0' });
+  const valField = el('label', { class: 'field', hidden: ref !== 'value' }, el('span', {}, 'Cote de référence'), el('div', { class: 'inp' }, val, el('em', {}, 'mm')));
+  const refs = [['first', `Premier : ${names[0]}`], ['all', 'Toute la sélection'], ['value', 'Une cote (0 = origine)']].filter(([v]) => ids.length > 1 || v === 'value');
+  const quick = (label, fn) => el('button', { class: 'act', onclick: () => { closeDialog(); applyArrange(label, fn); } }, label);
+  const body = el('div', {},
+    el('p', { class: 'hint' }, `${ids.length} objet(s) : ${names.slice(0, 6).join(', ')}${names.length > 6 ? '…' : ''}` + (skipped.length ? ` · ignorés : ${skipped.join(', ')}` : '')),
+    el('div', { class: 'field' }, el('span', {}, 'Axes'), axisBox),
+    el('div', { class: 'field' }, el('span', {}, 'Aligner'), seg([['min', 'Minimum'], ['center', 'Centre'], ['max', 'Maximum']], mode, (v) => { mode = v; })),
+    el('p', { class: 'hint' }, 'Minimum = gauche (X), avant (Y), bas (Z).'),
+    el('div', { class: 'field' }, el('span', {}, 'Sur'), seg(refs, ref, (v) => { ref = v; valField.hidden = v !== 'value'; })),
+    valField,
+    el('h4', {}, 'Raccourcis'),
+    el('div', { class: 'actions tight' },
+      quick('Poser sur le plan XY', () => { alignObjs(doc, ids, { axes: [2], mode: 'min', ref: 'value', value: 0 }); return `${ids.length} objet(s) posé(s) sur le plan XY`; }),
+      ids.length > 1 ? quick('Même orientation que le premier', () => { sameRotation(doc, ids); return 'Orientation uniformisée'; }) : null,
+      ids.length > 2 ? quick('Répartir : espaces égaux', () => { const k = [...axes][0] ?? 0; const g = distribute(doc, ids, { axis: k, mode: 'gaps' }); return `Répartis selon ${AXES[k]} : ${fmt(g)} mm entre chaque objet`; }) : null,
+      ids.length > 2 ? quick('Répartir : centres réguliers', () => { const k = [...axes][0] ?? 0; distribute(doc, ids, { axis: k, mode: 'centers' }); return `Centres répartis régulièrement selon ${AXES[k]}`; }) : null),
+    ids.length > 2 ? el('p', { class: 'hint' }, 'La répartition se fait selon le premier axe coché.') : null,
+  );
+  openDialog({
+    title: 'Aligner', body,
+    buttons: [{ label: 'Annuler', action: closeDialog }, {
+      label: 'Aligner', primary: true, action: () => {
+        if (!axes.size) { toast('Cochez au moins un axe.', true); return; }
+        closeDialog();
+        const value = parseFloat(String(val.value).replace(',', '.')) || 0;
+        applyArrange('Aligné', () => { const n = alignObjs(doc, ids, { axes: [...axes].sort(), mode, ref, value }); return `${n} objet(s) aligné(s) (${[...axes].sort().map((k) => AXES[k]).join(', ')})`; });
+      },
+    }],
+  });
+}
+
+function thicknessDialog() {
+  const sel = arrangeSelection();
+  if (!sel) return;
+  const { ids, skipped } = sel;
+  let axis = 'auto', anchorMode = 'center';
+  const table = el('div', { class: 'cons-list' });
+  const fill = () => {
+    table.innerHTML = '';
+    for (const id of ids) {
+      const th = thicknessOf(doc, id, axis);
+      const txt = !th ? '—' : th.kind === 'surface' ? (th.value ? `${fmt(th.value)} mm (surface)` : 'surface sans épaisseur') : `${fmt(th.value)} mm (${AXES[th.axis]})`;
+      table.append(el('div', { class: 'cons-row' }, el('span', {}, doc.get(id).name), el('b', {}, txt)));
+    }
+  };
+  fill();
+  const first = thicknessOf(doc, ids[0], 'auto');
+  const val = el('input', { type: 'number', step: 'any', inputmode: 'decimal', value: first && first.value ? String(+first.value.toFixed(3)) : '1' });
+  const body = el('div', {},
+    el('p', { class: 'hint' }, 'Donne la même épaisseur à tous les objets sélectionnés. Une surface ouverte reçoit une vraie épaisseur ; les autres objets sont étirés selon leur dimension la plus fine (ou l\'axe choisi).' + (skipped.length ? ` Ignorés : ${skipped.join(', ')}.` : '')),
+    el('h4', {}, 'Épaisseurs actuelles'), table,
+    el('label', { class: 'field' }, el('span', {}, 'Nouvelle épaisseur'), el('div', { class: 'inp' }, val, el('em', {}, 'mm'))),
+    el('div', { class: 'field' }, el('span', {}, 'Direction'), seg([['auto', 'Plus fine'], ['0', 'X'], ['1', 'Y'], ['2', 'Z']], 'auto', (v) => { axis = v === 'auto' ? 'auto' : Number(v); fill(); })),
+    el('p', { class: 'hint' }, 'X, Y et Z sont les axes propres de chaque objet (ils tournent avec lui).'),
+    el('div', { class: 'field' }, el('span', {}, 'Point fixe'), seg([['center', 'Centre'], ['min', 'Côté minimum']], 'center', (v) => { anchorMode = v; })),
+  );
+  openDialog({
+    title: 'Uniformiser les épaisseurs', body, wide: true,
+    buttons: [{ label: 'Annuler', action: closeDialog }, {
+      label: 'Appliquer', primary: true, action: () => {
+        const value = parseFloat(String(val.value).replace(',', '.'));
+        if (!(value > 0)) { toast('Épaisseur invalide.', true); return; }
+        closeDialog();
+        applyArrange('Épaisseurs uniformisées', () => {
+          const rep = setThickness(doc, ids, { value, axis, anchor: anchorMode });
+          const done = rep.filter((r) => !r.skipped).length;
+          return `${done} objet(s) à ${fmt(value)} mm d'épaisseur` + (rep.length > done ? ` (${rep.length - done} ignoré(s))` : '');
+        });
+      },
+    }],
+  });
+}
+
 // Choix du plan d'une nouvelle esquisse.
 function newSketch() {
   const inPD = state.wb !== 'part';
@@ -1008,7 +1122,14 @@ function newSketch() {
       label: 'Créer', primary: true, action: () => {
         closeDialog();
         const offset = parseFloat(String(off.value).replace(',', '.')) || 0;
-        const support = choice === 'face' ? { ...faceSupport(face.point, face.normal), offset } : { mode: choice, offset };
+        // Dans un corps déplacé, la face touchée est ramenée dans le repère du corps.
+        let fp = face?.point, fn = face?.normal;
+        if (choice === 'face' && body && body.props.placement) {
+          const inv = placementMatrix(body.props.placement).invert();
+          fp = new Vector3(...face.point).applyMatrix4(inv).toArray();
+          fn = new Vector3(...face.normal).transformDirection(inv).toArray();
+        }
+        const support = choice === 'face' ? { ...faceSupport(fp, fn), offset } : { mode: choice, offset };
         if (rev.checked) support.reversed = true;
         doc.checkpoint();
         const o = doc.add('Sketcher::Sketch', { ...newSketchData(), support }, 'Esquisse');
@@ -1112,9 +1233,14 @@ function toolbarItems() {
     { ic: 'duplicate', label: 'Dupliquer', action: duplicateSelected },
     { ic: 'decompose', label: 'Décomposer', action: decomposeSelected },
   ];
+  const ARRANGE = [
+    { ic: 'align', label: 'Aligner', action: alignDialog },
+    { ic: 'thickness', label: 'Épaisseur', action: thicknessDialog },
+  ];
   if (state.wb === 'part') {
     return [
       EDIT,
+      ARRANGE,
       [P('Part::Box', 'box', 'Cube'), P('Part::Cylinder', 'cylinder', 'Cylindre'), P('Part::Sphere', 'sphere', 'Sphère'), P('Part::Cone', 'cone', 'Cône'), P('Part::Torus', 'torus', 'Tore'), { ic: 'meshimp', label: 'Importer', action: importMesh }],
       [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') },
         { ic: 'mirror', label: 'Symétrie', action: () => { const s = displayIdOf(state.sel); if (!doc.get(s) || doc.get(s).type === 'Sketcher::Sketch') { toast('Sélectionnez un solide.', true); return; } create('Part::Mirror', { source: s }); } }],
@@ -1132,6 +1258,7 @@ function toolbarItems() {
   }
   const body = (cb) => () => cb(activeBody(false));
   return [
+    [{ ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, ...ARRANGE],
     [{ ic: 'body', label: 'Corps', action: () => { doc.checkpoint(); const b = doc.add('PartDesign::Body', { features: [], tip: null }, 'Corps'); doc.data.activeBody = b.id; state.sel = b.id; refresh(); toast('Corps créé et activé.'); } },
       { ic: 'newsketch', label: 'Esquisse', action: newSketch }],
     [{ ic: 'pad', label: 'Protrusion', action: () => pdSketchFeature('PartDesign::Pad') }, { ic: 'pdrevolution', label: 'Révolution', action: () => pdSketchFeature('PartDesign::Revolution') },
@@ -1215,6 +1342,7 @@ function showHelp() {
   <p><b>Maillages .obj / .glb / .gltf</b> : « Ouvrir » les charge dans un nouveau document, « Importer » les ajoute au document courant (un objet par pièce du fichier). Dans les propriétés : axe vertical, échelle (les glTF sont en mètres, multipliés par 1000), origine, simplification et placement. Un maillage fermé devient un solide utilisable dans les booléens (par exemple pour percer ou découper un modèle) ; un maillage ouvert peut seulement être déplacé, mis à l'échelle et réexporté. Après modification, exportez en OBJ ou GLB.</p>
   <p><b>Modifier des pièces</b> (atelier Part, premiers boutons) : <i>Décomposer</i> sépare un modèle d'un seul tenant en pièces ; <i>Multiple</i> permet de toucher plusieurs pièces (la première sert de base) puis <i>Fusionner</i>, <i>Soustraire</i> ou <i>Intersection</i> dans Propriétés ; <i>Déplacer</i>, <i>Tourner</i> et <i>Étirer</i> affichent une poignée à tirer au doigt (étirement par axe, ou au centre pour agrandir) ; <i>Dupliquer</i> copie une pièce. Pour ajouter un élément, touchez une face puis Cube, Cylindre… : il est posé sur la face. La couleur se règle dans Propriétés.</p>
   <p><b>Booléens sur objets non solides</b> : Union, Soustraire, Intersection et Diff. sym. (garde ce qui n'appartient qu'à un seul objet) acceptent aussi les <i>surfaces ouvertes</i> (elles reçoivent une fine épaisseur réglable dans les propriétés du booléen, 1 mm par défaut) et les <i>esquisses</i> d'un même plan, combinées en 2D : le résultat est une forme 2D à extruder ou à faire tourner. Ces boutons sont aussi dans l'atelier Sketcher.</p>
+  <p><b>Aligner et uniformiser</b> (boutons Aligner et Épaisseur, ateliers Part et Part Design, ou onglet Propriétés) : sélectionnez des objets de tout type (primitives, maillages, booléens, extrusions, corps, groupes), puis alignez-les au minimum, au centre ou au maximum selon X, Y, Z, sur le premier objet, sur l'ensemble ou sur une cote ; posez-les sur le plan XY, donnez-leur la même orientation ou répartissez-les régulièrement. « Épaisseur » donne la même épaisseur à tous : vraie épaisseur pour une surface ouverte, étirement selon la dimension la plus fine (ou un axe) pour les autres, en gardant le centre ou le côté minimum.</p>
   <p><b>Gros modèles</b> : les pièces nommées sont rangées en groupes repliables (selon le début du nom, ex. AR6, quille) et une recherche apparaît en haut de l'arborescence. Un groupe sélectionné se déplace, tourne ou s'étire d'un seul geste ; « Sélectionner les pièces » le prépare pour une fusion ou une soustraction. Une surface ouverte (pont, bordé) devient un solide avec « Épaisseur » dans ses propriétés.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });

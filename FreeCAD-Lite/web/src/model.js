@@ -93,15 +93,15 @@ export const SCHEMAS = {
     { k: 'shellThickness', label: 'Épaisseur donnée aux surfaces ouvertes', type: 'num', unit: 'mm', def: 1, min: 0.001 },
     { k: 'placement', type: 'placement' },
   ],
-  'Part::Extrusion': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, L('length', 'Longueur', 10), { k: 'symmetric', label: 'Symétrique', type: 'bool', def: false }, { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
-  'Part::Revolution': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'axis', label: 'Axe', type: 'select', options: [['V', 'Axe V de l\'esquisse'], ['H', 'Axe H de l\'esquisse']], def: 'V' }, A('angle', 'Angle', 360)],
-  'Part::Mirror': [{ k: 'source', label: 'Objet', type: 'shape' }, { k: 'plane', label: 'Plan', type: 'select', options: [['XY', 'XY'], ['XZ', 'XZ'], ['YZ', 'YZ']], def: 'YZ' }],
+  'Part::Extrusion': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, L('length', 'Longueur', 10), { k: 'symmetric', label: 'Symétrique', type: 'bool', def: false }, { k: 'reversed', label: 'Inversée', type: 'bool', def: false }, { k: 'placement', type: 'placement' }],
+  'Part::Revolution': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'axis', label: 'Axe', type: 'select', options: [['V', 'Axe V de l\'esquisse'], ['H', 'Axe H de l\'esquisse']], def: 'V' }, A('angle', 'Angle', 360), { k: 'placement', type: 'placement' }],
+  'Part::Mirror': [{ k: 'source', label: 'Objet', type: 'shape' }, { k: 'plane', label: 'Plan', type: 'select', options: [['XY', 'XY'], ['XZ', 'XZ'], ['YZ', 'YZ']], def: 'YZ' }, { k: 'placement', type: 'placement' }],
   'Sketcher::Sketch': [
     { k: 'support.mode', label: 'Plan', type: 'select', options: [['XY', 'XY'], ['XZ', 'XZ'], ['YZ', 'YZ'], ['face', 'Face (figée)']], def: 'XY' },
     { k: 'support.offset', label: 'Décalage', type: 'num', unit: 'mm', def: 0, min: -1e9 },
     { k: 'support.reversed', label: 'Inverser', type: 'bool', def: false },
   ],
-  'PartDesign::Body': [],
+  'PartDesign::Body': [{ k: 'placement', type: 'placement' }],
   'PartDesign::Pad': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'mode', label: 'Type', type: 'select', options: [['length', 'Dimension'], ['symmetric', 'Symétrique au plan'], ['two', 'Deux dimensions']], def: 'length' }, L('length', 'Longueur', 10), L('length2', 'Longueur 2', 0, 0), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
   'PartDesign::Pocket': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'mode', label: 'Type', type: 'select', options: [['length', 'Dimension'], ['through', 'À travers tout'], ['symmetric', 'Symétrique au plan']], def: 'length' }, L('length', 'Longueur', 5), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
   'PartDesign::Revolution': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'axis', label: 'Axe', type: 'select', options: [['V', 'Axe V de l\'esquisse'], ['H', 'Axe H de l\'esquisse']], def: 'V' }, A('angle', 'Angle', 360), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
@@ -240,6 +240,12 @@ export class Doc {
   joinGroupOf(refId, id) {
     const g = this.groupOf(refId);
     if (g && !g.props.items.includes(id)) g.props.items.push(id);
+  }
+
+  // Placement du corps contenant un objet (identité sinon) : les fonctions d'un corps sont en coordonnées du corps.
+  bodyMatrix(id) {
+    const b = this.bodyOf(id);
+    return placementMatrix(b && b.props.placement);
   }
 
   bodyOf(id) { return this.objects.find((b) => b.type === 'PartDesign::Body' && b.props.features.includes(id)); }
@@ -407,18 +413,18 @@ export class Doc {
       case 'Part::Boolean': this.buildBoolean(o, entry); break;
       case 'Part::Mirror': {
         const n = { XY: [0, 0, 1], XZ: [0, 1, 0], YZ: [1, 0, 0] }[p.plane] || [1, 0, 0];
-        entry.shape = G.mirror(this.shapeOf(p.source), n);
+        entry.shape = place(G.mirror(this.shapeOf(p.source), n));
         break;
       }
-      case 'Part::Extrusion': entry.shape = this.extrudeTool(p.sketch, p.length, p.symmetric ? 'symmetric' : 'length', p.reversed); break;
-      case 'Part::Revolution': entry.shape = this.revolveTool(p.sketch, p.axis, p.angle, false); break;
+      case 'Part::Extrusion': entry.shape = place(this.extrudeTool(p.sketch, p.length, p.symmetric ? 'symmetric' : 'length', p.reversed)); break;
+      case 'Part::Revolution': entry.shape = place(this.revolveTool(p.sketch, p.axis, p.angle, false)); break;
       case 'Sketcher::Sketch': {
         const r = solve(p);
         entry.dof = r.dof; entry.solved = r.ok;
         if (!r.ok) entry.error = 'Contraintes en conflit ou impossibles';
         break;
       }
-      case 'PartDesign::Body': this.buildBody(o, entry); break;
+      case 'PartDesign::Body': this.buildBody(o, entry); if (entry.shape && p.placement) entry.shape = place(entry.shape); break;
       case 'Mesh::Import': this.buildMesh(o, entry); break;
       case 'App::Group': break;
       default: throw new Error('Type inconnu : ' + o.type);

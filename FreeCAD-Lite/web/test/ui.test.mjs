@@ -415,5 +415,41 @@ await page.locator('#viewBtns button[data-v="iso"]').click();
 await page.waitForTimeout(300);
 await page.screenshot({ path: `${shots}/15-surface-percee.png` });
 
+
+// Aligner et uniformiser les épaisseurs.
+await page.evaluate(() => {
+  const a = window.fcApp; a.doc.load({ version: 1, name: 'Planches', nextId: 1, objects: [], activeBody: null }); a.state.sel = null; a.setWorkbench('part');
+  const pl = (x, y, z) => ({ pos: [x, y, z], rot: [0, 0, 0], scale: [1, 1, 1] });
+  a.doc.add('Part::Box', { length: 60, width: 20, height: 4, placement: pl(0, 0, 3) }, 'Planche');
+  a.doc.add('Part::Box', { length: 50, width: 20, height: 7, placement: pl(0, 30, 11) }, 'Planche');
+  a.doc.add('Part::Box', { length: 40, width: 20, height: 2.5, placement: pl(5, 60, -6) }, 'Planche');
+  a.refresh(true);
+});
+await tool('Multiple');
+await page.locator('.tabs button', { hasText: 'Modèle' }).click();
+for (const n of ['Planche', 'Planche001', 'Planche002']) await page.locator('.tree-row').filter({ has: page.locator('.name', { hasText: new RegExp('^' + n + '$') }) }).click();
+await tool('Aligner');
+await page.waitForSelector('#dialogBox .seg');
+await page.screenshot({ path: `${shots}/16-aligner.png` });
+await page.locator('#dialogBox button', { hasText: /^Aligner$/ }).click();
+await page.waitForTimeout(300);
+const zs = await page.evaluate(() => window.fcApp.doc.objects.map((o) => +window.fcApp.doc.cache.get(o.id).shape.boundingBox().min[2].toFixed(4)));
+check(zs.every((z) => z === 3), 'planches alignées en bas sur la première ' + JSON.stringify(zs));
+await tool('Épaisseur');
+await page.waitForSelector('#dialogBox .cons-row');
+const cur = await page.locator('#dialogBox .cons-row b').allTextContents();
+check(cur.join('|') === '4 mm (Z)|7 mm (Z)|2,5 mm (Z)', 'épaisseurs actuelles affichées ' + cur.join(' | '));
+await page.fill('#dialogBox input[type=number]', '5');
+await page.locator('#dialogBox .seg button', { hasText: 'Côté minimum' }).click();
+await page.screenshot({ path: `${shots}/17-epaisseur.png` });
+await page.locator('#dialogBox button', { hasText: 'Appliquer' }).click();
+await page.waitForTimeout(300);
+const th = await page.evaluate(() => window.fcApp.doc.objects.map((o) => { const b = window.fcApp.doc.cache.get(o.id).shape.boundingBox(); return [+b.min[2].toFixed(4), +b.max[2].toFixed(4)]; }));
+check(th.every(([a, b]) => a === 3 && b === 8), 'trois planches à 5 mm, posées au même niveau ' + JSON.stringify(th));
+await page.locator('#viewBtns button[data-v="iso"]').click();
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${shots}/18-planches.png` });
+await tool('Multiple');
+
 check(errors.length === 0, 'aucune erreur JavaScript ' + (errors.length ? JSON.stringify(errors) : ''));
 await browser.close();

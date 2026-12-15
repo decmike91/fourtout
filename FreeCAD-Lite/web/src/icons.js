@@ -74,6 +74,8 @@ export const ICONS = {
   duplicate: S('<rect x="3" y="3" width="12" height="12" rx="1.5" fill="#e9a23b" fill-opacity=".35"/><rect x="9" y="9" width="12" height="12" rx="1.5"/>'),
   decompose: S('<path d="M3 8l5-3 5 3-5 3z" fill="#e9a23b" fill-opacity=".5"/><path d="M11 16l5-3 5 3-5 3z" fill="#5fb0c8" fill-opacity=".5"/><path d="M3 8v6l5 3V11M13 8v3M11 16v-3"/>'),
   xor: S('<path d="M12 6.8a6 6 0 1 0 0 10.4 6 6 0 0 1 0-10.4z" fill="#e9a23b" fill-opacity=".6"/><path d="M12 6.8a6 6 0 1 1 0 10.4 6 6 0 0 0 0-10.4z" fill="#e9a23b" fill-opacity=".6"/><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/>'),
+  align: S('<path d="M3 21h18" stroke-width="2"/><rect x="4" y="9" width="5" height="12" fill="#e9a23b" fill-opacity=".45"/><rect x="11" y="4" width="4" height="17" fill="#e9a23b" fill-opacity=".45"/><rect x="17" y="13" width="4" height="8" fill="#e9a23b" fill-opacity=".45"/>'),
+  thickness: S('<path d="M3 8h18M3 16h18" stroke-width="2"/><path d="M3 8h18v8H3z" fill="#e9a23b" fill-opacity=".35" stroke="none"/><path d="M12 2v4M10 4l2 2 2-2M12 22v-4M10 20l2-2 2 2"/>'),
   info: S('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
   check: S('<path d="M5 12l5 5 9-10" stroke-width="2.2"/>'),
   warn: S('<path d="M12 3l10 18H2z" fill="#e0a020" fill-opacity=".35"/><path d="M12 10v5M12 18v.5"/>'),
