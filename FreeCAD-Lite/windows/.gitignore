@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src/renderer/index.html
+package/
+maj/
+*.zip
+*.sha256

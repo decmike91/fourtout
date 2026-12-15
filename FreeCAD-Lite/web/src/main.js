@@ -15,6 +15,7 @@ import { icon } from './icons.js';
 import { arrangeTargets, align as alignObjs, distribute, sameRotation, thicknessOf, setThickness, AXES } from './arrange.js';
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
+import { D, desktopOpen, desktopSave, updateDialog } from './desktop.js';
 
 const VERSION = '1.6.0';
 const $ = (s) => document.querySelector(s);
@@ -101,8 +102,15 @@ function toB64(bytes) {
   for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
   return btoa(s);
 }
-function saveFile(name, mime, data) {
+async function saveFile(name, mime, data, path) {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+  if (D) {
+    try {
+      const r = await desktopSave(name, bytes, path);
+      if (r) toast('Enregistré : ' + r.path);
+      return r;
+    } catch (e) { toast('Enregistrement impossible : ' + String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true); return null; }
+  }
   if (window.AndroidBridge && window.AndroidBridge.saveFile) {
     window.AndroidBridge.saveFile(name, mime, toB64(bytes));
     return;
@@ -118,7 +126,8 @@ window.fcFileSaved = (ok, name) => toast(ok ? 'Fichier enregistré : ' + name : 
 const MESH_EXT = /\.(obj|glb|gltf)$/i;
 
 // Ouvre un fichier : document .fcl, ou maillage .obj / .glb / .gltf (nouveau document ou import dans le document courant).
-function handleFile(name, buffer, { into = false } = {}) {
+function handleFile(name, buffer, opts = {}) {
+  const into = !!opts.into;
   try {
     const u8 = new Uint8Array(buffer);
     const head = new TextDecoder().decode(u8.subarray(0, 4000));
@@ -126,8 +135,10 @@ function handleFile(name, buffer, { into = false } = {}) {
     leaveSketch(false);
     // Le document précédent reste récupérable avec « Annuler ».
     const replaceDoc = (data) => { doc.checkpoint(); const undo = doc.undoStack.slice(); doc.load(data); doc.undoStack = undo; };
+    state.filePath = null;
     if (isDoc) {
       replaceDoc(new TextDecoder().decode(u8));
+      state.filePath = opts.path || null;
       doc.data.name = name.replace(/\.(fcl|json)$/i, '');
       state.sel = null;
       refresh(true);
@@ -192,8 +203,17 @@ function pickFile(accept, opts) {
   });
   inp.click();
 }
-const openFile = () => pickFile('.fcl,.json,.obj,.glb,.gltf,application/json,model/gltf-binary,model/obj,text/plain,application/octet-stream');
-const importMesh = () => pickFile('.obj,.glb,.gltf,model/gltf-binary,model/obj,application/octet-stream', { into: true });
+async function desktopPick(kind, opts) {
+  try { const f = await desktopOpen(kind); if (f) handleFile(f.name, f.buffer, { ...opts, path: f.path }); } catch (e) { toast('Ouverture impossible : ' + e.message, true); }
+}
+const openFile = () => (D ? desktopPick('open', {}) : pickFile('.fcl,.json,.obj,.glb,.gltf,application/json,model/gltf-binary,model/obj,text/plain,application/octet-stream'));
+const importMesh = () => (D ? desktopPick('mesh', { into: true }) : pickFile('.obj,.glb,.gltf,model/gltf-binary,model/obj,application/octet-stream', { into: true }));
+
+// Enregistrer le document (.fcl) : au même endroit sur ordinateur, « sous » pour choisir.
+async function saveDocument(as = false) {
+  const r = await saveFile(safeName() + '.fcl', 'application/json', doc.serialize(true), as ? null : state.filePath);
+  if (D && r) { state.filePath = r.path; const n = r.name.replace(/\.fcl$/i, ''); if (n && n !== doc.data.name) { doc.data.name = n; refresh(); } }
+}
 
 window.fcOpenFailed = () => toast('Impossible de lire ce fichier (illisible ou plus de 80 Mo).', true);
 // Fichier transmis par Android (« Ouvrir avec » / « Partager »).
@@ -501,7 +521,12 @@ function updateViewer(fit) {
   updateGizmo();
 }
 
+function updateTitle() {
+  document.title = `${doc.data.name || 'Sans nom'}${state.filePath ? ' — ' + state.filePath : ''} — FreeCAD Lite`;
+}
+
 function updateUndo() {
+  updateTitle();
   $('#btnUndo').disabled = !doc.undoStack.length;
   $('#btnRedo').disabled = !doc.redoStack.length;
 }
@@ -1362,7 +1387,7 @@ function openMenu() {
     ['Nouveau document', async () => { if (await confirmBox('Nouveau', 'Fermer le document courant ? (pensez à l\'enregistrer)', 'Nouveau')) { leaveSketch(false); doc.load({ version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null }); state.sel = null; refresh(true); } }],
     ['Ouvrir… (.fcl, .obj, .glb)', openFile],
     ['Importer un maillage… (.obj, .glb)', importMesh],
-    ['Enregistrer… (.fcl)', () => saveFile(safeName() + '.fcl', 'application/json', doc.serialize(true))],
+    ...(D ? [['Enregistrer (Ctrl+S)', () => saveDocument(false)], ['Enregistrer sous… (.fcl)', () => saveDocument(true)]] : [['Enregistrer… (.fcl)', () => saveDocument(true)]]),
     ['Renommer le document', async () => { const n = await askText('Nom du document', doc.data.name); if (n) { doc.data.name = n; refresh(); } }],
     ['Exporter en STL', () => exportMesh('stl')],
     ['Exporter en OBJ', () => exportMesh('obj')],
@@ -1370,7 +1395,12 @@ function openMenu() {
     ['Exemple : bride (Part Design)', () => loadExample(exampleFlange(), 'partdesign')],
     ['Exemple : booléens (Part)', () => loadExample(exampleBooleans(), 'part')],
     ['Aide', showHelp],
-    ['À propos', () => openDialog({ title: 'FreeCAD Lite ' + VERSION, body: el('div', {}, el('p', {}, 'Version allégée inspirée de FreeCAD pour Android : ateliers Part, Part Design et Sketcher.'), el('p', {}, 'Moteur géométrique : Manifold (maillages exacts et robustes). Affichage : Three.js. Tout le calcul est fait sur l\'appareil.'), el('p', { class: 'hint' }, 'Projet indépendant, non affilié à l\'équipe FreeCAD.')), buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] })],
+    ...(D ? [
+      ['Mise à jour…', () => updateDialog({ el, openDialog, closeDialog, toast })],
+      ['Créer un raccourci sur le Bureau', async () => { const r = await D.shortcut(); toast(r.ok ? 'Raccourci créé sur le Bureau.' : (r.msg || 'Création du raccourci impossible.'), !r.ok); }],
+      ['Ouvrir le dossier des données', () => D.openDataDir()],
+    ] : []),
+    ['À propos', async () => openDialog({ title: 'FreeCAD Lite ' + VERSION, body: el('div', {}, el('p', {}, `Version allégée inspirée de FreeCAD pour ${D ? 'Windows' : 'Android et navigateur'} : ateliers Part, Part Design et Sketcher.`), D ? el('p', { class: 'hint' }, await D.info().then((i) => `Application ${i.version} · moteur Electron ${i.electron} · données : ${i.dataDir}`)) : null, el('p', {}, 'Moteur géométrique : Manifold (maillages exacts et robustes). Affichage : Three.js. Tout le calcul est fait sur l\'appareil.'), el('p', { class: 'hint' }, 'Projet indépendant, non affilié à l\'équipe FreeCAD.')), buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] })],
   ];
   const m = $('#menu');
   const list = $('#menuList');
@@ -1454,13 +1484,16 @@ async function boot() {
     $('#splash').innerHTML = `<p>Impossible de démarrer le moteur géométrique :<br>${esc(e.message)}</p>`;
     return;
   }
-  viewer = new Viewer3D($('#view3d'), {
+  try { viewer = new Viewer3D($('#view3d'), {
     onPick: (hit) => {
       if (!hit) { if (!state.multi) state.face = null; select(null, { fromView: true }); return; }
       state.face = hit;
       select(hit.id, { fromView: true });
     },
-  });
+  }); } catch (e) {
+    $('#splash').innerHTML = `<p>La vue 3D ne peut pas démarrer : WebGL est indisponible sur cet appareil.<br><small>${esc(e.message || e)}</small></p>`;
+    return;
+  }
   editor = new SketchEditor($('#sketchCanvas'), {
     getSketch: () => doc.get(state.editing),
     checkpoint: () => { doc.checkpoint(); updateUndo(); },
@@ -1488,6 +1521,8 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('#btnUndo').click(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveDocument(e.shiftKey); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); openFile(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); $('#btnRedo').click(); }
     if (e.key === 'Delete' && state.editing) editor.deleteSelection();
     if (e.key === 'Escape') window.fcBack();
@@ -1509,6 +1544,21 @@ async function boot() {
   $('#splash').remove();
   window.fcReady = true;
   if (pendingExternal) { const [n, b] = pendingExternal; pendingExternal = null; handleFile(n, b); }
+  // Glisser-déposer un fichier sur la fenêtre.
+  document.addEventListener('dragover', (e) => { e.preventDefault(); });
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer?.files?.[0];
+    if (!f) return;
+    const path = D && D.pathForFile ? D.pathForFile(f) : null;
+    f.arrayBuffer().then((b) => handleFile(f.name, b, { path, into: e.shiftKey })).catch(() => toast('Lecture du fichier impossible', true));
+  });
+  if (D) {
+    // Fichier passé au lancement (« Ouvrir avec », glisser sur le raccourci) ou à une deuxième instance.
+    D.on('ouvrir', (f) => { const u8 = new Uint8Array(f.data); handleFile(f.name, u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength), { path: f.path }); });
+    D.on('maj-dispo', (r) => toast(`FreeCAD Lite ${r.dispo.version} est disponible : menu ☰ → Mise à jour…`));
+    D.pret();
+  }
 }
 
 function afterHistory() {

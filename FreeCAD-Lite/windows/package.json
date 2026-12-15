@@ -1,0 +1,75 @@
+{
+  "name": "freecad-lite-windows",
+  "productName": "FreeCAD Lite",
+  "version": "1.6.0",
+  "description": "FreeCAD Lite pour Windows : modeleur 3D paramétrique léger (Part, Part Design, Sketcher), maillages OBJ/GLB, assemblages, filetages",
+  "main": "src/main/main.js",
+  "author": {
+    "name": "decmike91",
+    "url": "https://github.com/decmike91"
+  },
+  "license": "UNLICENSED",
+  "scripts": {
+    "web": "node scripts/prepare-web.js",
+    "start": "node scripts/prepare-web.js && electron .",
+    "test": "node test/test_maj.js && node test/test_installation_windows.js",
+    "test:ui": "xvfb-run -a node test/ui_smoke.js",
+    "build:win": "node scripts/prepare-web.js && electron-builder --win dir --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "^26.0.12",
+    "playwright-core": "^1.65.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/decmike91/fourtout.git",
+    "directory": "FreeCAD-Lite/windows"
+  },
+  "fcl": {
+    "electron": "45.6.0",
+    "note": "Version du moteur Electron : une mise à jour par app.asar n'est acceptée que si elle est identique à celle installée."
+  },
+  "build": {
+    "appId": "fr.fourtout.freecadlite",
+    "productName": "FreeCAD Lite",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "executableName": "FreeCAD_Lite",
+    "copyright": "© 2026 decmike91",
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "compression": "maximum"
+  }
+}

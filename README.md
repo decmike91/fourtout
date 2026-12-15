@@ -56,7 +56,9 @@ AUTRES LOGICIELS DU DÉPÔT
                                et Sketcher, maillages .obj / .glb) ; APK dans les releases
                                freecad-lite-v*, version navigateur
                                FreeCAD-Lite/FreeCAD-Lite.html
-                               (voir FreeCAD-Lite/README.md)
+                               (voir FreeCAD-Lite/README.md) ; version
+                               Windows portable (Electron) dans les releases
+                               freecad-lite-win-v* (FreeCAD-Lite/windows)
   SVG-Studio/                  SVG Studio 1.0 - éditeur de dessin vectoriel
                                SVG pour Android dans l'esprit d'Inkscape
                                (outils, nœuds, calques, dégradés, opérations

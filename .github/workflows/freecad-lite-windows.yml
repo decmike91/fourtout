@@ -1,0 +1,190 @@
+name: FreeCAD Lite Windows — build et release
+
+on:
+  push:
+    branches: [main]
+    tags: ['freecad-lite-win-v*']
+    paths: ['FreeCAD-Lite/windows/**', 'FreeCAD-Lite/web/**', '.github/workflows/freecad-lite-windows.yml']
+  pull_request:
+    paths: ['FreeCAD-Lite/windows/**', 'FreeCAD-Lite/web/**', '.github/workflows/freecad-lite-windows.yml']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Publier une release avec ce tag (ex. freecad-lite-win-v1.6.0) — laisser vide pour une simple compilation"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: FreeCAD-Lite/windows
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            FreeCAD-Lite/web/package-lock.json
+            FreeCAD-Lite/windows/package-lock.json
+      - name: Application commune (noyau, maillages, booléens, arrangement, assemblages, filetages)
+        working-directory: FreeCAD-Lite/web
+        run: npm ci && npm test && npm run build
+      - run: npm ci
+      - name: Tests de la mise à jour par zip
+        run: npm test
+      - name: Test de bout en bout (Electron sous Xvfb)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libgtk-3-0t64 libgbm1 libasound2t64 >/dev/null
+          FCL_SKIP_WEB_BUILD=1 node scripts/prepare-web.js
+          SHOTS=$RUNNER_TEMP/shots xvfb-run -a -s "-screen 0 1440x900x24" node test/ui_smoke.js | tee $RUNNER_TEMP/ui.log
+          grep -q "ui_smoke : .* contrôles OK" $RUNNER_TEMP/ui.log
+      - name: Captures du test d'interface
+        if: always()
+        continue-on-error: true   # quota de stockage des artefacts : ne bloque pas
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecad-lite-windows-captures
+          path: ${{ runner.temp }}/shots/*.png
+          if-no-files-found: ignore
+          retention-days: 1
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/freecad-lite-win-v') && github.ref_name || inputs.release_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            FreeCAD-Lite/web/package-lock.json
+            FreeCAD-Lite/windows/package-lock.json
+      - name: Application commune
+        working-directory: FreeCAD-Lite/web
+        run: npm ci && npm run build
+      - run: npm ci
+      - name: Test réel du script d'installation des mises à jour (Windows)
+        run: node test/test_installation_windows.js
+      - name: Compilation (electron-builder, dossier portable)
+        env:
+          FCL_SKIP_WEB_BUILD: '1'
+        run: npm run build:win
+      - name: Assemblage du dossier FreeCAD_Lite
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Move-Item dist/win-unpacked package/FreeCAD_Lite
+          Copy-Item LISEZMOI.md package/FreeCAD_Lite/
+          Copy-Item build/icon.ico package/FreeCAD_Lite/FreeCAD_Lite.ico
+          # Programme = electron.exe OFFICIEL, non modifié (ni icône, ni version, ni fusibles) : même fichier à chaque version,
+          # donc la réputation / l'exclusion antivirus (Norton « Unproven.Insight ») reste acquise. Seul resources\app.asar change.
+          $ev = (Get-Content node_modules/electron/package.json | ConvertFrom-Json).version
+          # zip officiel d'Electron (release GitHub electron/electron), contrôlé avec le SHASUMS256.txt publié
+          gh release download "v$ev" -R electron/electron -p "electron-v$ev-win32-x64.zip" -p SHASUMS256.txt -D $env:RUNNER_TEMP --clobber
+          $zip = Join-Path $env:RUNNER_TEMP "electron-v$ev-win32-x64.zip"
+          $attendu = ((Get-Content (Join-Path $env:RUNNER_TEMP SHASUMS256.txt)) | Where-Object { $_ -match "electron-v$ev-win32-x64.zip$" }).Split(' ')[0].ToLower()
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $attendu) { throw "zip Electron officiel : empreinte inattendue" }
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP electron-officiel) -Force
+          $officiel = Join-Path $env:RUNNER_TEMP electron-officiel/electron.exe
+          Copy-Item $officiel package/FreeCAD_Lite/FreeCAD_Lite.exe -Force
+          $off = (Get-FileHash $officiel -Algorithm SHA256).Hash.ToLower()
+          $exe = (Get-FileHash package/FreeCAD_Lite/FreeCAD_Lite.exe -Algorithm SHA256).Hash.ToLower()
+          if ($off -ne $exe) { throw "FreeCAD_Lite.exe différent de electron.exe officiel" }
+          # les autres fichiers du moteur (DLL, .pak…) doivent aussi être ceux du zip officiel
+          $diff = @()
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP electron-officiel) -File | Where-Object { $_.Extension -in '.dll', '.bin', '.dat', '.pak' } | ForEach-Object {
+            $cible = Join-Path package/FreeCAD_Lite $_.Name
+            if ((Test-Path $cible) -and ((Get-FileHash $cible).Hash -ne (Get-FileHash $_.FullName).Hash)) { $diff += $_.Name }
+          }
+          if ($diff.Count) { throw "Fichiers du moteur modifiés : $($diff -join ', ')" }
+          if (-not (Test-Path package/FreeCAD_Lite/resources/app.asar)) { throw "resources/app.asar absent" }
+          "EXE_SHA=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "ELECTRON_V=$ev" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "FreeCAD_Lite.exe = electron.exe officiel v$ev ($exe)"
+          Get-ChildItem package/FreeCAD_Lite | Select-Object Name, Length
+      - name: Démarrage réel sous Windows (fenêtre, marqueur de démarrage)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath package/FreeCAD_Lite/FreeCAD_Lite.exe -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Seconds 2; if (Test-Path package/FreeCAD_Lite/FreeCAD_Lite_donnees/demarrage_ok.txt) { $ok = $true; break } }
+          Get-Content package/FreeCAD_Lite/FreeCAD_Lite_donnees/journal.log -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          Get-Process FreeCAD_Lite -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          if (-not $ok) { throw "FreeCAD_Lite.exe n'a pas démarré (pas de marqueur demarrage_ok.txt)" }
+          # le dossier de données du test n'est pas livré
+          Remove-Item -Recurse -Force package/FreeCAD_Lite/FreeCAD_Lite_donnees
+          Write-Host "Démarrage réel : OK"
+      - name: Archives zip (complète et mise à jour)
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -ne "freecad-lite-win-v$version") { throw "Le tag $env:RELEASE_TAG ne correspond pas à la version $version de package.json" }
+          $name = "FreeCAD_Lite-$version-windows-x64.zip"
+          Compress-Archive -Path package/FreeCAD_Lite -DestinationPath $name -CompressionLevel Optimal
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -Encoding ascii "$name.sha256"
+          "ZIP_NAME=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          # Zip de mise à jour : uniquement FreeCAD_Lite\resources\app.asar, pas de programme .exe
+          $upd = "FreeCAD_Lite-$version-mise-a-jour.zip"
+          New-Item -ItemType Directory -Force -Path maj/FreeCAD_Lite/resources | Out-Null
+          Copy-Item package/FreeCAD_Lite/resources/app.asar maj/FreeCAD_Lite/resources/
+          Compress-Archive -Path maj/FreeCAD_Lite -DestinationPath $upd -CompressionLevel Optimal
+          $h2 = (Get-FileHash $upd -Algorithm SHA256).Hash.ToLower()
+          "$h2  $upd" | Out-File -Encoding ascii "$upd.sha256"
+          "UPD_NAME=$upd" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Get-ChildItem *.zip | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true   # quota de stockage : les fichiers sont publiés dans la release
+        with:
+          name: FreeCAD_Lite-windows
+          path: |
+            FreeCAD-Lite/windows/${{ env.ZIP_NAME }}
+            FreeCAD-Lite/windows/${{ env.ZIP_NAME }}.sha256
+            FreeCAD-Lite/windows/${{ env.UPD_NAME }}
+            FreeCAD-Lite/windows/${{ env.UPD_NAME }}.sha256
+          retention-days: 1
+      - name: Publication de la release
+        if: env.RELEASE_TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: FreeCAD Lite pour Windows ${{ env.VERSION }}
+          make_latest: false
+          files: |
+            FreeCAD-Lite/windows/${{ env.ZIP_NAME }}
+            FreeCAD-Lite/windows/${{ env.ZIP_NAME }}.sha256
+            FreeCAD-Lite/windows/${{ env.UPD_NAME }}
+            FreeCAD-Lite/windows/${{ env.UPD_NAME }}.sha256
+            FreeCAD-Lite/windows/LISEZMOI.md
+          body: |
+            ## FreeCAD Lite pour Windows ${{ env.VERSION }}
+
+            Modeleur 3D paramétrique léger inspiré de FreeCAD, version de bureau de l'application Android (même code, mêmes fichiers `.fcl`) : ateliers **Part**, **Part Design** et **Sketcher** ; ouverture et modification de fichiers **.obj / .glb / .gltf** (pièces séparées, groupes, recherche, décomposition) ; booléens union, soustraction, intersection et différence symétrique, y compris sur surfaces ouvertes et esquisses ; déplacer, tourner, étirer à la souris ; aligner, répartir, uniformiser les épaisseurs ; assemblages **tenon-mortaise** (cheville, jeu, traversant) ; générateur de **filetages** ISO M2 à M24 (vis, tige, écrou, trou taraudé) ; exports STL, OBJ et GLB.
+
+            Version Windows : boîtes de dialogue de Windows, `Ctrl+O` / `Ctrl+S` / `Ctrl+Maj+S`, glisser-déposer, « Ouvrir avec », raccourci sur le Bureau, données à côté du programme, rendu logiciel si la carte graphique est indisponible, mise à jour intégrée.
+
+            **Première installation (portable, sans installateur) :** créez un dossier exclu de l'antivirus (ex. `C:\Outils\FreeCAD_Lite`), téléchargez-y **${{ env.ZIP_NAME }}**, décompressez-le sur place puis lancez `FreeCAD_Lite\FreeCAD_Lite.exe`, et menu ☰ → « Créer un raccourci sur le Bureau ». Aucun droit administrateur n'est nécessaire.
+
+            **Programme :** `FreeCAD_Lite.exe` est le programme Electron officiel v${{ env.ELECTRON_V }}, **non modifié** (SHA-256 `${{ env.EXE_SHA }}`). Il est identique d'une version à l'autre : une fois autorisé par l'antivirus, il le reste. Seul `resources\app.asar` change.
+
+            **Mise à jour d'une installation existante :** menu ☰ → Mise à jour… → « Installer depuis un fichier .zip… » avec **${{ env.UPD_NAME }}** (sans programme .exe). Le programme `FreeCAD_Lite.exe` n'est pas remplacé, donc l'antivirus n'a pas de nouveau programme à analyser.
+
+            ⚠️ Version non signée : si Norton (« Unproven ») ou SmartScreen bloque le programme, excluez le dossier **avant** d'y télécharger le zip — voir LISEZMOI.md.

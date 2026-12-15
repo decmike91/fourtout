@@ -13,6 +13,10 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture 
 - **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.6.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
+- **Windows (portable, sans installateur)** : `FreeCAD_Lite-<version>-windows-x64.zip` dans les releases
+  « FreeCAD Lite pour Windows » (tag `freecad-lite-win-v…`). Même philosophie que Mes Tâches : programme Electron
+  officiel non modifié, mises à jour par `app.asar` seul, données à côté du programme. Voir
+  [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
 
 ## Ateliers
@@ -113,6 +117,7 @@ web/        Application (JavaScript) : src/geom.js (noyau), src/solver.js (contr
             src/profile.js (contours), src/model.js (document paramétrique), src/sketcher.js,
             src/viewer3d.js (Three.js), src/main.js (interface)
 android/    Projet Android Studio / Gradle : WebView + ouverture / enregistrement de fichiers
+windows/    Application Windows Electron (même interface) : fichiers Windows, raccourci, mise à jour
 ```
 
 ```bash
