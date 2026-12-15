@@ -1,4 +1,4 @@
-# FreeCAD Lite 1.5 — modeleur 3D paramétrique pour Android
+# FreeCAD Lite 1.6 — modeleur 3D paramétrique pour Android
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
 avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture / modification de maillages
@@ -10,7 +10,7 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture 
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.5.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.6.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
@@ -71,6 +71,17 @@ sur le premier objet, sur l'ensemble de la sélection ou sur une cote ; raccourc
 orientation que le premier*, *Répartir* (espaces égaux ou centres réguliers). *Épaisseur* : affiche l'épaisseur
 de chaque objet et les met toutes à la même valeur — épaisseur réelle pour une surface ouverte, étirement selon
 la dimension la plus fine (ou l'axe X, Y, Z propre à l'objet) pour les autres, centre ou côté minimum conservé.
+
+**Tenon-mortaise** — entre deux pièces solides qui se touchent ou s'emboîtent (primitives, maillages importés,
+résultats de booléens, pièces inclinées : l'orientation de la pièce est retrouvée par analyse de sa forme). Cotes
+automatiques selon les règles d'atelier (épaisseur au tiers, largeur aux deux tiers de la section, longueur aux deux
+tiers de la profondeur) ou imposées ; tenon traversant, jeu par côté, profondeur supplémentaire de mortaise,
+décalages et cheville traversante. Le tenon et la mortaise restent paramétriques et liés.
+
+**Filetage** — vis à tête hexagonale, tige filetée, écrou et trou taraudé (directement dans la face touchée d'une
+pièce), M2 à M24 au pas ISO ou diamètre et pas libres, pas à droite ou à gauche, jeu de taraudage pour l'impression
+3D, profil ISO 60° en hélice exacte avec chanfreins. Les pièces filetées coaxiales sont mises en phase
+automatiquement : une vis et un écrou s'emboîtent sans interférence à n'importe quelle hauteur.
 
 **Gros modèles** (testé sur un tronçon de l'Hermione : 236 pièces, 108 000 triangles) — jusqu'à 2000 pièces par
 fichier, rangées en groupes repliables d'après le début de leur nom ; recherche dans l'arborescence ; un groupe

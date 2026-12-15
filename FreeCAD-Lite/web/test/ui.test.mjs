@@ -451,5 +451,79 @@ await page.waitForTimeout(300);
 await page.screenshot({ path: `${shots}/18-planches.png` });
 await tool('Multiple');
 
+
+// Tenon-mortaise entre deux pièces qui se touchent, puis filetages.
+await page.evaluate(() => {
+  const a = window.fcApp; a.doc.load({ version: 1, name: 'Assemblage', nextId: 1, objects: [], activeBody: null }); a.state.sel = null; a.setWorkbench('part');
+  const pl = (x, y, z) => ({ pos: [x, y, z], rot: [0, 0, 0], scale: [1, 1, 1] });
+  a.doc.add('Part::Box', { length: 100, width: 30, height: 60, placement: pl(0, 15, 70), color: '#c8915a' }, 'Traverse');
+  a.doc.add('Part::Box', { length: 40, width: 60, height: 200, placement: pl(100, 0, 0), color: '#a0703f' }, 'Montant');
+  a.refresh(true);
+});
+await tool('Multiple');
+await page.locator('.tabs button', { hasText: 'Modèle' }).click();
+await page.locator('.tree-row', { hasText: 'Traverse' }).click();
+await page.locator('.tree-row', { hasText: 'Montant' }).click();
+await tool('Multiple');
+await page.evaluate(() => { const a = window.fcApp; a.state.multi = true; a.select(a.doc.objects[1].id); a.state.multi = false; });
+await page.evaluate(() => { const a = window.fcApp; a.state.sels = [a.doc.objects[0].id, a.doc.objects[1].id]; a.state.sel = a.doc.objects[1].id; });
+await tool('Tenon-mortaise');
+await page.waitForSelector('#dialogBox input');
+await page.locator('#dialogBox label.field', { hasText: 'Cheville' }).locator('input').fill('8');
+await page.locator('#dialogBox label.field', { hasText: 'Cheville' }).locator('input').dispatchEvent('change');
+await page.waitForTimeout(400);
+await page.screenshot({ path: `${shots}/19-tenon-dialogue.png` });
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.waitForTimeout(300);
+const tmo = await page.evaluate(() => {
+  const { doc } = window.fcApp;
+  const t = doc.objects.find((o) => o.type === 'Part::Tenon'), m = doc.objects.find((o) => o.type === 'Part::Mortise');
+  const et = doc.cache.get(t.id), em = doc.cache.get(m.id);
+  return { err: et.error || em.error, dims: et.dims, inter: et.shape.intersect(em.shape).volume(), shown: doc.displayShapes().length };
+});
+check(!tmo.err && Math.abs(tmo.dims.thickness - 10) < 1e-6 && tmo.inter < 1e-3 && tmo.shown === 2, 'tenon-mortaise avec cheville ' + JSON.stringify(tmo));
+// Écarter le tenon pour voir la mortaise.
+await page.evaluate(() => { const a = window.fcApp; const t = a.doc.objects.find((o) => o.type === 'Part::Tenon'); t.props.placement = { pos: [-60, 0, 0], rot: [0, 0, 0], scale: [1, 1, 1] }; a.refresh(true); a.viewer.setView('iso'); });
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${shots}/20-tenon-mortaise.png` });
+// Vis M8 et écrou.
+await page.evaluate(() => { const a = window.fcApp; a.doc.load({ version: 1, name: 'Visserie', nextId: 1, objects: [], activeBody: null }); a.state.sel = null; a.state.face = null; a.refresh(true); });
+await tool('Filetage');
+await page.waitForSelector('#dialogBox select');
+await page.locator('#dialogBox label.field', { hasText: 'Dimension' }).locator('select').selectOption('M8');
+await page.waitForTimeout(600);
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await tool('Filetage');
+await page.waitForSelector('#dialogBox select');
+await page.locator('#dialogBox label.field', { hasText: 'Pièce' }).locator('select').selectOption('nut');
+await page.locator('#dialogBox label.field', { hasText: 'Dimension' }).locator('select').selectOption('M8');
+await page.waitForTimeout(600);
+await page.locator('#dialogBox .placement input').nth(2).fill('8'); // hauteur quelconque : le filet se met en phase
+await page.locator('#dialogBox .placement input').nth(2).dispatchEvent('change');
+await page.waitForTimeout(600);
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.waitForTimeout(300);
+const vs = await page.evaluate(() => { const { doc } = window.fcApp; const [v, e] = doc.objects; const sv = doc.cache.get(v.id).shape, se = doc.cache.get(e.id).shape; return { d: [v.props.diameter, v.props.pitch, e.props.diameter], inter: sv.intersect(se).volume(), err: doc.cache.get(v.id).error || doc.cache.get(e.id).error }; });
+check(!vs.err && vs.d.join() === '8,1.25,8' && vs.inter < 1e-3, 'vis et écrou M8 vissés sans interférence ' + JSON.stringify(vs));
+await page.locator('#viewBtns button[data-v="fit"]').click();
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${shots}/21-visserie.png` });
+// Trou taraudé dans une face touchée.
+await page.evaluate(() => { const a = window.fcApp; a.doc.load({ version: 1, name: 'Taraudage', nextId: 1, objects: [], activeBody: null }); a.doc.add('Part::Box', { length: 30, width: 30, height: 12 }, 'Bloc'); a.state.sel = null; a.refresh(true); a.viewer.setView('top'); });
+await page.waitForTimeout(300);
+const vb2 = await page.locator('#view3d').boundingBox();
+await page.mouse.click(vb2.x + vb2.width / 2, vb2.y + vb2.height / 2);
+await page.waitForTimeout(200);
+await tool('Filetage');
+await page.waitForSelector('#dialogBox select');
+await page.waitForTimeout(500);
+await page.locator('#dialogBox button', { hasText: 'OK' }).click();
+await page.waitForTimeout(300);
+const tpo = await page.evaluate(() => { const { doc } = window.fcApp; const t = doc.objects.find((o) => o.type === 'Part::Thread'); const e = doc.cache.get(t.id); return { kind: t.props.kind, err: e.error, vol: e.shape?.volume(), shown: doc.displayShapes().map((s) => s.name) }; });
+check(tpo.kind === 'tap' && !tpo.err && tpo.vol < 30 * 30 * 12 - 100 && tpo.shown.length === 1, 'trou taraudé M6 dans la face touchée ' + JSON.stringify(tpo));
+await page.locator('#viewBtns button[data-v="iso"]').click();
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${shots}/22-taraudage.png` });
+
 check(errors.length === 0, 'aucune erreur JavaScript ' + (errors.length ? JSON.stringify(errors) : ''));
 await browser.close();

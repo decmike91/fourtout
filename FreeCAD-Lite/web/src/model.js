@@ -3,6 +3,8 @@ import { Matrix4, Vector3, Euler, Quaternion } from 'three';
 import * as G from './geom.js';
 import { sketchLoops } from './profile.js';
 import { solve } from './solver.js';
+import { tenonMortise } from './joints.js';
+import { buildThread, METRIC } from './threads.js';
 import { unpackPart, packPart, weldMesh, orientMesh, thickenMesh, splitComponents, concatMeshes } from './meshio.js';
 
 const DEG = Math.PI / 180;
@@ -13,7 +15,7 @@ export const LABELS = {
   'Sketcher::Sketch': 'Esquisse', 'PartDesign::Body': 'Corps', 'PartDesign::Pad': 'Protrusion', 'PartDesign::Pocket': 'Cavité',
   'PartDesign::Revolution': 'Révolution', 'PartDesign::Groove': 'Rainure', 'PartDesign::Additive': 'Primitive additive',
   'PartDesign::Subtractive': 'Primitive soustractive', 'PartDesign::Mirrored': 'Symétrie', 'PartDesign::LinearPattern': 'Répétition linéaire',
-  'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé', 'App::Group': 'Groupe',
+  'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé', 'App::Group': 'Groupe', 'Part::Tenon': 'Tenon', 'Part::Mortise': 'Mortaise', 'Part::Thread': 'Filetage',
 };
 
 export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection', xor: 'Différence symétrique' };
@@ -113,6 +115,38 @@ export const SCHEMAS = {
 };
 SCHEMAS['PartDesign::Subtractive'] = SCHEMAS['PartDesign::Additive'];
 SCHEMAS['App::Group'] = [];
+SCHEMAS['Part::Tenon'] = [
+  { k: 'piece', label: 'Pièce à tenon', type: 'shape' }, { k: 'other', label: 'Pièce à mortaise', type: 'shape' },
+  { k: 'thickness', label: 'Épaisseur du tenon (0 = 1/3 de la pièce)', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'width', label: 'Largeur du tenon (0 = 2/3 de la pièce)', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'length', label: 'Longueur du tenon (0 = 2/3 de la profondeur)', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'through', label: 'Tenon traversant', type: 'bool', def: false },
+  { k: 'clearance', label: 'Jeu (par côté)', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'extraDepth', label: 'Profondeur supplémentaire de la mortaise', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'offsetV', label: 'Décalage en largeur', type: 'num', unit: 'mm', def: 0, min: -1e9 },
+  { k: 'offsetW', label: 'Décalage en épaisseur', type: 'num', unit: 'mm', def: 0, min: -1e9 },
+  { k: 'peg', label: 'Cheville : diamètre (0 = sans)', type: 'num', unit: 'mm', def: 0, min: 0 },
+  { k: 'placement', type: 'placement' },
+];
+SCHEMAS['Part::Mortise'] = [{ k: 'placement', type: 'placement' }];
+SCHEMAS['Part::Thread'] = [
+  { k: 'kind', label: 'Pièce', type: 'select', options: [['screw', 'Vis à tête hexagonale'], ['rod', 'Tige filetée'], ['nut', 'Écrou'], ['tap', 'Taraudage (trou fileté)']], def: 'screw' },
+  { k: 'size', label: 'Dimension', type: 'select', options: [...Object.keys(METRIC).map((k) => [k, `${k} (pas ${METRIC[k].p} mm)`]), ['custom', 'Personnalisée']], def: 'M6' },
+  { k: 'diameter', label: 'Diamètre nominal', type: 'num', unit: 'mm', def: 6, min: 0.5 },
+  { k: 'pitch', label: 'Pas', type: 'num', unit: 'mm', def: 1, min: 0.1 },
+  { k: 'length', label: 'Longueur filetée', type: 'num', unit: 'mm', def: 20, min: 0.5 },
+  { k: 'head', label: 'Tête', type: 'select', options: [['hex', 'Hexagonale'], ['none', 'Sans tête']], def: 'hex' },
+  { k: 'clearance', label: 'Jeu du taraudage (impression 3D : 0,1 à 0,2)', type: 'num', unit: 'mm', def: 0.15, min: 0 },
+  { k: 'left', label: 'Pas à gauche', type: 'bool', def: false },
+  { k: 'target', label: 'Pièce à tarauder (sinon : outil seul)', type: 'shape' },
+  { k: 'placement', type: 'placement' },
+];
+
+// Diamètre et pas standard quand on choisit une dimension M.
+export function applyThreadSize(o) {
+  const m = METRIC[o.props.size];
+  if (m) { o.props.diameter = m.d; o.props.pitch = m.p; }
+}
 SCHEMAS['Mesh::Import'] = [
   { k: 'up', label: 'Axe vertical du fichier', type: 'select', options: [['Y', 'Y vers le haut (glTF, Blender…)'], ['Z', 'Z vers le haut (FreeCAD, impression 3D)']], def: 'Y' },
   { k: 'scale', label: 'Échelle', type: 'num', unit: '×', def: 1, min: 1e-6 },
@@ -257,6 +291,8 @@ export class Doc {
       case 'PartDesign::Body': return p.features.filter((f) => !this.objects.some((x) => p.features.includes(x.id) && x.props.sketch === f));
       case 'Part::Boolean': return [p.base, ...boolTools(p)].filter((x) => x != null);
       case 'Part::Mirror': return p.source != null ? [p.source] : [];
+      case 'Part::Tenon': case 'Part::Mortise': return p.piece != null ? [p.piece] : [];
+      case 'Part::Thread': return p.target != null ? [p.target] : [];
       case 'App::Group': return p.items.filter((id) => this.get(id) && !this.consumed(id));
       default: return p.sketch != null ? [p.sketch] : [];
     }
@@ -298,6 +334,7 @@ export class Doc {
     if (p.base != null) d.push(p.base);
     if (o.type === 'Part::Boolean') d.push(...boolTools(p));
     if (p.source != null) d.push(p.source);
+    for (const k of ['piece', 'other', 'joint', 'target']) if (p[k] != null) d.push(p[k]);
     if (o.type === 'PartDesign::Body') d.push(...p.features);
     return d;
   }
@@ -427,6 +464,35 @@ export class Doc {
       case 'PartDesign::Body': this.buildBody(o, entry); if (entry.shape && p.placement) entry.shape = place(entry.shape); break;
       case 'Mesh::Import': this.buildMesh(o, entry); break;
       case 'App::Group': break;
+      case 'Part::Tenon': {
+        if (p.piece == null || p.other == null || p.piece === p.other) throw new Error('Choisir la pièce à tenon et la pièce à mortaise');
+        const r = tenonMortise(this.shapeOf(p.piece), this.shapeOf(p.other), this.entryMesh(p.piece), this.entryMesh(p.other), p);
+        entry.shape = place(r.tenonPiece);
+        entry.mortise = r.mortisePiece;
+        entry.dims = r.dims;
+        break;
+      }
+      case 'Part::Mortise': {
+        const j = this.cache.get(p.joint);
+        if (!j) throw new Error('Tenon associé introuvable');
+        if (j.error || !j.mortise) throw new Error(`Tenon « ${this.get(p.joint)?.name} » en erreur`);
+        entry.shape = place(j.mortise);
+        break;
+      }
+      case 'Part::Thread': {
+        const r = buildThread({ kind: p.kind, d: p.diameter, P: p.pitch, L: p.length, clearance: p.clearance, left: p.left, head: p.head });
+        // Phase du filet selon la position le long de l'axe : deux pièces coaxiales s'emboîtent toujours.
+        const pm = placementMatrix(p.placement);
+        const ax = new Vector3(0, 0, 1).transformDirection(pm);
+        const along = new Vector3().setFromMatrixPosition(pm).dot(ax);
+        const turn = ((along / p.pitch) % 1) * 2 * Math.PI * (p.left ? -1 : 1);
+        let shape = Math.abs(turn) > 1e-9 ? G.transform(r.shape, new Matrix4().makeRotationZ(turn).elements) : r.shape;
+        if (p.kind === 'tap' && p.target != null) shape = G.difference(this.shapeOf(p.target), place(shape));
+        else shape = place(shape);
+        entry.shape = shape;
+        entry.info = r.info;
+        break;
+      }
       default: throw new Error('Type inconnu : ' + o.type);
     }
     if (entry.shape && G.isEmpty(entry.shape)) { entry.shape = null; entry.error = entry.error || 'Résultat vide'; }

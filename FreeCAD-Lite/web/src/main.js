@@ -5,7 +5,7 @@ import { initGeom, meshOf, stlBinary, transform as gTransform, slice as gSlice, 
 import { parseMeshFile, writeOBJ, writeGLB, packPart, splitComponents } from './meshio.js';
 import { Matrix4, Quaternion, Euler, Vector2, ShapeUtils } from 'three';
 import {
-  Doc, LABELS, matrixToPlacement, placementMatrix, boolTools, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
+  Doc, LABELS, matrixToPlacement, placementMatrix, boolTools, applyThreadSize, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
   newSketchData, getProp, setProp,
 } from './model.js';
 import { Viewer3D } from './viewer3d.js';
@@ -16,7 +16,7 @@ import { arrangeTargets, align as alignObjs, distribute, sameRotation, thickness
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -512,6 +512,7 @@ const TYPE_ICON = {
   'Part::Extrusion': 'extrude', 'Part::Revolution': 'revolve', 'Part::Mirror': 'mirror', 'Sketcher::Sketch': 'sketch',
   'PartDesign::Body': 'body', 'PartDesign::Pad': 'pad', 'PartDesign::Pocket': 'pocket', 'PartDesign::Revolution': 'pdrevolution',
   'PartDesign::Groove': 'groove', 'PartDesign::Additive': 'addprim', 'PartDesign::Subtractive': 'subprim',
+  'Part::Tenon': 'tenon', 'Part::Mortise': 'mortise', 'Part::Thread': 'thread',
   'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat', 'Mesh::Import': 'meshimp',
 };
 const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common', xor: 'xor' }[o.props.op]) : TYPE_ICON[o.type]);
@@ -609,7 +610,16 @@ function featureCandidates(self) {
 function buildForm(o, onChange) {
   const form = el('div', { class: 'form' });
   const fields = SCHEMAS[o.type] || [];
-  const apply = (k, v) => { setProp(o, k, v); onChange(k); };
+  const apply = (k, v) => {
+    setProp(o, k, v);
+    if (o.type === 'Part::Thread') {
+      if (k === 'size') applyThreadSize(o);
+      const names = { screw: 'Vis', rod: 'Tige_filetée', nut: 'Écrou', tap: 'Taraudage' };
+      if (k === 'kind' && /^(Vis|Tige_filetée|Écrou|Taraudage)\d*$/.test(o.name)) { o.name = ''; o.name = doc.uniqueName(names[v] || 'Filetage'); }
+      if (k === 'diameter' || k === 'pitch') o.props.size = 'custom';
+    }
+    onChange(k);
+  };
   for (const f of fields) {
     let label = f.label;
     if ((o.type === 'PartDesign::Additive' || o.type === 'PartDesign::Subtractive') && ['a', 'b', 'c'].includes(f.k)) {
@@ -618,6 +628,14 @@ function buildForm(o, onChange) {
       if (!label) continue;
     }
     if (o.type === 'PartDesign::Pad' && f.k === 'length2' && o.props.mode !== 'two') continue;
+    if (o.type === 'Part::Thread') {
+      const k = o.props.kind;
+      if (f.k === 'head' && k !== 'screw') continue;
+      if (f.k === 'target' && k !== 'tap') continue;
+      if (f.k === 'length' && k === 'nut') continue;
+      if (f.k === 'clearance' && k !== 'nut' && k !== 'tap') continue;
+    }
+    if (o.type === 'Part::Tenon' && f.k === 'length' && o.props.through) continue;
     if (o.type === 'PartDesign::Pocket' && f.k === 'length' && o.props.mode === 'through') continue;
     const val = getProp(o, f.k);
     if (f.type === 'num' || f.type === 'int') {
@@ -707,6 +725,9 @@ function renderProps() {
   if (e?.error) host.append(el('div', { class: 'error' }, e.error));
   else if (e?.inactive) host.append(el('div', { class: 'note' }, 'Fonction située après la fonction résultante : non calculée.'));
   else if (e?.warning) host.append(el('div', { class: 'note' }, e.warning));
+  if (o.type === 'Part::Tenon' && e?.dims) host.append(el('div', { class: 'note' }, `Tenon ${fmt(e.dims.width)} × ${fmt(e.dims.thickness)} mm, longueur ${fmt(e.dims.length)} mm · section de la pièce ${fmt(e.dims.section[0])} × ${fmt(e.dims.section[1])} mm · profondeur disponible ${fmt(e.dims.depth)} mm. Ces réglages s'appliquent aussi à la mortaise associée.`));
+  if (o.type === 'Part::Mortise') host.append(el('div', { class: 'note' }, 'Mortaise calculée à partir de son tenon : modifiez les cotes sur l\'objet Tenon.'));
+  if (o.type === 'Part::Thread' && e?.info) host.append(el('div', { class: 'note' }, `Diamètre du fond de filet ${fmt(e.info.minor)} mm · clé de ${fmt(e.info.s)} mm${o.props.kind === 'tap' && o.props.target == null ? ' · outil seul : choisissez la pièce à tarauder, ou utilisez Soustraire' : ''}.`));
   if (e?.note) host.append(el('div', { class: 'note' }, e.note + '. Réglez cette épaisseur ci-dessous.'));
   if (e?.profile) host.append(el('div', { class: 'note' }, `Forme 2D de ${fmt(e.area, 1)} mm² : utilisez Extrusion ou Révolution (atelier Part ou Sketcher) pour en faire un volume.`));
   if (o.type === 'Mesh::Import' && e && !e.error) host.append(el('div', { class: 'note' }, `${(e.triangles || 0).toLocaleString('fr-FR')} triangles dans le fichier` + (e.shape ? ` · solide fermé, ${e.shape.numTri().toLocaleString('fr-FR')} triangles après traitement` : '')));
@@ -714,7 +735,7 @@ function renderProps() {
   host.append(buildForm(o, (k) => {
     if (first) { /* point de reprise pour annuler */ }
     first = false;
-    if (k === 'shape' || k === 'mode' || k === 'support.mode') renderProps();
+    if (['shape', 'mode', 'support.mode', 'kind', 'size', 'diameter', 'pitch', 'through'].includes(k)) renderProps();
     refresh();
   }));
   // Le point de reprise est pris au premier focus d'un champ.
@@ -776,6 +797,7 @@ function renderMultiProps(host) {
   acts.append(btn('xor', 'Différence sym.', () => partBoolean('xor')));
   acts.append(btn('align', 'Aligner…', alignDialog));
   acts.append(btn('thickness', 'Épaisseur…', thicknessDialog));
+  if (state.sels.length === 2) acts.append(btn('tenon', 'Tenon-mortaise', tenonMortiseTool));
   acts.append(btn('eyeoff', 'Masquer', () => { doc.checkpoint(); for (const id of state.sels) doc.get(id).visible = false; setSelection([]); refresh(); }));
   acts.append(btn('trash', 'Supprimer', async () => {
     if (!(await confirmBox('Supprimer', `Supprimer ${state.sels.length} objets ?`, 'Supprimer'))) return;
@@ -837,7 +859,7 @@ function taskDialog(o, { isNew = false } = {}) {
   if (!isNew) doc.checkpoint();
   let accepted = false;
   const body = el('div');
-  const rebuild = () => { body.innerHTML = ''; body.append(buildForm(o, (k) => { if (['shape', 'mode'].includes(k)) rebuild(); live(); })); body.append(errLine); };
+  const rebuild = () => { body.innerHTML = ''; body.append(buildForm(o, (k) => { if (['shape', 'mode', 'kind', 'size', 'diameter', 'pitch', 'through'].includes(k)) rebuild(); live(); })); body.append(errLine); };
   const errLine = el('div', { class: 'error', hidden: true });
   let liveTimer;
   const live = () => {
@@ -954,6 +976,49 @@ function primitiveAtFace(type) {
   const off = new Vector3(...d).applyQuaternion(q);
   const r = (v) => +v.toFixed(3);
   return { placement: { pos: f.point.map((v, i) => r(v + off.getComponent(i))), rot: [e.x, e.y, e.z].map((v) => r(v * 180 / Math.PI)), scale: [1, 1, 1] } };
+}
+
+// ---------- Assemblages ----------
+// Deux pièces : la sélection (mode Multiple), sinon les deux dernières touchées.
+function twoPieces() {
+  let ids = state.sels.map((id) => displayIdOf(id)).filter((id, i, a) => a.indexOf(id) === i && doc.cache.get(id)?.shape);
+  if (ids.length < 2) ids = state.history.map((id) => displayIdOf(id)).filter((id, i, a) => a.indexOf(id) === i && doc.cache.get(id)?.shape && !doc.consumed(id)).slice(-2);
+  return ids.length >= 2 ? ids.slice(-2) : null;
+}
+
+function tenonMortiseTool() {
+  const ids = twoPieces();
+  if (!ids) { toast('Touchez la pièce qui portera le tenon, puis celle qui recevra la mortaise (deux solides qui se touchent).', true); return; }
+  const [a, b] = ids;
+  doc.checkpoint();
+  const t = doc.add('Part::Tenon', { piece: a, other: b, color: doc.get(a).props.color }, 'Tenon_' + doc.get(a).name);
+  const m = doc.add('Part::Mortise', { piece: b, joint: t.id, color: doc.get(b).props.color }, 'Mortaise_' + doc.get(b).name);
+  doc.joinGroupOf(a, t.id); doc.joinGroupOf(b, m.id);
+  state.multi = false;
+  setSelection([t.id]);
+  refresh();
+  buildToolbar();
+  taskDialog(t, { isNew: true });
+  const e = doc.cache.get(t.id);
+  if (e?.dims) toast(`Tenon ${fmt(e.dims.width)} × ${fmt(e.dims.thickness)} × ${fmt(e.dims.length)} mm (section de la pièce ${fmt(e.dims.section[0])} × ${fmt(e.dims.section[1])} mm).`);
+}
+
+function threadTool() {
+  const sel = doc.get(displayIdOf(state.sel));
+  const onSolid = sel && doc.cache.get(sel.id)?.shape && state.face?.isFace && state.face.id === sel.id;
+  const props = { kind: 'screw', size: 'M6', diameter: 6, pitch: 1, length: 20, head: 'hex', clearance: 0.15, left: false };
+  if (onSolid) {
+    // Trou taraudé sur la face touchée : l'axe du filet entre dans la pièce.
+    const f = state.face;
+    const q = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...f.normal).normalize().negate());
+    const e = new Euler().setFromQuaternion(q, 'ZYX');
+    const b = doc.cache.get(sel.id).shape.boundingBox();
+    const depth = Math.max(...b.max.map((v, i) => v - b.min[i]));
+    Object.assign(props, { kind: 'tap', target: sel.id, length: +Math.min(20, depth).toFixed(1), placement: { pos: f.point.map((v) => +v.toFixed(3)), rot: [e.x, e.y, e.z].map((v) => +(v * 180 / Math.PI).toFixed(3)), scale: [1, 1, 1] } });
+  } else Object.assign(props, primitiveAtFace('Part::Cylinder'));
+  const o = create('Part::Thread', props, { name: onSolid ? 'Taraudage' : 'Vis' });
+  if (sel) doc.joinGroupOf(sel.id, o.id);
+  if (onSolid) toast(`Trou taraudé M6 dans « ${sel.name} » : réglez dimension et profondeur dans la fenêtre.`);
 }
 
 // Objets utilisables dans un booléen : solides, surfaces ouvertes, esquisses et formes 2D.
@@ -1237,10 +1302,15 @@ function toolbarItems() {
     { ic: 'align', label: 'Aligner', action: alignDialog },
     { ic: 'thickness', label: 'Épaisseur', action: thicknessDialog },
   ];
+  const JOIN = [
+    { ic: 'tenon', label: 'Tenon-mortaise', action: tenonMortiseTool },
+    { ic: 'thread', label: 'Filetage', action: threadTool },
+  ];
   if (state.wb === 'part') {
     return [
       EDIT,
       ARRANGE,
+      JOIN,
       [P('Part::Box', 'box', 'Cube'), P('Part::Cylinder', 'cylinder', 'Cylindre'), P('Part::Sphere', 'sphere', 'Sphère'), P('Part::Cone', 'cone', 'Cône'), P('Part::Torus', 'torus', 'Tore'), { ic: 'meshimp', label: 'Importer', action: importMesh }],
       [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') },
         { ic: 'mirror', label: 'Symétrie', action: () => { const s = displayIdOf(state.sel); if (!doc.get(s) || doc.get(s).type === 'Sketcher::Sketch') { toast('Sélectionnez un solide.', true); return; } create('Part::Mirror', { source: s }); } }],
@@ -1258,7 +1328,7 @@ function toolbarItems() {
   }
   const body = (cb) => () => cb(activeBody(false));
   return [
-    [{ ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, ...ARRANGE],
+    [{ ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, ...ARRANGE, ...JOIN],
     [{ ic: 'body', label: 'Corps', action: () => { doc.checkpoint(); const b = doc.add('PartDesign::Body', { features: [], tip: null }, 'Corps'); doc.data.activeBody = b.id; state.sel = b.id; refresh(); toast('Corps créé et activé.'); } },
       { ic: 'newsketch', label: 'Esquisse', action: newSketch }],
     [{ ic: 'pad', label: 'Protrusion', action: () => pdSketchFeature('PartDesign::Pad') }, { ic: 'pdrevolution', label: 'Révolution', action: () => pdSketchFeature('PartDesign::Revolution') },
@@ -1343,6 +1413,8 @@ function showHelp() {
   <p><b>Modifier des pièces</b> (atelier Part, premiers boutons) : <i>Décomposer</i> sépare un modèle d'un seul tenant en pièces ; <i>Multiple</i> permet de toucher plusieurs pièces (la première sert de base) puis <i>Fusionner</i>, <i>Soustraire</i> ou <i>Intersection</i> dans Propriétés ; <i>Déplacer</i>, <i>Tourner</i> et <i>Étirer</i> affichent une poignée à tirer au doigt (étirement par axe, ou au centre pour agrandir) ; <i>Dupliquer</i> copie une pièce. Pour ajouter un élément, touchez une face puis Cube, Cylindre… : il est posé sur la face. La couleur se règle dans Propriétés.</p>
   <p><b>Booléens sur objets non solides</b> : Union, Soustraire, Intersection et Diff. sym. (garde ce qui n'appartient qu'à un seul objet) acceptent aussi les <i>surfaces ouvertes</i> (elles reçoivent une fine épaisseur réglable dans les propriétés du booléen, 1 mm par défaut) et les <i>esquisses</i> d'un même plan, combinées en 2D : le résultat est une forme 2D à extruder ou à faire tourner. Ces boutons sont aussi dans l'atelier Sketcher.</p>
   <p><b>Aligner et uniformiser</b> (boutons Aligner et Épaisseur, ateliers Part et Part Design, ou onglet Propriétés) : sélectionnez des objets de tout type (primitives, maillages, booléens, extrusions, corps, groupes), puis alignez-les au minimum, au centre ou au maximum selon X, Y, Z, sur le premier objet, sur l'ensemble ou sur une cote ; posez-les sur le plan XY, donnez-leur la même orientation ou répartissez-les régulièrement. « Épaisseur » donne la même épaisseur à tous : vraie épaisseur pour une surface ouverte, étirement selon la dimension la plus fine (ou un axe) pour les autres, en gardant le centre ou le côté minimum.</p>
+  <p><b>Tenon-mortaise</b> (atelier Part) : touchez la pièce qui portera le tenon, puis celle qui recevra la mortaise (elles doivent se toucher ou s'emboîter), puis Tenon-mortaise. Les cotes se calculent seules (épaisseur au tiers, largeur aux deux tiers, longueur aux deux tiers de la profondeur) et se règlent : tenon traversant, jeu, profondeur supplémentaire, décalages, cheville. Fonctionne aussi sur des pièces inclinées.</p>
+  <p><b>Filetage</b> : vis à tête hexagonale, tige filetée, écrou ou trou taraudé, en M2 à M24 (pas ISO) ou sur mesure, pas à droite ou à gauche, avec un jeu pour l'impression 3D. Touchez d'abord une face d'une pièce pour y percer directement un trou taraudé. Les pièces filetées sur un même axe s'emboîtent toujours, quelle que soit leur hauteur.</p>
   <p><b>Gros modèles</b> : les pièces nommées sont rangées en groupes repliables (selon le début du nom, ex. AR6, quille) et une recherche apparaît en haut de l'arborescence. Un groupe sélectionné se déplace, tourne ou s'étire d'un seul geste ; « Sélectionner les pièces » le prépare pour une fusion ou une soustraction. Une surface ouverte (pont, bordé) devient un solide avec « Épaisseur » dans ses propriétés.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
