@@ -8,7 +8,10 @@ const FILTERS = {
   stl: [{ name: 'STL (impression 3D)', extensions: ['stl'] }],
   obj: [{ name: 'OBJ', extensions: ['obj'] }],
   glb: [{ name: 'glTF binaire', extensions: ['glb'] }],
-  open: [{ name: 'Documents et maillages', extensions: ['fcl', 'json', 'obj', 'glb', 'gltf'] }, { name: 'Tous les fichiers', extensions: ['*'] }],
+  open: [{ name: 'Documents, maillages et dessins', extensions: ['fcl', 'json', 'obj', 'glb', 'gltf', 'dxf'] }, { name: 'Tous les fichiers', extensions: ['*'] }],
+  dxf: [{ name: 'Dessin DXF (AutoCAD)', extensions: ['dxf'] }],
+  svg: [{ name: 'Image SVG', extensions: ['svg'] }],
+  nc: [{ name: 'Programme G-code', extensions: ['nc', 'gcode', 'ngc', 'tap'] }],
   mesh: [{ name: 'Maillages', extensions: ['obj', 'glb', 'gltf'] }],
 };
 

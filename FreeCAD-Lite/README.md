@@ -1,16 +1,20 @@
-# FreeCAD Lite 1.6 — modeleur 3D paramétrique pour Android
+# FreeCAD Lite 1.7 — modeleur 3D paramétrique pour Android et Windows
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
-avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture / modification de maillages
-**.obj** et **.glb**. Tout le calcul est fait sur l'appareil, sans connexion.
+avec cinq ateliers : **Part**, **Part Design**, **Sketcher**, **Dessin** (dessin industriel façon AutoCAD,
+atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de maillages **.obj** et **.glb**. Tout le calcul est fait sur l'appareil, sans connexion.
 
 | Vue 3D (exemple « bride ») | Esquisse posée sur une face |
 |---|---|
 | ![Vue 3D](docs/capture-3d.png) | ![Sketcher](docs/capture-esquisse.png) |
 
+| Atelier Dessin : mise en plan (Windows) | Atelier Usinage : parcours et simulation |
+|---|---|
+| ![Dessin](docs/capture-dessin.png) | ![Usinage](docs/capture-usinage.png) |
+
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.6.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.7.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Windows (portable, sans installateur)** : `FreeCAD_Lite-<version>-windows-x64.zip` dans les releases
@@ -18,6 +22,17 @@ avec trois ateliers : **Part**, **Part Design** et **Sketcher**, et l'ouverture 
   officiel non modifié, mises à jour par `app.asar` seul, données à côté du programme. Voir
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
+
+## Nouveautés 1.7
+
+- **Supprimer** des éléments d'un projet (bouton, touche Suppr, menu contextuel), avec le choix de garder ou de
+  supprimer les objets qui en dépendent ; *Annuler* rétablit.
+- **Reprise du dernier projet** à l'ouverture (même non enregistré, avec son fichier) et **sauvegarde à la
+  fermeture** (Android : dès que l'application passe en arrière-plan ; Windows : la fermeture de la fenêtre propose
+  d'enregistrer le fichier modifié). Réglable dans *Configuration*.
+- **Menu contextuel** au clic droit (ou appui long au doigt) sur les pièces, l'arborescence, le fond de la vue et
+  dans le dessin ; **droitier / gaucher** dans *Configuration* (boutons de la souris inversés).
+- **Atelier Dessin** (voir plus bas) et **atelier Usinage**.
 
 ## Ateliers
 
@@ -38,6 +53,24 @@ perpendiculaire, tangente, égalité, symétrie, blocage, distance, distance X /
 Solveur Levenberg-Marquardt avec affichage des degrés de liberté ; l'esquisse passe au vert quand elle est
 entièrement contrainte. Les cotes se modifient d'un double appui, les points se déplacent au doigt.
 La silhouette de la pièce est affichée en fond dans le plan de l'esquisse.
+
+**Dessin (Draft)** — dessin industriel 2D à la manière d'AutoCAD : ligne de commande (L, PL, REC, C, A, POL, T,
+H, DLI, DAL, DRA, DDI, M, CO, RO, SC, MI, O, TR, EX, F, CHA, AR, X, J, E, PROPS, LA…, alias français et anglais),
+saisie `x,y`, `@dx,dy`, `@d<angle` ou distance directe, Entrée pour répéter ; accrochages (extrémité, milieu,
+centre, quadrant, intersection, perpendiculaire, proche), mode Ortho, grille ; poignées pour étirer ; calques
+(couleur, type de ligne continu / caché / axe, épaisseur, visibilité, verrouillage) ; cotes linéaires, alignées,
+rayon et diamètre ; hachures (lignes, quadrillé, plein, avec îlots) ; décaler, ajuster, prolonger, raccord,
+chanfrein, réseau rectangulaire ou polaire, décomposer, joindre ; cadre et cartouche A4 à A1 ; **import et export
+DXF** (AutoCAD R12) et export SVG. **Mise en plan** d'un solide : vues de face, dessus, gauche, droite, dessous,
+arrière et isométrique en projection européenne, arêtes cachées en traits interrompus, cercles reconnus avec leurs
+axes, échelle normalisée choisie automatiquement. Les contours fermés d'un dessin s'extrudent et se tournent
+comme une esquisse.
+
+**Usinage (CAM)** — opérations 2,5 axes sur une esquisse, un dessin, une forme 2D ou un solide : contournage
+(extérieur, intérieur ou sur le trait, en avalant ou en opposition, pattes de maintien, surépaisseur), poche
+(anneaux concentriques autour des îlots), perçage (centres des cercles, débourrage), surfaçage ; passes en
+profondeur, hauteur de dégagement, avances et vitesse de broche ; parcours affichés en 3D, simulation de la
+fraise, export **G-code** (.nc : G21/G90, M3/M5, pause M0 au changement d'outil, compatible GRBL et LinuxCNC).
 
 **Maillages OBJ / GLB / glTF** — *Ouvrir* charge le fichier dans un nouveau document (le précédent reste
 récupérable avec *Annuler*), *Importer* (menu ou bouton de l'atelier Part) l'ajoute au document courant ; un

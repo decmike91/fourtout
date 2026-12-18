@@ -96,6 +96,40 @@ async function lancer(args = []) {
   ok(await win.evaluate(() => window.fcApp.doc.objects.filter((o) => o.type === 'Mesh::Import').length === 2), 'fichier .fcl passé au lancement ouvert (« Ouvrir avec »)');
   await win.evaluate(() => { window.fcApp.viewer.setView('iso'); window.fcApp.viewer.fit(); });
   await shot('03_ouvrir_avec');
+
+  // Clic droit : menu contextuel ; fermeture de la fenêtre avec un document modifié.
+  await win.evaluate(() => { window.fcApp.viewer.setView('top'); window.fcApp.viewer.fit(); });
+  await win.waitForTimeout(300);
+  const nomPiece = await win.evaluate(() => window.fcApp.doc.objects.find((o) => o.type === 'Mesh::Import').name);
+  await win.locator('.tree-row', { hasText: nomPiece }).first().click({ button: 'right' });
+  await win.waitForTimeout(300);
+  ok(await win.locator('#ctxMenu:not([hidden]) .ctx-item', { hasText: 'Supprimer' }).count() === 1, 'clic droit sur l\'arborescence : menu contextuel avec « Supprimer »');
+  await win.locator('#ctxMenu .ctx-item', { hasText: 'Supprimer' }).click();
+  await win.waitForTimeout(300);
+  if (await win.locator('#dialogBox button', { hasText: 'Supprimer' }).count()) await win.locator('#dialogBox button', { hasText: /Supprimer|Tout supprimer/ }).last().click();
+  await win.waitForTimeout(300);
+  ok(await win.evaluate(() => window.fcApp.doc.objects.filter((o) => o.type === 'Mesh::Import').length === 1), 'pièce supprimée par le menu contextuel');
+  ok(/^• /.test(await win.title()), 'titre marqué « modifié » : ' + await win.title());
+  const ferme = app.waitForEvent('close').catch(() => {});
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].close(); });
+  await win.waitForSelector('#dialogBox h3:has-text("Enregistrer les modifications")', { timeout: 10000 });
+  ok(true, 'fermeture : le document modifié déclenche la demande d\'enregistrement');
+  await shot('04_fermeture');
+  await win.locator('#dialogBox button', { hasText: 'Ne pas enregistrer' }).click();
+  await ferme;
+  ok(true, 'fenêtre fermée après « Ne pas enregistrer »');
+  ({ app, win } = await lancer());
+  await win.waitForTimeout(500);
+  ok(await win.evaluate(() => window.fcApp.doc.data.name === 'pieces' && window.fcApp.doc.objects.filter((o) => o.type === 'Mesh::Import').length === 1), 'relance : on reprend le dernier projet tel qu\'il était (pièce supprimée)');
+  ok(await win.evaluate(() => !!window.fcApp.state.filePath), 'relance : le chemin du fichier est conservé');
+  // Atelier Dessin dans Electron.
+  await win.evaluate(() => { window.fcApp.setWorkbench('draft'); window.fcApp.newDrawing(null, {}); });
+  await win.waitForSelector('#draftUI:not([hidden])');
+  for (const t of ['L', '0,0', '50,0', '@0,30', '']) { await win.fill('.draft-input', t); await win.press('.draft-input', 'Enter'); }
+  ok(await win.evaluate(() => window.fcApp.draft.data.entities.length === 2), 'atelier Dessin : ligne de commande');
+  await shot('05_dessin');
+  await win.locator('.draft-top .tool', { hasText: 'Fermer' }).click();
+  await win.evaluate(async () => { window.fcApp.state.markSaved = true; window.fcApp.refresh(); await window.fcFlush(); });
   await app.close();
 
   ok(errors.length === 0, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.join(' | ') : ''));

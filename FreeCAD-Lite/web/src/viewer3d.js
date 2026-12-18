@@ -11,9 +11,11 @@ const COL_SKETCH = 0xffffff;
 const COL_CONSTR = 0x3366ff;
 
 export class Viewer3D {
-  constructor(canvas, { onPick } = {}) {
+  constructor(canvas, { onPick, onContext } = {}) {
     this.canvas = canvas;
     this.onPick = onPick;
+    this.onContext = onContext;
+    this.hand = 'right';
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.scene = new THREE.Scene();
@@ -104,7 +106,7 @@ export class Viewer3D {
 
   // shapes : [{ id, sig, color, open, mesh | getMesh() }] ; sketches : [{ id, segs, constr }].
   // Un solide dont la signature n'a pas changé est réutilisé tel quel (gros modèles).
-  setContent(shapes, sketches) {
+  setContent(shapes, sketches, paths = []) {
     const old = this.items;
     this.items = new Map();
     this.root.clear();
@@ -165,12 +167,45 @@ export class Viewer3D {
       this.root.add(group);
       this.items.set(s.id, { group, line, kind: 'sketch' });
     }
+    // Parcours d'outil : avances en orange, déplacements rapides en pointillés rouges.
+    for (const pth of paths) {
+      const group = new THREE.Group();
+      for (const [arr, color, dashed] of [[pth.feed, 0xff9f1c, false], [pth.rapid, 0xd04040, true]]) {
+        if (!arr || !arr.length) continue;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+        const mat = dashed ? new THREE.LineDashedMaterial({ color, dashSize: 1.5, gapSize: 1.5, transparent: true, opacity: 0.8 }) : new THREE.LineBasicMaterial({ color });
+        const l = new THREE.LineSegments(g, mat);
+        if (dashed) l.computeLineDistances();
+        l.userData.id = pth.id; l.userData.baseColor = color;
+        group.add(l);
+        g.computeBoundingBox(); box.union(g.boundingBox);
+      }
+      this.root.add(group);
+      this.items.set(pth.id, { group, kind: 'path' });
+    }
+    if (this.toolMesh) this.root.add(this.toolMesh);
     this.contentBox = box.isEmpty() ? null : box;
     const sz = this.contentBox ? Math.max(...this.contentBox.getSize(new THREE.Vector3()).toArray()) : 50;
     const gsize = Math.pow(10, Math.ceil(Math.log10(Math.max(10, sz))));
     if (gsize !== this.gridSize) this.buildHelpers(gsize);
     this.size = sz;
     this.applySelection();
+  }
+
+  // Outil de simulation (fraise) : cylindre posé à la pointe p.
+  showTool(p, diameter = 6, length = 30) {
+    if (!p) { if (this.toolMesh) { this.root.remove(this.toolMesh); this.toolMesh.geometry.dispose(); this.toolMesh = null; } this.render(); return; }
+    if (!this.toolMesh || this.toolMesh.userData.d !== diameter) {
+      if (this.toolMesh) { this.root.remove(this.toolMesh); this.toolMesh.geometry.dispose(); }
+      const g = new THREE.CylinderGeometry(diameter / 2, diameter / 2, length, 24);
+      g.rotateX(Math.PI / 2); g.translate(0, 0, length / 2);
+      this.toolMesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x9fb3c8, metalness: 0.6, roughness: 0.35, transparent: true, opacity: 0.85 }));
+      this.toolMesh.userData.d = diameter;
+      this.root.add(this.toolMesh);
+    }
+    if (p.matrix) { this.toolMesh.matrixAutoUpdate = false; this.toolMesh.matrix.fromArray(p.matrix); }
+    this.render();
   }
 
   setSelection(ids) { this.selected = new Set(ids); this.applySelection(); }
@@ -187,19 +222,49 @@ export class Viewer3D {
     this.render();
   }
 
+  // Boutons de la souris : droitier (gauche = sélection et rotation, droit = menu et déplacement)
+  // ou gaucher (inversé). Au doigt : appui court = sélection, appui long = menu.
+  setHand(h) {
+    this.hand = h === 'left' ? 'left' : 'right';
+    this.controls.mouseButtons = this.hand === 'left'
+      ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
+      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+  }
+
   installPicking() {
-    let down = null;
-    this.canvas.addEventListener('pointerdown', (e) => { this.gizmoUsed = false; down = { x: e.clientX, y: e.clientY, t: performance.now(), n: (down?.n || 0) }; });
-    this.canvas.addEventListener('pointerup', (e) => {
+    let down = null, timer = 0;
+    const c = this.canvas;
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('pointerdown', (e) => {
+      this.gizmoUsed = false;
+      clearTimeout(timer);
+      down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, type: e.pointerType, long: false };
+      if (e.pointerType !== 'mouse') {
+        const d = down;
+        timer = setTimeout(() => { if (down === d && !this.gizmoUsed) { d.long = true; this.contextAt(d.x, d.y); } }, 550);
+      }
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) clearTimeout(timer);
+    });
+    c.addEventListener('pointerup', (e) => {
+      clearTimeout(timer);
       if (!down) return;
-      if (this.gizmoUsed) { down = null; return; }
-      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
-      if (moved < 8 && performance.now() - down.t < 450) this.pickAt(e.clientX, e.clientY);
-      down = null;
+      const d = down; down = null;
+      if (this.gizmoUsed || d.long) return;
+      const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+      if (moved >= 8) return;
+      if (d.type === 'mouse') {
+        const primary = this.hand === 'left' ? 2 : 0, secondary = this.hand === 'left' ? 0 : 2;
+        if (d.button === primary && performance.now() - d.t < 600) this.pickAt(e.clientX, e.clientY);
+        else if (d.button === secondary) this.contextAt(e.clientX, e.clientY);
+      } else if (performance.now() - d.t < 450) this.pickAt(e.clientX, e.clientY);
     });
   }
 
-  pickAt(cx, cy) {
+  contextAt(cx, cy) { this.onContext?.(this.hitAt(cx, cy), cx, cy); }
+
+  hitAt(cx, cy) {
     const r = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
@@ -207,17 +272,18 @@ export class Viewer3D {
     this.raycaster.params.Line.threshold = 10 * scale;
     const targets = [];
     for (const it of this.items.values()) {
-      if (it.kind === 'shape') targets.push(it.mesh); else targets.push(...it.group.children);
+      if (it.kind === 'shape') targets.push(it.mesh); else if (it.kind !== 'path') targets.push(...it.group.children);
     }
     const hits = this.raycaster.intersectObjects(targets, false);
-    // Les esquisses passent devant si elles sont touchées.
     const sk = hits.find((h) => h.object.isLineSegments);
     const h = sk || hits[0];
-    if (!h) { this.onPick?.(null); return; }
+    if (!h) return null;
     let normal = null;
     if (h.face) normal = h.face.normal.clone().transformDirection(h.object.matrixWorld).toArray();
-    this.onPick?.({ id: h.object.userData.id, point: h.point.toArray(), normal, isFace: !!h.face });
+    return { id: h.object.userData.id, point: h.point.toArray(), normal, isFace: !!h.face };
   }
+
+  pickAt(cx, cy) { this.onPick?.(this.hitAt(cx, cy)); }
 
   // ---------- Poignée de manipulation (déplacer / tourner / étirer) ----------
   installGizmo() {

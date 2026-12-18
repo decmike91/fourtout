@@ -1,17 +1,25 @@
-# FreeCAD Lite 1.6.0 pour Windows
+# FreeCAD Lite 1.7.0 pour Windows
 
 Application de bureau portable (sans installateur) : modeleur 3D paramétrique léger inspiré de FreeCAD, avec les
-ateliers **Part**, **Part Design** et **Sketcher**, l'ouverture et la modification de fichiers **.obj / .glb / .gltf**,
+ateliers **Part**, **Part Design**, **Sketcher**, **Dessin** (façon AutoCAD, DXF) et **Usinage** (G-code), l'ouverture et la modification de fichiers **.obj / .glb / .gltf**,
 les booléens (y compris sur surfaces ouvertes et esquisses), l'alignement et l'uniformisation des épaisseurs, les
 assemblages **tenon-mortaise** et un générateur de **filetages** ISO. C'est la même application que la version
 Android (même code, mêmes fichiers `.fcl`), adaptée au clavier, à la souris et aux fichiers de Windows.
+
+## Souris et fermeture
+
+- **Clic droit** : menu contextuel sur une pièce, une ligne de l'arborescence, le fond de la vue ou dans le dessin
+  (bouton droit maintenu : déplacer la vue). Menu ☰ → **Configuration** → *Gaucher* inverse les deux boutons.
+- **Fermeture** : le travail en cours est toujours sauvegardé et rouvert au lancement suivant ; si le document a
+  été modifié depuis son dernier enregistrement, FreeCAD Lite propose de l'enregistrer (réglable dans Configuration :
+  demander, enregistrer automatiquement dans son fichier, ou ne rien demander).
 
 ## Même philosophie que Mes Tâches, SPRE Terrain et Vecto Plans
 
 - `FreeCAD_Lite.exe` est **le programme Electron officiel, non modifié** (ni icône, ni numéro de version, ni
   fusibles intégrés) : un fichier très répandu, connu des antivirus, et **identique d'une version à l'autre**. Une fois
   autorisé (par exemple par Norton, qui bloque les programmes inconnus non signés : « Unproven.Insight »), il le reste.
-- Seul `resources\app.asar` (le code de l'application, environ 1,6 Mo) change à chaque version : les mises à jour ne
+- Seul `resources\app.asar` (le code de l'application, environ 1,7 Mo) change à chaque version : les mises à jour ne
   remplacent que ce fichier, sans nouveau programme à analyser.
 - Les données sont rangées **à côté du programme**, dans `FreeCAD_Lite_donnees` (réglages, journal, sauvegarde
   automatique du document). Si le dossier du programme n'est pas modifiable, elles vont dans le profil Windows.

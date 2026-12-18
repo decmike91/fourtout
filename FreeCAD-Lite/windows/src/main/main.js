@@ -78,11 +78,22 @@ function createWindow() {
     if (input.key === 'F11') win.setFullScreen(!win.isFullScreen());
     if (input.control && input.key.toLowerCase() === 'r') win.webContents.reload();
   });
-  win.on('close', () => {
-    try { CONFIG.fenetre = Object.assign(win.getNormalBounds(), { maximized: win.isMaximized() }); saveConfig(); } catch (e) { /* */ }
+  // Fermeture : l'interface sauvegarde le travail en cours et demande s'il faut enregistrer le document.
+  win.on('close', (e) => {
+    try { CONFIG.fenetre = Object.assign(win.getNormalBounds(), { maximized: win.isMaximized() }); saveConfig(); } catch (err) { /* */ }
+    if (peutFermer || !interfacePrete) return;
+    e.preventDefault();
+    if (fermetureEnCours) return;
+    fermetureEnCours = true;
+    send('fermeture');
+    // Interface bloquée : on ferme quand même après 5 s sans réponse.
+    clearTimeout(minuteurFermeture);
+    minuteurFermeture = setTimeout(() => { if (!reponseFermeture) { log('Fermeture forcée (interface sans réponse).'); peutFermer = true; win.close(); } }, 5000);
   });
   win.loadFile(path.join(UI, 'index.html'));
 }
+
+let peutFermer = false, fermetureEnCours = false, reponseFermeture = false, interfacePrete = false, minuteurFermeture = 0;
 
 /* ---------- Fichiers passés en argument (« Ouvrir avec », glisser sur l'icône) ---------- */
 let enAttente = [];
@@ -105,7 +116,14 @@ function h(ch, fn) { ipcMain.handle(ch, async (e, ...a) => { try { return await 
 const CHOISIS = new Set();
 
 h('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, dataDir: DATA_DIR, packaged: app.isPackaged, log: LOG.slice(-80) }));
+h('app:fermetureAck', () => { reponseFermeture = true; clearTimeout(minuteurFermeture); return true; });
+h('app:fermer', (ok) => {
+  fermetureEnCours = false; reponseFermeture = false;
+  if (ok) { peutFermer = true; log('Fermeture.'); setImmediate(() => win && !win.isDestroyed() && win.close()); }
+  return true;
+});
 h('app:pret', () => {
+  interfacePrete = true;
   try { fs.writeFileSync(MARQUEUR, app.getVersion() + ' ' + new Date().toISOString()); } catch (e) { /* */ }
   const l = enAttente; enAttente = [];
   for (const f of l) envoyerFichier(f);

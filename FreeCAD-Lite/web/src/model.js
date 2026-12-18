@@ -3,6 +3,8 @@ import { Matrix4, Vector3, Euler, Quaternion } from 'three';
 import * as G from './geom.js';
 import { sketchLoops } from './profile.js';
 import { solve } from './solver.js';
+import { profileLoops } from './draft.js';
+import { camPath, holesOf, CAM_DEFAULTS, CAM_KINDS, CAM_SIDES } from './cam.js';
 import { tenonMortise } from './joints.js';
 import { buildThread, METRIC } from './threads.js';
 import { unpackPart, packPart, weldMesh, orientMesh, thickenMesh, splitComponents, concatMeshes } from './meshio.js';
@@ -16,6 +18,7 @@ export const LABELS = {
   'PartDesign::Revolution': 'Révolution', 'PartDesign::Groove': 'Rainure', 'PartDesign::Additive': 'Primitive additive',
   'PartDesign::Subtractive': 'Primitive soustractive', 'PartDesign::Mirrored': 'Symétrie', 'PartDesign::LinearPattern': 'Répétition linéaire',
   'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé', 'App::Group': 'Groupe', 'Part::Tenon': 'Tenon', 'Part::Mortise': 'Mortaise', 'Part::Thread': 'Filetage',
+  'Draft::Drawing': 'Dessin', 'CAM::Op': 'Opération d\'usinage',
 };
 
 export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection', xor: 'Différence symétrique' };
@@ -46,6 +49,8 @@ export function matrixToPlacement(m) {
 export const boolTools = (p) => (Array.isArray(p.tools) ? p.tools : p.tool != null ? [p.tool] : []);
 
 // Repère d'une esquisse : colonnes = axe x, axe y, normale, origine.
+export const is2DType = (t) => t === 'Sketcher::Sketch' || t === 'Draft::Drawing';
+
 export function sketchMatrix(support) {
   const s = support || { mode: 'XY', offset: 0 };
   let x, n, o = new Vector3();
@@ -102,6 +107,25 @@ export const SCHEMAS = {
     { k: 'support.mode', label: 'Plan', type: 'select', options: [['XY', 'XY'], ['XZ', 'XZ'], ['YZ', 'YZ'], ['face', 'Face (figée)']], def: 'XY' },
     { k: 'support.offset', label: 'Décalage', type: 'num', unit: 'mm', def: 0, min: -1e9 },
     { k: 'support.reversed', label: 'Inverser', type: 'bool', def: false },
+  ],
+  'Draft::Drawing': [
+    { k: 'support.mode', label: 'Plan', type: 'select', options: [['XY', 'XY'], ['XZ', 'XZ'], ['YZ', 'YZ'], ['face', 'Face (figée)']], def: 'XY' },
+    { k: 'support.offset', label: 'Décalage', type: 'num', unit: 'mm', def: 0, min: -1e9 },
+    { k: 'support.reversed', label: 'Inverser', type: 'bool', def: false },
+  ],
+  'CAM::Op': [
+    { k: 'kind', label: 'Opération', type: 'select', options: Object.entries(CAM_KINDS), def: 'contour' },
+    { k: 'source', label: 'Géométrie', type: 'camsrc' },
+    { k: 'side', label: 'Côté', type: 'select', options: Object.entries(CAM_SIDES), def: 'out' },
+    L('toolD', 'Diamètre de fraise', 6), L('depth', 'Profondeur totale', 5), L('stepDown', 'Profondeur de passe', 2),
+    { k: 'top', label: 'Haut du brut (décalage)', type: 'num', unit: 'mm', def: 0, min: -1e9 }, L('safeZ', 'Hauteur de dégagement', 5),
+    { k: 'stepover', label: 'Recouvrement (part du ⌀)', type: 'num', unit: '×⌀', def: 0.45, min: 0.05 },
+    { k: 'finish', label: 'Surépaisseur de finition', type: 'num', unit: 'mm', def: 0, min: 0 },
+    { k: 'climb', label: 'En avalant (sinon en opposition)', type: 'bool', def: true },
+    { k: 'tabs', label: 'Pattes de maintien', type: 'int', def: 0, min: 0 }, L('tabW', 'Largeur des pattes', 6), L('tabH', 'Hauteur des pattes', 1.5),
+    { k: 'peck', label: 'Débourrage (0 = d\'un trait)', type: 'num', unit: 'mm', def: 0, min: 0 },
+    { k: 'feed', label: 'Avance', type: 'num', unit: 'mm/min', def: 800, min: 1 }, { k: 'plunge', label: 'Avance en plongée', type: 'num', unit: 'mm/min', def: 250, min: 1 },
+    { k: 'spindle', label: 'Vitesse de broche', type: 'num', unit: 'tr/min', def: 12000, min: 0 },
   ],
   'PartDesign::Body': [{ k: 'placement', type: 'placement' }],
   'PartDesign::Pad': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'mode', label: 'Type', type: 'select', options: [['length', 'Dimension'], ['symmetric', 'Symétrique au plan'], ['two', 'Deux dimensions']], def: 'length' }, L('length', 'Longueur', 10), L('length2', 'Longueur 2', 0, 0), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
@@ -268,6 +292,27 @@ export class Doc {
     if (o.type !== 'App::Group') for (const k of kids) { const c = this.get(k); if (c) c.visible = true; }
   }
 
+  // Objets qui dépendent (directement ou non) d'un objet.
+  dependents(id) {
+    const out = new Set();
+    const visit = (x) => {
+      for (const o of this.objects) {
+        if (out.has(o.id) || o.id === id || o.type === 'App::Group') continue;
+        if (o.type === 'PartDesign::Body') continue;
+        if (this.deps(o).includes(x)) { out.add(o.id); visit(o.id); }
+      }
+    };
+    visit(id);
+    return [...out];
+  }
+
+  removeMany(ids, withDependents = false) {
+    const all = new Set(ids);
+    if (withDependents) for (const id of ids) for (const d of this.dependents(id)) all.add(d);
+    for (const id of all) this.remove(id);
+    return [...all];
+  }
+
   groupOf(id) { return this.objects.find((g) => g.type === 'App::Group' && g.props.items.includes(id)); }
 
   // Ajoute un objet au groupe d'un autre objet (s'il en a un).
@@ -309,7 +354,7 @@ export class Doc {
     for (const o of this.objects) {
       if (o.id === id || o.type === 'App::Group') continue;
       if (o.type === 'PartDesign::Body' && o.props.features.includes(id)) return true;
-      if (this.childrenOf(o).includes(id) && this.get(id)?.type !== 'Sketcher::Sketch') return true;
+      if (this.childrenOf(o).includes(id) && !is2DType(this.get(id)?.type)) return true;
     }
     return false;
   }
@@ -364,7 +409,7 @@ export class Doc {
     const tools = boolTools(p).filter((t) => t !== p.base);
     if (p.base == null || !tools.length) throw new Error('Choisir la base et au moins un outil');
     const ids = [p.base, ...tools];
-    const is2D = (id) => { const x = this.get(id); return x?.type === 'Sketcher::Sketch' || (x?.type === 'Part::Boolean' && this.cache.get(id)?.profile); };
+    const is2D = (id) => { const x = this.get(id); return is2DType(x?.type) || (x?.type === 'Part::Boolean' && this.cache.get(id)?.profile); };
     const flat = ids.filter(is2D);
     if (flat.length) {
       if (flat.length !== ids.length) throw new Error('Impossible de combiner une esquisse (2D) avec un volume : extrudez-la d\'abord, ou combinez seulement des esquisses entre elles');
@@ -426,10 +471,42 @@ export class Doc {
     return e.shape;
   }
 
+  // Opération d'usinage : la source est une forme 2D (repère de son plan) ou un solide (repère global, Z depuis le dessus).
+  buildCam(o, entry) {
+    const p = { ...CAM_DEFAULTS, ...o.props };
+    if (p.source == null) throw new Error('Choisir la géométrie à usiner (esquisse, dessin, forme 2D ou solide)');
+    const s = this.get(p.source);
+    if (!s) throw new Error('Source absente');
+    const e = this.cache.get(p.source);
+    if (e?.error) throw new Error(`« ${s.name} » en erreur`);
+    let src, matrix = new Matrix4(), top = p.top;
+    if (is2DType(s.type) || e?.profile) {
+      const pr = this.sketchProfile(p.source);
+      matrix = this.bodyMatrix(p.source).multiply(pr.matrix);
+      src = { loops: pr.loops, holes: holesOf(pr.loops) };
+    } else {
+      const shape = this.shapeOf(p.source);
+      const bb = shape.boundingBox();
+      const proj = shape.project();
+      const loops = proj.toPolygons().map((l) => l.map((q) => [q[0], q[1]]));
+      proj.delete();
+      const near = G.slice(shape, bb.max[2] - Math.max(0.01, (bb.max[2] - bb.min[2]) * 1e-3)).map((l) => l.map((q) => [q[0], q[1]]));
+      src = { loops, holes: holesOf(near), bounds: { min: [bb.min[0], bb.min[1]], max: [bb.max[0], bb.max[1]] } };
+      top = bb.max[2] + (p.top || 0);
+      entry.solidHeight = bb.max[2] - bb.min[2];
+    }
+    const r = camPath({ ...p, top }, src);
+    entry.path = r.moves;
+    entry.stats = r.stats;
+    entry.matrix = matrix;
+    entry.holes = src.holes.length;
+  }
+
   sketchProfile(id) {
     const s = this.get(id);
     const e2 = this.cache.get(id);
-    if (s && s.type === 'Part::Boolean' && e2?.profile) return { loops: e2.profile.loops, matrix: e2.profile.matrix, sketch: s };
+    if (s && (s.type === 'Part::Boolean' || s.type === 'Draft::Drawing') && e2?.profile) return { loops: e2.profile.loops, matrix: e2.profile.matrix, sketch: s };
+    if (s && s.type === 'Draft::Drawing') throw new Error(`${s.name} : ${e2?.error || 'aucun contour fermé (calques de géométrie en trait continu)'}`);
     if (s && s.type === 'Part::Boolean') throw new Error(`« ${s.name} » n'est pas une forme 2D${e2?.error ? ' : ' + e2.error : ''}`);
     if (!s || s.type !== 'Sketcher::Sketch') throw new Error('Esquisse manquante');
     const { loops, error } = sketchLoops(s.props);
@@ -464,6 +541,16 @@ export class Doc {
       case 'PartDesign::Body': this.buildBody(o, entry); if (entry.shape && p.placement) entry.shape = place(entry.shape); break;
       case 'Mesh::Import': this.buildMesh(o, entry); break;
       case 'App::Group': break;
+      case 'Draft::Drawing': {
+        const dd = p.data || {};
+        const sc = dd.dim?.scale || 1;
+        const r = profileLoops(dd.entities || [], dd.layers || []);
+        entry.count = (dd.entities || []).length;
+        entry.openChains = r.open;
+        if (r.loops.length) entry.profile = { loops: r.loops.map((l) => l.map(([x, y]) => [x / sc, y / sc])), matrix: sketchMatrix(p.support) };
+        break;
+      }
+      case 'CAM::Op': this.buildCam(o, entry); break;
       case 'Part::Tenon': {
         if (p.piece == null || p.other == null || p.piece === p.other) throw new Error('Choisir la pièce à tenon et la pièce à mortaise');
         const r = tenonMortise(this.shapeOf(p.piece), this.shapeOf(p.other), this.entryMesh(p.piece), this.entryMesh(p.other), p);

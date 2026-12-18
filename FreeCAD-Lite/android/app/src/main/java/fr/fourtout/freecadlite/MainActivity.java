@@ -239,12 +239,14 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         web.evaluateJavascript("(window.fcBack ? fcBack() : false)", value -> {
-            if (!"true".equals(value)) finish();
+            if (!"true".equals(value)) web.evaluateJavascript("window.fcFlush && fcFlush()", v -> finish());
         });
     }
 
     @Override
     protected void onPause() {
+        // Le travail en cours est sauvegardé tout de suite quand l'application passe en arrière-plan.
+        web.evaluateJavascript("window.fcFlush && fcFlush()", null);
         super.onPause();
         web.onPause();
     }

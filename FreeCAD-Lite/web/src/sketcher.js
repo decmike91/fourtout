@@ -179,6 +179,11 @@ export class SketchEditor {
     c.addEventListener('pointermove', (e) => this.onMove(e));
     c.addEventListener('pointerup', (e) => this.onUp(e));
     c.addEventListener('pointercancel', (e) => { this.pointers.delete(e.pointerId); this.gesture = null; this.render(); });
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    let lp = 0;
+    c.addEventListener('pointerdown', (e) => { clearTimeout(lp); if (e.pointerType !== 'mouse' && this.tool === 'select') { const x = e.clientX, y = e.clientY; lp = setTimeout(() => { if (this.gesture && !this.gesture.moved && this.gesture.type !== 'drag') { this.gesture = null; this.host.contextMenu?.(x, y); } }, 600); } });
+    c.addEventListener('pointerup', () => clearTimeout(lp));
+    c.addEventListener('pointermove', () => { if (this.gesture?.moved) clearTimeout(lp); });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       const [sx, sy] = this.local(e);
@@ -197,6 +202,12 @@ export class SketchEditor {
   onDown(e) {
     this.canvas.setPointerCapture?.(e.pointerId);
     const p = this.local(e);
+    // Souris : bouton secondaire = menu (sans déplacement) ou déplacement de la vue ; bouton du milieu = déplacement.
+    if (e.pointerType === 'mouse' && e.button !== (this.hand === 'left' ? 2 : 0)) {
+      this.pointers.set(e.pointerId, p);
+      this.gesture = { type: 'mpan', start: p, last: p, button: e.button, moved: false, cx: e.clientX, cy: e.clientY };
+      return;
+    }
     this.pointers.set(e.pointerId, p);
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()];
@@ -229,6 +240,12 @@ export class SketchEditor {
     this.pointers.set(e.pointerId, p);
     const g = this.gesture;
     if (!g) return;
+    if (g.type === 'mpan') {
+      if (Math.hypot(p[0] - g.start[0], p[1] - g.start[1]) > 5) g.moved = true;
+      this.view.ox += p[0] - g.last[0]; this.view.oy += p[1] - g.last[1]; g.last = p;
+      this.render();
+      return;
+    }
     if (g.type === 'pinch') {
       if (this.pointers.size < 2) return;
       const [a, b] = [...this.pointers.values()];
@@ -271,6 +288,7 @@ export class SketchEditor {
     if (!g) return;
     if (g.type === 'pinch') { if (this.pointers.size === 0) this.gesture = null; return; }
     this.gesture = null;
+    if (g.type === 'mpan') { if (!g.moved && g.button !== 1) this.host.contextMenu?.(g.cx, g.cy); return; }
     if (g.type === 'drag') {
       if (g.began) { this.resolve(); this.host.changed(); }
       else this.tapSelect(p);

@@ -16,8 +16,11 @@ import { arrangeTargets, align as alignObjs, distribute, sameRotation, thickness
 import { exampleFlange, exampleBooleans } from './examples.js';
 import { WASM_B64 } from './wasm-inline.js';
 import { D, desktopOpen, desktopSave, updateDialog } from './desktop.js';
+import { DraftUI } from './draftui.js';
+import * as DR from './draft.js';
+import { toGcode, CAM_KINDS, CAM_DEFAULTS } from './cam.js';
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -32,8 +35,20 @@ const el = (tag, attrs = {}, ...kids) => {
 };
 
 const doc = new Doc();
+const is2D = (o) => !!o && (o.type === 'Sketcher::Sketch' || o.type === 'Draft::Drawing');
+const fmtMin = (m) => (m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}`);
+const fileBase = (n) => String(n || 'dessin').replace(/[^\p{L}\p{N} _.-]+/gu, '_').trim() || 'dessin';
+// ---------- Réglages (page Configuration) ----------
+const SETTINGS_DEF = { startup: 'last', closeSave: 'ask', hand: 'right' };
+const settings = Object.assign({}, SETTINGS_DEF);
+try { Object.assign(settings, JSON.parse(localStorage.getItem('fclite.settings') || '{}')); } catch (e) { /* */ }
+function saveSettings() { try { localStorage.setItem('fclite.settings', JSON.stringify(settings)); } catch (e) { /* */ } applySettings(); }
+function applySettings() {
+  viewer?.setHand?.(settings.hand);
+  if (editor) editor.hand = settings.hand;
+}
 const state = { wb: 'partdesign', sel: null, sels: [], multi: false, gizmo: null, filter: '', history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
-let viewer, editor;
+let viewer, editor, draft;
 
 // ---------- Messages ----------
 let toastTimer;
@@ -121,12 +136,17 @@ async function saveFile(name, mime, data, path) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
   toast('Fichier enregistré : ' + name);
 }
-window.fcFileSaved = (ok, name) => toast(ok ? 'Fichier enregistré : ' + name : 'Enregistrement annulé', !ok);
+window.fcFileSaved = (ok, name) => {
+  if (ok && pendingSavedHash && /\.fcl$/i.test(name || '')) { savedHash = pendingSavedHash; updateTitle(); }
+  pendingSavedHash = null;
+  toast(ok ? 'Fichier enregistré : ' + name : 'Enregistrement annulé', !ok);
+};
 
 const MESH_EXT = /\.(obj|glb|gltf)$/i;
 
 // Ouvre un fichier : document .fcl, ou maillage .obj / .glb / .gltf (nouveau document ou import dans le document courant).
 function handleFile(name, buffer, opts = {}) {
+  if (/\.dxf$/i.test(name)) { try { loadDXF(name, buffer, opts.drawing ?? null); } catch (e) { toast('DXF illisible : ' + e.message, true); } return; }
   const into = !!opts.into;
   try {
     const u8 = new Uint8Array(buffer);
@@ -139,6 +159,7 @@ function handleFile(name, buffer, opts = {}) {
     if (isDoc) {
       replaceDoc(new TextDecoder().decode(u8));
       state.filePath = opts.path || null;
+      state.markSaved = true;
       doc.data.name = name.replace(/\.(fcl|json)$/i, '');
       state.sel = null;
       refresh(true);
@@ -206,14 +227,34 @@ function pickFile(accept, opts) {
 async function desktopPick(kind, opts) {
   try { const f = await desktopOpen(kind); if (f) handleFile(f.name, f.buffer, { ...opts, path: f.path }); } catch (e) { toast('Ouverture impossible : ' + e.message, true); }
 }
-const openFile = () => (D ? desktopPick('open', {}) : pickFile('.fcl,.json,.obj,.glb,.gltf,application/json,model/gltf-binary,model/obj,text/plain,application/octet-stream'));
+const openFile = () => (D ? desktopPick('open', {}) : pickFile('.fcl,.json,.obj,.glb,.gltf,.dxf,application/json,model/gltf-binary,model/obj,text/plain,application/octet-stream'));
 const importMesh = () => (D ? desktopPick('mesh', { into: true }) : pickFile('.obj,.glb,.gltf,model/gltf-binary,model/obj,application/octet-stream', { into: true }));
 
 // Enregistrer le document (.fcl) : au même endroit sur ordinateur, « sous » pour choisir.
 async function saveDocument(as = false) {
+  const sig = docHash();
+  if (!D && window.AndroidBridge) pendingSavedHash = sig;
   const r = await saveFile(safeName() + '.fcl', 'application/json', doc.serialize(true), as ? null : state.filePath);
-  if (D && r) { state.filePath = r.path; const n = r.name.replace(/\.fcl$/i, ''); if (n && n !== doc.data.name) { doc.data.name = n; refresh(); } }
+  if (D && r) {
+    state.filePath = r.path;
+    const n = r.name.replace(/\.fcl$/i, '');
+    if (n && n !== doc.data.name) doc.data.name = n;
+    savedHash = docHash();
+    refresh();
+  } else if (!D && !window.AndroidBridge) { savedHash = sig; updateTitle(); }
+  return r;
 }
+
+// ---------- Modifications non enregistrées ----------
+let savedHash = null, pendingSavedHash = null;
+function docHash() {
+  const t = doc.snapshot();
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (Math.imul(h, 31) + t.charCodeAt(i)) | 0;
+  return t.length + ':' + h;
+}
+const isDirty = () => savedHash !== docHash();
+function markSaved() { savedHash = docHash(); updateTitle(); }
 
 window.fcOpenFailed = () => toast('Impossible de lire ce fichier (illisible ou plus de 80 Mo).', true);
 // Fichier transmis par Android (« Ouvrir avec » / « Partager »).
@@ -260,14 +301,20 @@ async function idbSet(k, v) { const db = await idb(); return new Promise((res, r
 async function idbGet(k) { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
 
 let saveTimer;
+function sessionInfo() { return JSON.stringify({ filePath: state.filePath || null, savedHash, wb: state.wb, at: Date.now() }); }
+async function writeAutosave() {
+  const data = doc.serialize();
+  try { localStorage.setItem('fclite.session', sessionInfo()); } catch (e) { /* */ }
+  try { await idbSet('autosave', data); try { localStorage.removeItem('fclite.autosave'); } catch (e) { /* */ } return; } catch (e) { /* repli */ }
+  try { localStorage.setItem('fclite.autosave', data); } catch (e) { /* stockage plein ou indisponible */ }
+}
 function autosave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    const data = doc.serialize();
-    try { await idbSet('autosave', data); try { localStorage.removeItem('fclite.autosave'); } catch (e) { /* */ } return; } catch (e) { /* repli */ }
-    try { localStorage.setItem('fclite.autosave', data); } catch (e) { /* stockage plein ou indisponible */ }
-  }, 500);
+  saveTimer = setTimeout(writeAutosave, 500);
 }
+// Enregistrement immédiat (fermeture de la fenêtre, mise en arrière-plan sur Android).
+async function flushSave() { clearTimeout(saveTimer); if (window.fcReady) await writeAutosave(); return true; }
+window.fcFlush = () => flushSave();
 
 // ---------- Sélection ----------
 function displayIdOf(id) {
@@ -275,7 +322,7 @@ function displayIdOf(id) {
   if (b) return b.id;
   let cur = id;
   for (let guard = 0; guard < 50; guard++) {
-    const parent = doc.objects.find((o) => o.type !== 'Sketcher::Sketch' && o.type !== 'App::Group' && doc.childrenOf(o).includes(cur) && doc.get(cur)?.type !== 'Sketcher::Sketch');
+    const parent = doc.objects.find((o) => o.type !== 'Sketcher::Sketch' && o.type !== 'App::Group' && doc.childrenOf(o).includes(cur) && !is2D(doc.get(cur)));
     if (!parent) break;
     cur = parent.id;
   }
@@ -289,7 +336,7 @@ function setSelection(ids) {
 }
 
 function viewIds() {
-  return state.sels.map((id) => (doc.get(id)?.type === 'Sketcher::Sketch' ? id : displayIdOf(id)));
+  return state.sels.map((id) => (is2D(doc.get(id)) || doc.get(id)?.type === 'CAM::Op' ? id : displayIdOf(id)));
 }
 
 function select(id, { fromView = false } = {}) {
@@ -449,6 +496,7 @@ function refresh(fit = false) {
   renderTree();
   renderProps();
   updateStatus();
+  if (state.markSaved) { state.markSaved = false; savedHash = docHash(); }
   updateUndo();
   autosave();
 }
@@ -514,15 +562,17 @@ function updateViewer(fit) {
   for (const o of doc.objects) {
     const e = doc.cache.get(o.id);
     if (o.type === 'Part::Boolean' && e?.profile && o.visible && !doc.consumed(o.id)) sketches.push({ id: o.id, ...profileDisplay(e.profile) });
+    if (o.type === 'Draft::Drawing' && o.visible) sketches.push({ id: o.id, ...drawingSegments(o) });
   }
-  viewer.setContent(shapes, sketches);
+  const paths = doc.objects.filter((o) => o.type === 'CAM::Op' && o.visible && doc.cache.get(o.id)?.path).map((o) => camDisplay(o));
+  viewer.setContent(shapes, sketches, paths);
   viewer.setSelection(viewIds());
   if (fit) viewer.fit();
   updateGizmo();
 }
 
 function updateTitle() {
-  document.title = `${doc.data.name || 'Sans nom'}${state.filePath ? ' — ' + state.filePath : ''} — FreeCAD Lite`;
+  document.title = `${isDirty() ? '• ' : ''}${doc.data.name || 'Sans nom'}${state.filePath ? ' — ' + state.filePath : ''} — FreeCAD Lite`;
 }
 
 function updateUndo() {
@@ -538,9 +588,11 @@ const TYPE_ICON = {
   'PartDesign::Body': 'body', 'PartDesign::Pad': 'pad', 'PartDesign::Pocket': 'pocket', 'PartDesign::Revolution': 'pdrevolution',
   'PartDesign::Groove': 'groove', 'PartDesign::Additive': 'addprim', 'PartDesign::Subtractive': 'subprim',
   'Part::Tenon': 'tenon', 'Part::Mortise': 'mortise', 'Part::Thread': 'thread',
+  'Draft::Drawing': 'drawing', 'CAM::Op': 'cam',
   'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat', 'Mesh::Import': 'meshimp',
 };
-const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common', xor: 'xor' }[o.props.op]) : TYPE_ICON[o.type]);
+const CAM_ICON = { contour: 'contour', pocket: 'pocket2', drill: 'drill', face: 'facing' };
+const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'CAM::Op' ? CAM_ICON[o.props.kind] || 'cam' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common', xor: 'xor' }[o.props.op]) : TYPE_ICON[o.type]);
 
 function renderTree() {
   const host = $('#tree');
@@ -578,7 +630,13 @@ function renderTree() {
       },
     });
     const chevron = isGroup ? el('button', { class: 'chev' + (o.props.open ? ' open' : ''), title: 'Déplier / replier', onclick: (ev) => { ev.stopPropagation(); o.props.open = !o.props.open; renderTree(); } }, '▸') : null;
-    const r = el('div', { class: cls.join(' '), style: `padding-left:${(isGroup ? 0 : 8) + depth * 16}px`, onclick: () => select(o.id), ondblclick: () => editObject(o.id) },
+    const r = el('div', {
+      class: cls.join(' '), style: `padding-left:${(isGroup ? 0 : 8) + depth * 16}px`,
+      onclick: () => { if (r._long) { r._long = false; return; } select(o.id); }, ondblclick: () => editObject(o.id),
+      oncontextmenu: (ev) => { ev.preventDefault(); contextMenuFor(o.id, ev.clientX, ev.clientY); },
+      onpointerdown: (ev) => { if (ev.pointerType === 'mouse') return; clearTimeout(r._t); r._t = setTimeout(() => { r._long = true; contextMenuFor(o.id, ev.clientX, ev.clientY); }, 550); },
+      onpointerup: () => clearTimeout(r._t), onpointercancel: () => clearTimeout(r._t), onpointermove: () => clearTimeout(r._t),
+    },
       chevron,
       el('span', { class: 'ico', html: icon(typeIcon(o)) }),
       el('span', { class: 'name' }, o.name),
@@ -587,6 +645,8 @@ function renderTree() {
       e?.error ? el('span', { class: 'tag err', title: e.error, html: icon('warn') }) : null,
       e?.mesh ? el('span', { class: 'tag', title: e.warning }, 'ouvert') : null,
       o.type === 'Sketcher::Sketch' && e && !e.error ? el('span', { class: 'tag ' + (e.dof === 0 ? 'ok' : '') }, e.dof === 0 ? '✓' : `${e.dof} ddl`) : null,
+      o.type === 'Draft::Drawing' && e ? el('span', { class: 'tag', title: 'éléments' }, String(e.count || 0)) : null,
+      o.type === 'CAM::Op' && e?.stats ? el('span', { class: 'tag', title: 'durée estimée' }, fmtMin(e.stats.minutes)) : null,
       eyeBtn,
     );
     host.append(r);
@@ -621,7 +681,7 @@ function shapeCandidates(self) {
 function sketchCandidates(self) {
   const body = doc.bodyOf(self.id);
   const list = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && (body ? body.props.features.includes(o.id) : !doc.bodyOf(o.id) || true));
-  if (!body) list.push(...doc.objects.filter((o) => o.type === 'Part::Boolean' && o.id !== self.id && doc.cache.get(o.id)?.profile));
+  if (!body) list.push(...doc.objects.filter((o) => (o.type === 'Part::Boolean' || o.type === 'Draft::Drawing') && o.id !== self.id && doc.cache.get(o.id)?.profile));
   return list;
 }
 
@@ -661,6 +721,15 @@ function buildForm(o, onChange) {
       if (f.k === 'clearance' && k !== 'nut' && k !== 'tap') continue;
     }
     if (o.type === 'Part::Tenon' && f.k === 'length' && o.props.through) continue;
+    if (o.type === 'CAM::Op') {
+      const k = o.props.kind;
+      if (f.k === 'side' && k !== 'contour') continue;
+      if (['tabs', 'tabW', 'tabH'].includes(f.k) && (k !== 'contour' || (f.k !== 'tabs' && !o.props.tabs))) continue;
+      if (f.k === 'stepover' && k !== 'pocket' && k !== 'face') continue;
+      if ((f.k === 'finish' || f.k === 'climb') && (k === 'drill' || k === 'face')) continue;
+      if (f.k === 'peck' && k !== 'drill') continue;
+      if (f.k === 'stepDown' && k === 'drill') continue;
+    }
     if (o.type === 'PartDesign::Pocket' && f.k === 'length' && o.props.mode === 'through') continue;
     const val = getProp(o, f.k);
     if (f.type === 'num' || f.type === 'int') {
@@ -679,6 +748,12 @@ function buildForm(o, onChange) {
       inp.checked = !!val;
       inp.addEventListener('change', () => apply(f.k, inp.checked));
       form.append(el('label', { class: 'field check' }, inp, el('span', {}, label)));
+    } else if (f.type === 'camsrc') {
+      const cands = doc.objects.filter((x) => x.id !== o.id && x.type !== 'CAM::Op' && x.type !== 'App::Group' && (is2D(x) || doc.cache.get(x.id)?.profile || (doc.cache.get(x.id)?.shape && !doc.consumed(x.id) && !doc.bodyOf(x.id))));
+      const sel = el('select', {}, el('option', { value: '' }, '— choisir —'), ...cands.map((x) => el('option', { value: String(x.id) }, `${x.name} (${is2D(x) || doc.cache.get(x.id)?.profile ? '2D' : 'solide'})`)));
+      sel.value = val == null ? '' : String(val);
+      sel.addEventListener('change', () => apply(f.k, sel.value === '' ? null : Number(sel.value)));
+      form.append(el('label', { class: 'field' }, el('span', {}, label), sel));
     } else if (f.type === 'select' || f.type === 'sketch' || f.type === 'shape' || f.type === 'feature') {
       let opts;
       if (f.type === 'select') opts = f.options.filter((x) => !(o.type === 'Sketcher::Sketch' && x[0] === 'face' && o.props.support?.mode !== 'face'));
@@ -760,19 +835,27 @@ function renderProps() {
   host.append(buildForm(o, (k) => {
     if (first) { /* point de reprise pour annuler */ }
     first = false;
-    if (['shape', 'mode', 'support.mode', 'kind', 'size', 'diameter', 'pitch', 'through'].includes(k)) renderProps();
+    if (['shape', 'mode', 'support.mode', 'kind', 'size', 'diameter', 'pitch', 'through', 'tabs'].includes(k)) renderProps();
     refresh();
   }));
   // Le point de reprise est pris au premier focus d'un champ.
   host.querySelectorAll('input,select').forEach((i) => i.addEventListener('focus', () => { if (!host._cp) { doc.checkpoint(); host._cp = true; updateUndo(); } }, { once: true }));
-  if (o.type !== 'Sketcher::Sketch' && !doc.bodyOf(o.id)) {
+  if (!is2D(o) && o.type !== 'CAM::Op' && !doc.bodyOf(o.id)) {
     const col = el('input', { type: 'color', value: o.props.color || '#cccccc' });
     col.addEventListener('change', () => { doc.checkpoint(); o.props.color = col.value; refresh(); });
     host.append(el('div', { class: 'form' }, el('label', { class: 'field colorline' }, el('span', {}, 'Couleur'), col)));
   }
   const acts = el('div', { class: 'actions' });
   if (o.type === 'Sketcher::Sketch') acts.append(btn('editsketch', 'Éditer l\'esquisse', () => openSketch(o.id), 'primary'));
-  else if (SCHEMAS[o.type]?.length) acts.append(btn('editsketch', 'Modifier…', () => editObject(o.id)));
+  else if (o.type === 'Draft::Drawing') {
+    acts.append(btn('drawing', 'Éditer le dessin', () => openDrawing(o.id), 'primary'));
+    acts.append(btn('dxfout', 'Exporter DXF', () => saveFile(fileBase(o.name) + '.dxf', 'application/dxf', DR.toDXF(o.props.data))));
+    acts.append(btn('dxfout', 'Exporter SVG', () => saveFile(fileBase(o.name) + '.svg', 'image/svg+xml', DR.toSVG(o.props.data))));
+  } else if (o.type === 'CAM::Op') {
+    acts.append(btn('play', 'Simuler', () => camSimulate([o.id]), 'primary'));
+    acts.append(btn('gcode', 'G-code…', () => camExport([o.id])));
+  }
+  if (o.type === 'Draft::Drawing' || o.type === 'Sketcher::Sketch') { /* rien de plus */ } else if (SCHEMAS[o.type]?.length) acts.append(btn('editsketch', 'Modifier…', () => editObject(o.id)));
   const body = doc.bodyOf(o.id);
   if (body && o.type !== 'Sketcher::Sketch' && body.props.tip !== o.id) acts.append(btn('tip', 'Fonction résultante', () => { doc.checkpoint(); body.props.tip = o.id; refresh(); }));
   if (o.type === 'PartDesign::Body' && doc.data.activeBody !== o.id) acts.append(btn('body', 'Activer', () => { doc.data.activeBody = o.id; renderTree(); renderProps(); }));
@@ -824,10 +907,7 @@ function renderMultiProps(host) {
   acts.append(btn('thickness', 'Épaisseur…', thicknessDialog));
   if (state.sels.length === 2) acts.append(btn('tenon', 'Tenon-mortaise', tenonMortiseTool));
   acts.append(btn('eyeoff', 'Masquer', () => { doc.checkpoint(); for (const id of state.sels) doc.get(id).visible = false; setSelection([]); refresh(); }));
-  acts.append(btn('trash', 'Supprimer', async () => {
-    if (!(await confirmBox('Supprimer', `Supprimer ${state.sels.length} objets ?`, 'Supprimer'))) return;
-    doc.checkpoint(); for (const id of [...state.sels]) doc.remove(id); setSelection([]); refresh();
-  }, 'danger'));
+  acts.append(btn('trash', 'Supprimer', () => deleteObjects([...state.sels]), 'danger'));
   host.append(acts);
 }
 
@@ -933,28 +1013,43 @@ function editObject(id) {
   const o = doc.get(id);
   if (!o) return;
   if (o.type === 'Sketcher::Sketch') { openSketch(id); return; }
+  if (o.type === 'Draft::Drawing') { openDrawing(id); return; }
   if (!SCHEMAS[o.type]?.length) return;
   taskDialog(o);
 }
 
-async function deleteObject(id) {
-  const o = doc.get(id);
-  if (!o) return;
-  const users = doc.objects.filter((x) => x.id !== id && doc.deps(x).includes(id) && x.type !== 'PartDesign::Body');
-  let msg = `Supprimer « ${o.name} » ?`;
-  if (o.type === 'PartDesign::Body') msg += ' Toutes ses fonctions et esquisses seront supprimées.';
-  if (users.length) msg += ` Il est utilisé par : ${users.map((u) => u.name).join(', ')}.`;
-  if (!(await confirmBox('Supprimer', msg, 'Supprimer'))) return;
-  doc.checkpoint();
-  doc.remove(id);
-  state.sel = null;
-  refresh();
+// Suppression d'un ou plusieurs objets, avec ou sans les objets qui en dépendent.
+async function deleteObjects(idsIn) {
+  const ids = (idsIn || []).filter((id) => doc.get(id));
+  if (!ids.length) { toast('Sélectionnez d\'abord ce qu\'il faut supprimer.', true); return; }
+  const deps = [...new Set(ids.flatMap((id) => doc.dependents(id)))].filter((id) => !ids.includes(id));
+  const names = ids.map((id) => doc.get(id).name);
+  const body = el('div', {},
+    el('p', {}, ids.length === 1 ? `Supprimer « ${names[0]} » ?` : `Supprimer ${ids.length} objets : ${names.slice(0, 8).join(', ')}${names.length > 8 ? '…' : ''} ?`),
+    ids.some((id) => doc.get(id).type === 'PartDesign::Body') ? el('p', { class: 'hint' }, 'Un corps est supprimé avec toutes ses fonctions et esquisses.') : null,
+    ids.some((id) => doc.get(id).type === 'App::Group') ? el('p', { class: 'hint' }, 'Supprimer un groupe garde ses pièces.') : null,
+    deps.length ? el('p', { class: 'hint' }, `Utilisé par : ${deps.map((d) => doc.get(d).name).join(', ')}. Vous pouvez les supprimer aussi, ou les garder (ils passeront en erreur).`) : null,
+    el('p', { class: 'hint' }, 'Annuler (flèche en haut, Ctrl+Z) récupère tout.'));
+  const go = (withDeps) => {
+    closeDialog();
+    doc.checkpoint();
+    const gone = doc.removeMany(ids, withDeps);
+    setSelection([]);
+    refresh();
+    toast(`${gone.length} objet(s) supprimé(s).`);
+  };
+  const buttons = [{ label: 'Annuler', action: closeDialog }];
+  if (deps.length) buttons.push({ label: 'Garder les dépendants', action: () => go(false) }, { label: `Tout supprimer (${ids.length + deps.length})`, danger: true, action: () => go(true) });
+  else buttons.push({ label: 'Supprimer', danger: true, action: () => go(false) });
+  openDialog({ title: 'Supprimer', body, buttons });
 }
+const deleteObject = (id) => deleteObjects([id]);
+const deleteSelection = () => deleteObjects(state.sels.length ? state.sels : state.sel != null ? [state.sel] : []);
 
 function pickSketch({ inBody = null } = {}) {
   const sel = doc.get(state.sel);
   if (sel?.type === 'Sketcher::Sketch' && (!inBody || inBody.props.features.includes(sel.id))) return sel.id;
-  if (!inBody && sel?.type === 'Part::Boolean' && doc.cache.get(sel.id)?.profile) return sel.id;
+  if (!inBody && (sel?.type === 'Part::Boolean' || sel?.type === 'Draft::Drawing') && doc.cache.get(sel.id)?.profile) return sel.id;
   const used = new Set(doc.objects.map((o) => o.props.sketch).filter((x) => x != null));
   const pool = inBody ? inBody.props.features.map((i) => doc.get(i)).filter((o) => o?.type === 'Sketcher::Sketch') : doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && !doc.bodyOf(o.id));
   const free = pool.filter((o) => !used.has(o.id));
@@ -1047,11 +1142,11 @@ function threadTool() {
 }
 
 // Objets utilisables dans un booléen : solides, surfaces ouvertes, esquisses et formes 2D.
-const isOperand = (o) => o && !['App::Group', 'PartDesign::Body'].includes(o.type) && (o.type === 'Sketcher::Sketch' || !doc.bodyOf(o.id)) && !doc.consumed(o.id);
-const operandId = (id) => (doc.get(id)?.type === 'Sketcher::Sketch' ? id : displayIdOf(id));
+const isOperand = (o) => o && !['App::Group', 'PartDesign::Body', 'CAM::Op'].includes(o.type) && (is2D(o) || !doc.bodyOf(o.id)) && !doc.consumed(o.id);
+const operandId = (id) => (is2D(doc.get(id)) ? id : displayIdOf(id));
 
 function partBoolean(op) {
-  const pool = doc.objects.filter((o) => isOperand(o) && (o.type === 'Sketcher::Sketch' ? o.visible : true));
+  const pool = doc.objects.filter((o) => isOperand(o) && (is2D(o) ? o.visible : true));
   let ids = state.sels.map(operandId).filter((id, i, a) => a.indexOf(id) === i && isOperand(doc.get(id)));
   if (ids.length < 2) {
     const hist = state.history.map(operandId).filter((id, i, a) => a.indexOf(id) === i && isOperand(doc.get(id)));
@@ -1059,13 +1154,13 @@ function partBoolean(op) {
   }
   if (ids.length < 2) { toast('Il faut deux objets : sélectionnez-les (mode Multiple), ou touchez-les l\'un après l\'autre.', true); return; }
   const [base, ...tools] = ids;
-  const flat = ids.map((id) => doc.get(id)).filter((o) => o.type === 'Sketcher::Sketch' || doc.cache.get(o.id)?.profile);
+  const flat = ids.map((id) => doc.get(id)).filter((o) => is2D(o) || doc.cache.get(o.id)?.profile);
   if (flat.length && flat.length !== ids.length) { toast('Combinez des esquisses entre elles, ou des volumes et surfaces entre eux (extrudez d\'abord l\'esquisse).', true); return; }
   const keepMulti = state.multi;
   state.multi = false;
   const made = create('Part::Boolean', { op, base, tools, color: doc.get(base)?.props.color }, { name: BOOL_NAMES[op], dialog: ids.length === 2 && !keepMulti });
   // Les esquisses utilisées sont masquées, comme dans FreeCAD.
-  for (const id of ids) { const x = doc.get(id); if (x?.type === 'Sketcher::Sketch') x.visible = false; }
+  for (const id of ids) { const x = doc.get(id); if (is2D(x)) x.visible = false; }
   doc.joinGroupOf(base, made.id);
   refresh();
   state.multi = keepMulti;
@@ -1322,6 +1417,7 @@ function toolbarItems() {
     { ic: 'stretch', label: 'Étirer', on: state.gizmo === 'scale', action: () => setGizmo('scale') },
     { ic: 'duplicate', label: 'Dupliquer', action: duplicateSelected },
     { ic: 'decompose', label: 'Décomposer', action: decomposeSelected },
+    { ic: 'trash', label: 'Supprimer', action: deleteSelection },
   ];
   const ARRANGE = [
     { ic: 'align', label: 'Aligner', action: alignDialog },
@@ -1342,18 +1438,41 @@ function toolbarItems() {
       BOOL_TOOLS,
     ];
   }
+  if (state.wb === 'draft') {
+    const selDrawing = () => { const o = doc.get(state.sel); if (o?.type === 'Draft::Drawing') return o; const all = doc.objects.filter((x) => x.type === 'Draft::Drawing'); return all.length === 1 ? all[0] : null; };
+    return [
+      [{ ic: 'newdrawing', label: 'Nouveau dessin', action: newDrawingDialog },
+        { ic: 'drawing', label: 'Éditer', action: () => { const o = selDrawing(); if (o) openDrawing(o.id); else toast('Sélectionnez un dessin.', true); } },
+        { ic: 'views', label: 'Mise en plan', action: viewsDialog },
+        { ic: 'dxfin', label: 'Importer DXF', action: () => importDXF(null) },
+        { ic: 'dxfout', label: 'Exporter DXF', action: () => { const o = selDrawing(); if (o) saveFile(fileBase(o.name) + '.dxf', 'application/dxf', DR.toDXF(o.props.data)); else toast('Sélectionnez un dessin.', true); } }],
+      [{ ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, { ic: 'trash', label: 'Supprimer', action: deleteSelection }],
+      [{ ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') }],
+      BOOL_TOOLS,
+    ];
+  }
+  if (state.wb === 'cam') {
+    return [
+      [{ ic: 'contour', label: 'Contournage', action: () => camOp('contour') }, { ic: 'pocket2', label: 'Poche', action: () => camOp('pocket') },
+        { ic: 'drill', label: 'Perçage', action: () => camOp('drill') }, { ic: 'facing', label: 'Surfaçage', action: () => camOp('face') }],
+      [{ ic: 'play', label: 'Simuler', action: () => camSimulate(state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')) },
+        { ic: 'gcode', label: 'G-code', action: () => camExport(state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')) }],
+      [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'newdrawing', label: 'Dessin', action: newDrawingDialog },
+        { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, { ic: 'trash', label: 'Supprimer', action: deleteSelection }],
+    ];
+  }
   if (state.wb === 'sketcher') {
     return [
       [{ ic: 'newsketch', label: 'Nouvelle esquisse', action: newSketch },
         { ic: 'editsketch', label: 'Éditer', action: () => { const o = doc.get(state.sel); if (o?.type === 'Sketcher::Sketch') openSketch(o.id); else toast('Sélectionnez une esquisse.', true); } },
-        { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }],
+        { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, { ic: 'trash', label: 'Supprimer', action: deleteSelection }],
       BOOL_TOOLS,
       [{ ic: 'extrude', label: 'Extrusion', action: () => partFromSketch('Part::Extrusion') }, { ic: 'revolve', label: 'Révolution', action: () => partFromSketch('Part::Revolution') }],
     ];
   }
   const body = (cb) => () => cb(activeBody(false));
   return [
-    [{ ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, ...ARRANGE, ...JOIN],
+    [{ ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, { ic: 'trash', label: 'Supprimer', action: deleteSelection }, ...ARRANGE, ...JOIN],
     [{ ic: 'body', label: 'Corps', action: () => { doc.checkpoint(); const b = doc.add('PartDesign::Body', { features: [], tip: null }, 'Corps'); doc.data.activeBody = b.id; state.sel = b.id; refresh(); toast('Corps créé et activé.'); } },
       { ic: 'newsketch', label: 'Esquisse', action: newSketch }],
     [{ ic: 'pad', label: 'Protrusion', action: () => pdSketchFeature('PartDesign::Pad') }, { ic: 'pdrevolution', label: 'Révolution', action: () => pdSketchFeature('PartDesign::Revolution') },
@@ -1384,8 +1503,8 @@ function buildToolbar() {
 // ---------- Menu ----------
 function openMenu() {
   const items = [
-    ['Nouveau document', async () => { if (await confirmBox('Nouveau', 'Fermer le document courant ? (pensez à l\'enregistrer)', 'Nouveau')) { leaveSketch(false); doc.load({ version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null }); state.sel = null; refresh(true); } }],
-    ['Ouvrir… (.fcl, .obj, .glb)', openFile],
+    ['Nouveau document', async () => { if (await confirmBox('Nouveau', 'Fermer le document courant ? (pensez à l\'enregistrer)', 'Nouveau')) { leaveSketch(false); doc.load({ version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null }); state.sel = null; state.filePath = null; state.markSaved = true; refresh(true); } }],
+    ['Ouvrir… (.fcl, .obj, .glb, .dxf)', openFile],
     ['Importer un maillage… (.obj, .glb)', importMesh],
     ...(D ? [['Enregistrer (Ctrl+S)', () => saveDocument(false)], ['Enregistrer sous… (.fcl)', () => saveDocument(true)]] : [['Enregistrer… (.fcl)', () => saveDocument(true)]]),
     ['Renommer le document', async () => { const n = await askText('Nom du document', doc.data.name); if (n) { doc.data.name = n; refresh(); } }],
@@ -1394,13 +1513,14 @@ function openMenu() {
     ['Exporter en GLB (glTF)', () => exportMesh('glb')],
     ['Exemple : bride (Part Design)', () => loadExample(exampleFlange(), 'partdesign')],
     ['Exemple : booléens (Part)', () => loadExample(exampleBooleans(), 'part')],
+    ['Configuration…', configDialog],
     ['Aide', showHelp],
     ...(D ? [
       ['Mise à jour…', () => updateDialog({ el, openDialog, closeDialog, toast })],
       ['Créer un raccourci sur le Bureau', async () => { const r = await D.shortcut(); toast(r.ok ? 'Raccourci créé sur le Bureau.' : (r.msg || 'Création du raccourci impossible.'), !r.ok); }],
       ['Ouvrir le dossier des données', () => D.openDataDir()],
     ] : []),
-    ['À propos', async () => openDialog({ title: 'FreeCAD Lite ' + VERSION, body: el('div', {}, el('p', {}, `Version allégée inspirée de FreeCAD pour ${D ? 'Windows' : 'Android et navigateur'} : ateliers Part, Part Design et Sketcher.`), D ? el('p', { class: 'hint' }, await D.info().then((i) => `Application ${i.version} · moteur Electron ${i.electron} · données : ${i.dataDir}`)) : null, el('p', {}, 'Moteur géométrique : Manifold (maillages exacts et robustes). Affichage : Three.js. Tout le calcul est fait sur l\'appareil.'), el('p', { class: 'hint' }, 'Projet indépendant, non affilié à l\'équipe FreeCAD.')), buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] })],
+    ['À propos', async () => openDialog({ title: 'FreeCAD Lite ' + VERSION, body: el('div', {}, el('p', {}, `Version allégée inspirée de FreeCAD pour ${D ? 'Windows' : 'Android et navigateur'} : ateliers Part, Part Design, Sketcher, Dessin (Draft) et Usinage (CAM).`), D ? el('p', { class: 'hint' }, await D.info().then((i) => `Application ${i.version} · moteur Electron ${i.electron} · données : ${i.dataDir}`)) : null, el('p', {}, 'Moteur géométrique : Manifold (maillages exacts et robustes). Affichage : Three.js. Tout le calcul est fait sur l\'appareil.'), el('p', { class: 'hint' }, 'Projet indépendant, non affilié à l\'équipe FreeCAD.')), buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] })],
   ];
   const m = $('#menu');
   const list = $('#menuList');
@@ -1446,6 +1566,11 @@ function showHelp() {
   <p><b>Tenon-mortaise</b> (atelier Part) : touchez la pièce qui portera le tenon, puis celle qui recevra la mortaise (elles doivent se toucher ou s'emboîter), puis Tenon-mortaise. Les cotes se calculent seules (épaisseur au tiers, largeur aux deux tiers, longueur aux deux tiers de la profondeur) et se règlent : tenon traversant, jeu, profondeur supplémentaire, décalages, cheville. Fonctionne aussi sur des pièces inclinées.</p>
   <p><b>Filetage</b> : vis à tête hexagonale, tige filetée, écrou ou trou taraudé, en M2 à M24 (pas ISO) ou sur mesure, pas à droite ou à gauche, avec un jeu pour l'impression 3D. Touchez d'abord une face d'une pièce pour y percer directement un trou taraudé. Les pièces filetées sur un même axe s'emboîtent toujours, quelle que soit leur hauteur.</p>
   <p><b>Gros modèles</b> : les pièces nommées sont rangées en groupes repliables (selon le début du nom, ex. AR6, quille) et une recherche apparaît en haut de l'arborescence. Un groupe sélectionné se déplace, tourne ou s'étire d'un seul geste ; « Sélectionner les pièces » le prépare pour une fusion ou une soustraction. Une surface ouverte (pont, bordé) devient un solide avec « Épaisseur » dans ses propriétés.</p>
+  <p><b>Supprimer</b> : bouton Supprimer, touche Suppr ou menu contextuel. Si d'autres objets en dépendent, choisissez de les garder (ils sont réparés quand c'est possible) ou de tout supprimer. Annuler (Ctrl+Z) rétablit.</p>
+  <p><b>Menu contextuel</b> : clic droit (ou appui long au doigt) sur une pièce, une ligne de l'arborescence ou le fond de la vue. Dans <i>Configuration</i> (menu ☰), choisissez droitier ou gaucher : les boutons de la souris sont alors inversés.</p>
+  <p><b>Reprise du travail</b> : le projet est sauvegardé en continu et rouvert tel quel au lancement suivant (réglable dans Configuration). Sur Windows, la fermeture de la fenêtre propose d'enregistrer le fichier s'il a été modifié.</p>
+  <p><b>Dessin (Draft)</b> : dessin industriel 2D à la manière d'AutoCAD. Tapez les commandes dans la ligne du bas (L ligne, PL polyligne, REC rectangle, C cercle, A arc, POL polygone, T texte, H hachures, DLI/DAL/DRA/DDI cotes, M déplacer, CO copier, RO rotation, SC échelle, MI miroir, O décaler, TR ajuster, EX prolonger, F raccord, CHA chanfrein, AR réseau, X décomposer, J joindre, E effacer, AIDE) ou utilisez les boutons. Coordonnées : <i>x,y</i>, <i>@dx,dy</i>, <i>@distance&lt;angle</i>, ou une distance seule dans la direction du curseur. Accrochages (F3) : extrémité, milieu, centre, quadrant, intersection, perpendiculaire ; Ortho (F8), grille (F7). Calques avec couleur, type de ligne (continu, caché, axe) et épaisseur ; cadre et cartouche A4 à A1 ; import et export DXF, export SVG. <i>Mise en plan</i> : vues de face, dessus, côtés et isométrique d'un solide, en projection européenne, avec arêtes cachées et axes. Les contours fermés d'un dessin s'extrudent ou se tournent comme une esquisse.</p>
+  <p><b>Usinage (CAM)</b> : sélectionnez une esquisse, un dessin, une forme 2D ou un solide, puis Contournage (extérieur, intérieur ou sur le trait, pattes de maintien), Poche (avec îlots), Perçage (centres des cercles, débourrage) ou Surfaçage. Réglez la fraise, les profondeurs, l'avance et la broche. <i>Simuler</i> fait suivre le parcours à la fraise ; <i>G-code</i> crée le programme (.nc, G21/G90, M3/M5, pause M0 au changement d'outil). Vérifiez toujours un programme à vide avant d'usiner.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
 }
@@ -1460,6 +1585,9 @@ function setWorkbench(wb) {
 window.fcBack = () => {
   if (!$('#menu').hidden) { $('#menu').hidden = true; return true; }
   if (dialogClose) { closeDialog(); return true; }
+  if ($('#ctxMenu') && !$('#ctxMenu').hidden) { $('#ctxMenu').hidden = true; return true; }
+  if (state.drafting) { if (draft.waiting || draft.sel.size) draft.cancel(true); else draft.close(); return true; }
+  if (camSim) { stopSim(); return true; }
   if (state.editing) {
     if (editor.draft) { editor.finishDraft(); editor.render(); return true; }
     if (editor.tool !== 'select') { editor.setTool('select'); buildToolbar(); return true; }
@@ -1468,6 +1596,449 @@ window.fcBack = () => {
   if (state.sel != null) { select(null); return true; }
   return false;
 };
+
+
+// ---------- Atelier Dessin (Draft) ----------
+function newDrawing(entities = null, { name = 'Dessin', scale = 1, support = { mode: 'XY', offset: 0 }, hidden = false, open = true } = {}) {
+  doc.checkpoint();
+  const data = DR.newDrawingData();
+  if (entities) { let id = 1; data.entities = entities.map((e) => ({ ...e, id: id++ })); data.nextId = id; }
+  data.dim.scale = scale;
+  const o = doc.add('Draft::Drawing', { data, support }, name);
+  if (hidden) o.visible = false;
+  setSelection([o.id]);
+  refresh();
+  if (open) openDrawing(o.id);
+  return o;
+}
+
+function newDrawingDialog() {
+  let plane = 'XY';
+  const opts = [['XY', 'Plan XY (dessus)'], ['XZ', 'Plan XZ (face)'], ['YZ', 'Plan YZ (côté)']];
+  const list = el('div', { class: 'plane-list' });
+  for (const [v, t] of opts) {
+    const b = el('button', { class: 'plane' + (v === plane ? ' on' : ''), onclick: () => { plane = v; list.querySelectorAll('.plane').forEach((x) => x.classList.toggle('on', x === b)); } }, t);
+    list.append(b);
+  }
+  const fmtSel = el('select', {}, el('option', { value: '' }, 'Sans cadre'), ...Object.keys(DR.SHEETS).map((k) => el('option', { value: k }, `Cadre ${k} paysage avec cartouche`)));
+  openDialog({
+    title: 'Nouveau dessin',
+    body: el('div', {}, list, el('label', { class: 'field' }, el('span', {}, 'Feuille'), fmtSel),
+      el('p', { class: 'hint' }, 'Dessin 2D façon AutoCAD : calques, accrochages, ligne de commande, cotes, hachures, DXF. Ses contours fermés peuvent être extrudés, tournés ou usinés.')),
+    buttons: [{ label: 'Annuler', action: closeDialog }, {
+      label: 'Créer', primary: true, action: () => {
+        closeDialog();
+        const ents = fmtSel.value ? DR.titleBlock(fmtSel.value, { titre: doc.data.name }) : null;
+        newDrawing(ents, { support: { mode: plane, offset: 0 } });
+      },
+    }],
+  });
+}
+
+function openDrawing(id) {
+  const o = doc.get(id);
+  if (!o || o.type !== 'Draft::Drawing') return;
+  if (state.editing) leaveSketch(false);
+  stopSim();
+  closeDialog();
+  $('#menu').hidden = true;
+  state.drafting = id;
+  setSelection([id]);
+  draft.open(id);
+}
+
+function closeDrawing() {
+  state.drafting = null;
+  refresh();
+  viewer.resize();
+}
+
+// Traits d'un dessin dans la vue 3D (sur son plan, à l'échelle réelle).
+function drawingSegments(o) {
+  const d = o.props.data || {};
+  const sc = d.dim?.scale || 1;
+  const m = sketchMatrix(o.props.support);
+  const lay = new Map((d.layers || []).map((l) => [l.name, l]));
+  const segs = [], cons = [];
+  const v = new Vector3();
+  let budget = 200000;
+  for (const e of d.entities || []) {
+    const L = lay.get(e.layer);
+    if (L?.visible === false || ['Cartouche', 'Textes', 'Cotes', 'Hachures'].includes(e.layer)) continue;
+    const lt = e.lt && e.lt !== 'bylayer' ? e.lt : L?.lt || 'continuous';
+    const arr = lt === 'continuous' ? segs : cons;
+    for (const pl of DR.tessellate(e)) {
+      const pts = e.closed || e.type === 'circle' ? pl.concat([pl[0]]) : pl;
+      for (let i = 0; i + 1 < pts.length && budget > 0; i++, budget--) {
+        v.set(pts[i][0] / sc, pts[i][1] / sc, 0).applyMatrix4(m); arr.push(v.x, v.y, v.z);
+        v.set(pts[i + 1][0] / sc, pts[i + 1][1] / sc, 0).applyMatrix4(m); arr.push(v.x, v.y, v.z);
+      }
+    }
+  }
+  return { segs: new Float32Array(segs), constr: new Float32Array(cons) };
+}
+
+async function viewsDialog() {
+  const shapes = doc.displayShapes();
+  if (!shapes.length) { toast('Aucun solide visible à mettre en plan.', true); return; }
+  const chosen = state.sels.map((i) => displayIdOf(i)).filter((i) => shapes.some((x) => x.id === i));
+  const list = chosen.length ? shapes.filter((x) => chosen.includes(x.id)) : shapes;
+  const checks = {};
+  const box = el('div', { class: 'checklist' });
+  for (const [k, t] of Object.entries(DR.VIEW_LABELS)) {
+    const cb = el('input', { type: 'checkbox' });
+    cb.checked = ['front', 'top', 'left', 'iso'].includes(k);
+    checks[k] = cb;
+    box.append(el('label', { class: 'field check' }, cb, el('span', {}, t)));
+  }
+  const fmtSel = el('select', {}, ...Object.keys(DR.SHEETS).map((k) => el('option', { value: k }, k + ' paysage')), el('option', { value: '' }, 'Sans cadre (échelle 1:1)'));
+  fmtSel.value = 'A3';
+  const scSel = el('select', {}, el('option', { value: 'auto' }, 'Automatique (la plus grande qui tient)'), ...DR.STD_SCALES.map((v) => el('option', { value: String(v) }, DR.scaleLabel(v))));
+  const hid = el('input', { type: 'checkbox' }); hid.checked = true;
+  const axes = el('input', { type: 'checkbox' }); axes.checked = true;
+  const titre = el('input', { type: 'text', value: list.length === 1 ? list[0].name : doc.data.name });
+  const auteur = el('input', { type: 'text', value: '' });
+  const mat = el('input', { type: 'text', value: '' });
+  const F = (l, i) => el('label', { class: 'field' }, el('span', {}, l), i);
+  openDialog({
+    title: 'Mise en plan : vues projetées',
+    body: el('div', {},
+      el('p', { class: 'hint' }, `${list.length} objet(s) : ${list.slice(0, 4).map((x) => x.name).join(', ')}${list.length > 4 ? '…' : ''}. Projection européenne : le dessus sous la face, la vue de gauche à droite.`),
+      el('div', { class: 'field' }, el('span', {}, 'Vues'), box), F('Format', fmtSel), F('Échelle', scSel),
+      el('label', { class: 'field check' }, hid, el('span', {}, 'Arêtes cachées en traits interrompus')),
+      el('label', { class: 'field check' }, axes, el('span', {}, 'Axes des trous et des cylindres')),
+      F('Titre', titre), F('Dessiné par', auteur), F('Matière', mat)),
+    buttons: [{ label: 'Annuler', action: closeDialog }, {
+      label: 'Créer la mise en plan', primary: true, action: () => {
+        const keys = Object.keys(checks).filter((k) => checks[k].checked);
+        if (!keys.length) { toast('Choisissez au moins une vue.', true); return; }
+        closeDialog();
+        toast('Calcul des vues…');
+        setTimeout(() => {
+          try {
+            const r = layoutViewsFor(list.map((x) => x.id), keys, { format: fmtSel.value, scale: scSel.value === 'auto' ? 'auto' : +scSel.value, hidden: hid.checked, axes: axes.checked, info: { titre: titre.value, auteur: auteur.value, matiere: mat.value } });
+            newDrawing(r.entities, { name: 'Mise en plan ' + (titre.value || ''), scale: r.scale, hidden: true });
+            draft.log(`Mise en plan à l'échelle ${DR.scaleLabel(r.scale)} : ${r.entities.length} éléments. Ajoutez les cotes (DLI, DRA, DDI) puis exportez en DXF ou SVG (menu Fichier).`);
+          } catch (e) { toast('Mise en plan impossible : ' + e.message, true); console.warn(e); }
+        }, 30);
+      },
+    }],
+  });
+}
+
+function layoutViewsFor(ids, keys, opts) {
+  const meshes = ids.map((id) => doc.entryMesh(id)).filter(Boolean);
+  if (!meshes.length) throw new Error('Aucun maillage');
+  return DR.layoutViews(meshes, keys, opts);
+}
+
+function importDXF(intoId = null) {
+  const go = (name, buffer) => handleFile(name, buffer, { drawing: intoId });
+  if (D) { desktopOpen('dxf').then((f) => f && go(f.name, f.buffer)).catch((e) => toast('Ouverture impossible : ' + e.message, true)); return; }
+  const inp = el('input', { type: 'file', accept: '.dxf,application/dxf,image/vnd.dxf,text/plain' });
+  inp.addEventListener('change', () => { const f = inp.files[0]; if (f) f.arrayBuffer().then((b) => go(f.name, b)); });
+  inp.click();
+}
+
+function loadDXF(name, buffer, intoId) {
+  const text = new TextDecoder(/AC10(1[5-9]|2\d|3\d)/.test(new TextDecoder('latin1').decode(new Uint8Array(buffer).subarray(0, 2000))) ? 'utf-8' : 'windows-1252').decode(buffer);
+  if (intoId != null && state.drafting === intoId) { try { draft.importDXF(text); } catch (e) { draft.log('Import impossible : ' + e.message); } return; }
+  const { data, unsupported } = DR.fromDXF(text);
+  if (!data.entities.length) { toast('Aucune entité lisible dans ce DXF.', true); return; }
+  doc.checkpoint();
+  const o = doc.add('Draft::Drawing', { data, support: { mode: 'XY', offset: 0 } }, name.replace(/\.dxf$/i, ''));
+  setSelection([o.id]);
+  refresh();
+  openDrawing(o.id);
+  if (unsupported.length) draft.log(`Ignorés : ${unsupported.map(([t, n]) => `${n} ${t}`).join(', ')}.`);
+}
+
+function draftMenuItems(ids) {
+  const o = ids.length === 1 ? doc.get(ids[0]) : null;
+  const solids = ids.filter((i) => doc.cache.get(displayIdOf(i))?.shape || doc.cache.get(displayIdOf(i))?.mesh);
+  return [
+    solids.length ? { ic: 'views', label: 'Mise en plan (vues projetées)…', action: viewsDialog } : null,
+    o?.type === 'Draft::Drawing' ? { ic: 'dxfout', label: 'Exporter en DXF', action: () => saveFile(fileBase(o.name) + '.dxf', 'application/dxf', DR.toDXF(o.props.data)) } : null,
+  ].filter(Boolean);
+}
+
+// ---------- Atelier Usinage (CAM) ----------
+function camSourceOk(o) {
+  if (!o) return false;
+  const e = doc.cache.get(o.id);
+  return is2D(o) || !!e?.profile || !!e?.shape;
+}
+
+function camOp(kind, srcId = null) {
+  let src = srcId ?? state.sel;
+  let o = doc.get(src);
+  if (o && !is2D(o) && o.type !== 'CAM::Op') { src = displayIdOf(src); o = doc.get(src); }
+  if (o?.type === 'CAM::Op') { src = o.props.source; o = doc.get(src); }
+  if (!camSourceOk(o)) { toast('Sélectionnez d\'abord la géométrie à usiner : esquisse, dessin, forme 2D ou solide.', true); return null; }
+  const e = doc.cache.get(src);
+  const props = { ...CAM_DEFAULTS, kind, source: src };
+  if (!is2D(o) && !e?.profile && e?.shape) {
+    const bb = e.shape.boundingBox();
+    const h = bb.max[2] - bb.min[2];
+    props.depth = kind === 'face' ? 0.5 : kind === 'pocket' ? Math.min(5, h) : +(h + (kind === 'contour' ? 0.3 : 0)).toFixed(3);
+  }
+  // Géométrie 2D déjà extrudée : le brut va du plan de l'esquisse au haut de l'extrusion.
+  const ext = is2D(o) || e?.profile ? doc.objects.find((x) => (x.type === 'Part::Extrusion' || x.type === 'PartDesign::Pad') && x.props.sketch === src) : null;
+  if (ext && ext.props.length > 0) {
+    const L = ext.props.length;
+    const sym = ext.props.symmetric || ext.props.mode === 'symmetric';
+    props.top = sym ? L / 2 : ext.props.reversed ? 0 : L;
+    props.depth = kind === 'pocket' ? Math.min(5, L) : +(L + (kind === 'contour' || kind === 'drill' ? 0.3 : 0)).toFixed(3);
+  }
+  if (kind === 'face') { props.toolD = 20; props.stepover = 0.7; props.depth = 0.5; props.stepDown = 0.5; }
+  if (kind === 'drill') { props.toolD = 5; props.stepDown = props.depth; props.peck = 3; props.feed = 300; props.plunge = 120; }
+  if (kind === 'pocket') props.side = 'in';
+  const made = create('CAM::Op', props, { name: CAM_KINDS[kind] });
+  return made;
+}
+
+function camDisplay(o) {
+  const e = doc.cache.get(o.id);
+  const M = e.matrix;
+  const feed = [], rapid = [];
+  const v = new Vector3();
+  const mv = e.path;
+  for (let i = 1; i < mv.length; i++) {
+    const arr = mv[i].g === 0 ? rapid : feed;
+    v.set(...mv[i - 1].p).applyMatrix4(M); arr.push(v.x, v.y, v.z);
+    v.set(...mv[i].p).applyMatrix4(M); arr.push(v.x, v.y, v.z);
+  }
+  return { id: o.id, feed: new Float32Array(feed), rapid: new Float32Array(rapid) };
+}
+
+function camOps(ids) {
+  const list = (ids && ids.length ? ids.map((i) => doc.get(i)) : doc.objects).filter((o) => o?.type === 'CAM::Op');
+  return list.length ? list : doc.objects.filter((o) => o.type === 'CAM::Op' && o.visible);
+}
+
+function camExport(ids) {
+  const ops = camOps(ids);
+  const bad = ops.filter((o) => !doc.cache.get(o.id)?.path);
+  if (!ops.length) { toast('Aucune opération d\'usinage.', true); return; }
+  if (bad.length) { toast(`Opération en erreur : ${bad.map((o) => o.name).join(', ')}`, true); return; }
+  const frames = new Set(ops.map((o) => doc.cache.get(o.id).matrix.elements.map((x) => x.toFixed(5)).join()));
+  const code = toGcode(ops.map((o) => ({ name: o.name, params: o.props, moves: doc.cache.get(o.id).path })), { name: doc.data.name });
+  const st = ops.reduce((a, o) => { const s2 = doc.cache.get(o.id).stats; return { cut: a.cut + s2.cut, minutes: a.minutes + s2.minutes }; }, { cut: 0, minutes: 0 });
+  const lines = code.split('\n');
+  openDialog({
+    title: 'Programme G-code',
+    wide: true,
+    body: el('div', {},
+      el('p', {}, `${ops.length} opération(s) : ${ops.map((o) => o.name).join(', ')} · ${lines.length} lignes · ${Math.round(st.cut)} mm d'usinage · environ ${fmtMin(st.minutes)}.`),
+      frames.size > 1 ? el('p', { class: 'hint' }, '⚠ Les opérations ne sont pas toutes dans le même plan : chacune est exprimée dans le repère de sa géométrie (origine du plan, Z vers l\'extérieur).') : null,
+      el('p', { class: 'hint' }, 'Origine : celle du plan de la géométrie (ou du modèle pour un solide), Z = 0 au plan de l\'esquisse. Vérifiez le programme sur votre machine à vide avant d\'usiner. Changement d\'outil : pause M0.'),
+      el('pre', { class: 'gcode' }, lines.slice(0, 200).join('\n') + (lines.length > 200 ? '\n…' : ''))),
+    buttons: [{ label: 'Fermer', action: closeDialog }, { label: 'Simuler', action: () => { closeDialog(); camSimulate(ops.map((o) => o.id)); } }, { label: 'Enregistrer (.nc)', primary: true, action: () => { closeDialog(); saveFile(fileBase(doc.data.name) + '.nc', 'text/plain', code); } }],
+  });
+}
+
+let camSim = null;
+function stopSim() {
+  if (!camSim) return;
+  cancelAnimationFrame(camSim.raf);
+  camSim.bar.remove();
+  camSim = null;
+  viewer?.showTool(null);
+}
+
+// Simulation : la fraise suit le parcours (avance réelle accélérée).
+function camSimulate(ids) {
+  stopSim();
+  const ops = camOps(ids).filter((o) => doc.cache.get(o.id)?.path);
+  if (!ops.length) { toast('Aucune opération à simuler.', true); return; }
+  const pts = [];
+  for (const o of ops) {
+    const e = doc.cache.get(o.id);
+    const v = new Vector3();
+    let t = pts.length ? pts[pts.length - 1].t : 0;
+    let prev = null;
+    for (const m of e.path) {
+      v.set(...m.p).applyMatrix4(e.matrix);
+      const p = [v.x, v.y, v.z];
+      if (prev) { const d = Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]); t += m.g === 0 ? d / 3000 : d / (m.f || o.props.feed || 800); }
+      pts.push({ p, t, d: o.props.toolD, M: e.matrix });
+      prev = p;
+    }
+  }
+  const total = pts[pts.length - 1].t || 1;
+  const range = el('input', { type: 'range', min: 0, max: 1000, value: 0 });
+  const speedSel = el('select', { style: 'width:auto;min-height:32px;padding:2px 6px' }, ...[10, 30, 100, 300, 1000].map((k) => el('option', { value: k }, `×${k}`)));
+  speedSel.value = String(total > 20 ? 300 : 30);
+  const lab = el('span', { class: 'tag' }, '0 %');
+  const play = el('button', { class: 'act' }, '❚❚');
+  const bar = el('div', { class: 'note cam-sim', style: 'position:absolute;left:8px;right:8px;bottom:8px;z-index:5;margin:0' }, el('span', { html: icon('play'), style: 'width:22px;height:22px;display:inline-block' }), play, range, speedSel, lab, el('button', { class: 'act', onclick: stopSim }, '✕'));
+  $('#stage').append(bar);
+  const M = new Matrix4();
+  const at = (time) => {
+    let lo = 0, hi = pts.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (pts[mid].t < time) lo = mid + 1; else hi = mid; }
+    const b = pts[lo], a = pts[Math.max(0, lo - 1)];
+    const k = b.t > a.t ? (time - a.t) / (b.t - a.t) : 1;
+    const p = [a.p[0] + (b.p[0] - a.p[0]) * k, a.p[1] + (b.p[1] - a.p[1]) * k, a.p[2] + (b.p[2] - a.p[2]) * k];
+    // Axe de la fraise = Z du repère de l'opération.
+    const R = new Matrix4().extractRotation(b.M);
+    M.copy(R).setPosition(p[0], p[1], p[2]);
+    viewer.showTool({ matrix: M.toArray() }, b.d);
+    lab.textContent = `${Math.round((time / total) * 100)} % · ${fmtMin(time)} / ${fmtMin(total)}`;
+  };
+  camSim = { bar, raf: 0, time: 0, playing: true, last: performance.now() };
+  const loop = (now) => {
+    if (!camSim) return;
+    const dt = (now - camSim.last) / 60000;
+    camSim.last = now;
+    if (camSim.playing) {
+      camSim.time = Math.min(total, camSim.time + dt * +speedSel.value);
+      range.value = String(Math.round((camSim.time / total) * 1000));
+      if (camSim.time >= total) { camSim.playing = false; play.textContent = '▶'; }
+    }
+    at(camSim.time);
+    camSim.raf = requestAnimationFrame(loop);
+  };
+  play.onclick = () => { if (camSim.time >= total) camSim.time = 0; camSim.playing = !camSim.playing; play.textContent = camSim.playing ? '❚❚' : '▶'; };
+  range.oninput = () => { camSim.time = (+range.value / 1000) * total; camSim.playing = false; play.textContent = '▶'; };
+  camSim.raf = requestAnimationFrame(loop);
+}
+
+function camMenuItems(ids) {
+  const o = ids.length === 1 ? doc.get(ids[0]) : null;
+  if (o?.type === 'CAM::Op') return [{ ic: 'play', label: 'Simuler l\'usinage', action: () => camSimulate(ids) }, { ic: 'gcode', label: 'Exporter le G-code…', action: () => camExport(ids) }];
+  const d = o && (is2D(o) ? o : doc.get(displayIdOf(o.id)));
+  if (!o || !camSourceOk(d)) return [];
+  return Object.entries(CAM_KINDS).map(([k, t]) => ({ ic: CAM_ICON[k], label: `Usiner : ${t.toLowerCase()}`, action: () => camOp(k, d.id) }));
+}
+
+// ---------- Menu contextuel (clic droit, appui long) ----------
+function showContextMenu(x, y, title, groups) {
+  let m = $('#ctxMenu');
+  if (!m) { m = el('div', { id: 'ctxMenu', class: 'ctx' }); document.body.append(m); }
+  m.innerHTML = '';
+  if (title) m.append(el('div', { class: 'ctx-title' }, title));
+  groups.filter((g) => g && g.length).forEach((g, i) => {
+    if (i) m.append(el('div', { class: 'ctx-sep' }));
+    for (const it of g) {
+      if (!it) continue;
+      m.append(el('button', { class: 'ctx-item' + (it.danger ? ' danger' : ''), disabled: it.disabled, onclick: () => { m.hidden = true; it.action(); } },
+        el('span', { class: 'ico', html: icon(it.ic || 'info') }), el('span', {}, it.label), it.key ? el('kbd', {}, it.key) : null));
+    }
+  });
+  m.hidden = false;
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px';
+  m.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) + 'px';
+}
+
+function contextMenuFor(id, x, y) {
+  if (state.editing) return;
+  if (id != null && !state.sels.includes(id)) select(id);
+  const ids = state.sels.length ? state.sels : [];
+  const o = ids.length === 1 ? doc.get(ids[0]) : null;
+  const multi = ids.length > 1;
+  const viewItems = [
+    { ic: 'iso', label: 'Vue isométrique', action: () => viewer.setView('iso') }, { ic: 'front', label: 'Vue de face', action: () => viewer.setView('front') },
+    { ic: 'top', label: 'Vue de dessus', action: () => viewer.setView('top') }, { ic: 'fit', label: 'Tout afficher', action: () => viewer.fit() },
+  ];
+  if (!ids.length) {
+    const hidden = doc.objects.filter((x2) => !x2.visible && x2.type !== 'Sketcher::Sketch');
+    showContextMenu(x, y, doc.data.name, [viewItems,
+      [{ ic: 'undo', label: 'Annuler', key: 'Ctrl+Z', disabled: !doc.undoStack.length, action: () => $('#btnUndo').click() }, { ic: 'redo', label: 'Rétablir', key: 'Ctrl+Y', disabled: !doc.redoStack.length, action: () => $('#btnRedo').click() }],
+      [{ ic: 'box', label: 'Nouveau cube', action: () => create('Part::Box', primitiveAtFace('Part::Box')) }, { ic: 'cylinder', label: 'Nouveau cylindre', action: () => create('Part::Cylinder', primitiveAtFace('Part::Cylinder')) }, { ic: 'newsketch', label: 'Nouvelle esquisse', action: newSketch }, { ic: 'meshimp', label: 'Importer un maillage…', action: importMesh }],
+      hidden.length ? [{ ic: 'eye', label: `Tout réafficher (${hidden.length})`, action: () => { doc.checkpoint(); hidden.forEach((h) => { h.visible = true; }); refresh(); } }] : null,
+    ]);
+    return;
+  }
+  const solids = ids.filter((i) => doc.cache.get(displayIdOf(i))?.shape);
+  const edit = o ? [
+    o.type === 'Sketcher::Sketch' ? { ic: 'editsketch', label: 'Éditer l\'esquisse', action: () => openSketch(o.id) }
+      : o.type === 'Draft::Drawing' ? { ic: 'editsketch', label: 'Éditer le dessin', action: () => window.fcDraft?.open(o.id) }
+        : SCHEMAS[o.type]?.length ? { ic: 'editsketch', label: 'Modifier…', action: () => editObject(o.id) } : null,
+    { ic: 'info', label: 'Propriétés', action: () => { setTab('props'); if (!state.panelOpen) $('#panelToggle').click(); } },
+    { ic: 'info', label: 'Renommer…', action: async () => { const n = await askText('Renommer', o.name); if (n) { doc.checkpoint(); o.name = n; refresh(); } } },
+  ] : [];
+  const vis = ids.every((i) => doc.get(i)?.visible);
+  showContextMenu(x, y, o ? o.name : `${ids.length} objets sélectionnés`, [
+    edit,
+    [{ ic: vis ? 'eyeoff' : 'eye', label: vis ? 'Masquer' : 'Afficher', action: () => { doc.checkpoint(); ids.forEach((i) => { const t = doc.get(i); if (t) t.visible = !vis; }); refresh(); } },
+      { ic: 'duplicate', label: 'Dupliquer', action: duplicateSelected }, { ic: 'decompose', label: 'Décomposer', disabled: !solids.length && !ids.some((i) => doc.cache.get(i)?.mesh), action: decomposeSelected }],
+    [{ ic: 'move', label: 'Déplacer', action: () => setGizmo('translate') }, { ic: 'rotate', label: 'Tourner', action: () => setGizmo('rotate') }, { ic: 'stretch', label: 'Étirer', action: () => setGizmo('scale') },
+      { ic: 'align', label: 'Aligner…', action: alignDialog }, { ic: 'thickness', label: 'Épaisseur…', action: thicknessDialog }],
+    multi ? [{ ic: 'union', label: 'Union', action: () => partBoolean('fuse') }, { ic: 'cut', label: 'Soustraire (le premier moins les autres)', action: () => partBoolean('cut') },
+      { ic: 'common', label: 'Intersection', action: () => partBoolean('common') }, { ic: 'xor', label: 'Différence symétrique', action: () => partBoolean('xor') },
+      ids.length === 2 ? { ic: 'tenon', label: 'Tenon-mortaise', action: tenonMortiseTool } : null] : [{ ic: 'thread', label: 'Trou taraudé ici', disabled: !solids.length || !state.face?.isFace, action: threadTool }],
+    window.fcCam ? window.fcCam.menuItems(ids) : null,
+    window.fcDraft ? window.fcDraft.menuItems(ids) : null,
+    [{ ic: 'cut', label: 'Exporter en STL…', disabled: !solids.length, action: () => exportMesh('stl') }, { ic: 'meshimp', label: 'Exporter en GLB…', action: () => exportMesh('glb') }],
+    [{ ic: 'trash', label: 'Supprimer', key: 'Suppr', danger: true, action: deleteSelection }],
+  ]);
+}
+
+function sketchContextMenu(x, y) {
+  const ed = editor;
+  showContextMenu(x, y, doc.get(state.editing)?.name, [
+    ed.draft ? [{ ic: 'check', label: 'Terminer le tracé', action: () => { ed.finishDraft(); ed.render(); } }] : null,
+    [{ ic: 'select', label: 'Sélection', action: () => { ed.setTool('select'); buildToolbar(); } }, { ic: 'polyline', label: 'Ligne', action: () => { ed.setTool('line'); buildToolbar(); } },
+      { ic: 'rect', label: 'Rectangle', action: () => { ed.setTool('rect'); buildToolbar(); } }, { ic: 'circle', label: 'Cercle', action: () => { ed.setTool('circle'); buildToolbar(); } }],
+    ed.sel.size ? [{ ic: 'coincident', label: 'Coïncident', action: () => ed.applyConstraint('coincident') }, { ic: 'horizontal', label: 'Horizontal', action: () => ed.applyConstraint('horizontal') },
+      { ic: 'vertical', label: 'Vertical', action: () => ed.applyConstraint('vertical') }, { ic: 'distance', label: 'Distance', action: () => ed.applyConstraint('distance') },
+      { ic: 'construction', label: 'Construction', action: () => ed.toggleConstruction() }, { ic: 'trash', label: 'Supprimer', key: 'Suppr', danger: true, action: () => ed.deleteSelection() }] : null,
+    [{ ic: 'fit', label: 'Ajuster la vue', action: () => ed.fit() }, { ic: 'close', label: 'Fermer l\'esquisse', action: () => leaveSketch() }],
+  ]);
+}
+
+// ---------- Configuration ----------
+function configDialog() {
+  const pointerFine = !!D || window.matchMedia?.('(any-pointer: fine)').matches || !window.matchMedia?.('(pointer: coarse)').matches;
+  const seg2 = (opts, key) => seg(opts, settings[key], (v) => { settings[key] = v; saveSettings(); });
+  const body = el('div', {},
+    el('h4', {}, 'Au démarrage'),
+    seg2([['last', 'Reprendre le dernier projet'], ['empty', 'Document vide'], ['example', 'Exemple']], 'startup'),
+    el('p', { class: 'hint' }, 'Le dernier projet est rouvert tel que vous l\'avez laissé, même non enregistré, avec son fichier.'),
+    D ? el('h4', {}, 'À la fermeture de la fenêtre') : null,
+    D ? seg2([['ask', 'Demander s\'il faut enregistrer'], ['auto', 'Enregistrer dans son fichier'], ['none', 'Ne rien demander']], 'closeSave') : null,
+    D ? el('p', { class: 'hint' }, 'Dans tous les cas, le travail en cours est sauvegardé et sera rouvert au prochain lancement.') : null,
+    pointerFine ? el('h4', {}, 'Souris') : null,
+    pointerFine ? seg2([['right', 'Droitier : clic gauche'], ['left', 'Gaucher : clic droit']], 'hand') : null,
+    pointerFine ? el('p', { class: 'hint' }, 'Droitier : bouton gauche pour sélectionner et tourner la vue, bouton droit pour le menu contextuel et déplacer la vue. Gaucher : les deux boutons sont inversés. Molette : zoom ; bouton du milieu : déplacer.') : null,
+    !pointerFine ? el('p', { class: 'hint' }, 'Au doigt : un appui long sur une pièce ou une ligne de l\'arborescence ouvre le menu contextuel.') : null,
+    D ? el('div', { class: 'actions tight' },
+      el('button', { class: 'act', onclick: () => { closeDialog(); updateDialog({ el, openDialog, closeDialog, toast }); } }, 'Mise à jour…'),
+      el('button', { class: 'act', onclick: async () => { const r = await D.shortcut(); toast(r.ok ? 'Raccourci créé sur le Bureau.' : (r.msg || 'Création du raccourci impossible.'), !r.ok); } }, 'Raccourci sur le Bureau'),
+      el('button', { class: 'act', onclick: () => D.openDataDir() }, 'Dossier des données')) : null,
+  );
+  openDialog({ title: 'Configuration', body, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
+}
+
+// ---------- Fermeture (Windows) : sauvegarde, puis demande d'enregistrement si besoin ----------
+async function onDesktopClose() {
+  D.fermetureAck();
+  closeDialog();
+  await flushSave();
+  if (isDirty()) {
+    const mode = settings.closeSave;
+    if (mode === 'auto' && state.filePath) {
+      if (!(await saveDocument(false))) { D.fermer(false); return; }
+    } else if (mode !== 'none') {
+      const choix = await new Promise((resolve) => {
+        let done = false;
+        const fin = (v) => { if (!done) { done = true; closeDialog(); resolve(v); } };
+        openDialog({
+          title: 'Enregistrer les modifications ?',
+          body: el('p', {}, `« ${doc.data.name} » a été modifié${state.filePath ? ' depuis son dernier enregistrement' : ' et n\'a jamais été enregistré dans un fichier'}. Le travail en cours est de toute façon conservé et sera rouvert au prochain lancement.`),
+          buttons: [{ label: 'Annuler', action: () => fin('cancel') }, { label: 'Ne pas enregistrer', action: () => fin('no') }, { label: 'Enregistrer', primary: true, action: () => fin('save') }],
+          onClose: () => fin('cancel'),
+        });
+      });
+      if (choix === 'cancel') { D.fermer(false); return; }
+      if (choix === 'save' && !(await saveDocument(false))) { D.fermer(false); return; }
+    }
+  }
+  await flushSave();
+  D.fermer(true);
+}
 
 // ---------- Démarrage ----------
 function b64ToBytes(b64) {
@@ -1490,6 +2061,10 @@ async function boot() {
       state.face = hit;
       select(hit.id, { fromView: true });
     },
+    onContext: (hit, x, y) => {
+      if (hit) state.face = hit;
+      contextMenuFor(hit ? hit.id : null, x, y);
+    },
   }); } catch (e) {
     $('#splash').innerHTML = `<p>La vue 3D ne peut pas démarrer : WebGL est indisponible sur cet appareil.<br><small>${esc(e.message || e)}</small></p>`;
     return;
@@ -1503,9 +2078,22 @@ async function boot() {
     askNumber,
     status: () => { updateSketchStatus(); },
     selectionChanged: () => renderProps(),
+    contextMenu: (x, y) => sketchContextMenu(x, y),
   });
 
+  draft = new DraftUI({
+    doc, el, openDialog, closeDialog, showContextMenu, saveFile,
+    toast: (m, bad) => draft.log(m),
+    pickDXF: (id) => importDXF(id),
+    onClose: () => closeDrawing(),
+    onChange: () => { autosave(); updateTitle(); updateUndo(); },
+    hand: () => settings.hand,
+  });
+  window.fcDraft = { open: openDrawing, menuItems: draftMenuItems, ui: draft };
+  window.fcCam = { menuItems: camMenuItems };
+  applySettings();
   $('#btnMenu').onclick = openMenu;
+  document.addEventListener('pointerdown', (e) => { const m = $('#ctxMenu'); if (m && !m.hidden && !m.contains(e.target)) m.hidden = true; }, true);
   $('#menu').addEventListener('click', (e) => { if (e.target.id === 'menu') $('#menu').hidden = true; });
   $('#dialog').addEventListener('click', (e) => { if (e.target.id === 'dialog') closeDialog(); });
   $('#wb').onchange = (e) => setWorkbench(e.target.value);
@@ -1519,12 +2107,14 @@ async function boot() {
   for (const t of document.querySelectorAll('.tabs button')) t.onclick = () => setTab(t.dataset.tab);
   $('#panelToggle').onclick = () => { state.panelOpen = !state.panelOpen; document.body.classList.toggle('panel-closed', !state.panelOpen); setTimeout(() => { viewer.resize(); editor.resize(); }, 220); };
   window.addEventListener('keydown', (e) => {
+    if (state.drafting) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveDocument(e.shiftKey); } return; }
     if (e.target.tagName === 'INPUT') return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('#btnUndo').click(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveDocument(e.shiftKey); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') { e.preventDefault(); openFile(); }
     if ((e.ctrlKey || e.metaKey) && e.key === 'y') { e.preventDefault(); $('#btnRedo').click(); }
     if (e.key === 'Delete' && state.editing) editor.deleteSelection();
+    else if (e.key === 'Delete' && !dialogClose && !state.drafting) deleteSelection();
     if (e.key === 'Escape') window.fcBack();
   });
 
@@ -1536,7 +2126,17 @@ async function boot() {
     if (!s) s = localStorage.getItem('fclite.autosave');
     if (s) { doc.load(s); restored = true; }
   } catch (e) { /* document corrompu : on repart d'un exemple */ }
-  if (!restored) { doc.load(exampleFlange()); state.wb = 'partdesign'; }
+  if (restored && settings.startup === 'last') {
+    // On reprend le dernier projet tel qu'il était (même non enregistré), avec son fichier.
+    try {
+      const ses = JSON.parse(localStorage.getItem('fclite.session') || '{}');
+      state.filePath = ses.filePath || null;
+      savedHash = ses.savedHash ?? null;
+      if (ses.wb) state.wb = ses.wb;
+    } catch (e) { /* */ }
+  } else if (restored && settings.startup === 'empty') { doc.load({ version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null }); restored = 'empty'; }
+  if (!restored || settings.startup === 'example') { doc.load(exampleFlange()); state.wb = 'partdesign'; }
+  if (savedHash == null) state.markSaved = true;
   buildToolbar();
   setTab('tree');
   refresh(true);
@@ -1553,7 +2153,10 @@ async function boot() {
     const path = D && D.pathForFile ? D.pathForFile(f) : null;
     f.arrayBuffer().then((b) => handleFile(f.name, b, { path, into: e.shiftKey })).catch(() => toast('Lecture du fichier impossible', true));
   });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+  window.addEventListener('pagehide', () => { flushSave(); });
   if (D) {
+    D.on('fermeture', () => onDesktopClose());
     // Fichier passé au lancement (« Ouvrir avec », glisser sur le raccourci) ou à une deuxième instance.
     D.on('ouvrir', (f) => { const u8 = new Uint8Array(f.data); handleFile(f.name, u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength), { path: f.path }); });
     D.on('maj-dispo', (r) => toast(`FreeCAD Lite ${r.dispo.version} est disponible : menu ☰ → Mise à jour…`));
@@ -1575,6 +2178,6 @@ function setTab(tab) {
 }
 
 // Exposé pour les tests automatisés.
-window.fcApp = { doc, state, select, refresh, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, newSketch, create };
+window.fcApp = { doc, state, select, refresh, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, get draft() { return draft; }, newSketch, create, openDrawing, newDrawing, layoutViewsFor, camOp, camExport, handleFile };
 
 boot();
