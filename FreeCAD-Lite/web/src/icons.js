@@ -114,5 +114,7 @@ export const ICONS = {
   facing: S('<path d="M3 17h18v4H3z" fill="#e9a23b" fill-opacity=".35"/><path d="M3 9h18M21 9v3H3v3h18" stroke="#ff9f1c"/>'),
   gcode: S('<path d="M4 4h12l4 4v12H4z"/><path d="M7 11h3M7 14h6M7 17h4" stroke="#ff9f1c"/><path d="M14 4v4h4"/>'),
   play: S('<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z" fill="currentColor"/>'),
+  machine: S('<path d="M3 21h18M5 21V9h14v12"/><path d="M5 9l2-5h10l2 5" /><path d="M12 9v6" stroke="#ff9f1c"/><path d="M10 15h4l-2 3z" fill="#9fb3c8"/><path d="M8 19h8" stroke="#e9a23b" stroke-width="2"/>'),
+  send: S('<path d="M3 11l18-8-8 18-2-8z" fill="#5fd3f3" fill-opacity=".25"/><path d="M11 13l10-10"/>'),
 };
 export const icon = (n) => ICONS[n] || ICONS.info;

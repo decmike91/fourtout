@@ -185,12 +185,26 @@ export class Viewer3D {
       this.items.set(pth.id, { group, kind: 'path' });
     }
     if (this.toolMesh) this.root.add(this.toolMesh);
+    if (this.envelope) this.root.add(this.envelope);
     this.contentBox = box.isEmpty() ? null : box;
     const sz = this.contentBox ? Math.max(...this.contentBox.getSize(new THREE.Vector3()).toArray()) : 50;
     const gsize = Math.pow(10, Math.ceil(Math.log10(Math.max(10, sz))));
     if (gsize !== this.gridSize) this.buildHelpers(gsize);
     this.size = sz;
     this.applySelection();
+  }
+
+  // Course de la machine (boîte en pointillés), ou null pour l'effacer.
+  showEnvelope(min, max, ok = true) {
+    if (this.envelope) { this.root.remove(this.envelope); this.envelope.geometry.dispose(); this.envelope.material.dispose(); this.envelope = null; }
+    if (min && max) {
+      const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], Math.max(1e-3, max[2] - min[2])));
+      g.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+      this.envelope = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color: ok ? 0x4ade80 : 0xff5a5a, dashSize: 4, gapSize: 3 }));
+      this.envelope.computeLineDistances();
+      this.root.add(this.envelope);
+    }
+    this.render();
   }
 
   // Outil de simulation (fraise) : cylindre posé à la pointe p.

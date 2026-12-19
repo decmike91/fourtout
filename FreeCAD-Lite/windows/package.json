@@ -1,7 +1,7 @@
 {
   "name": "freecad-lite-windows",
   "productName": "FreeCAD Lite",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "FreeCAD Lite pour Windows : modeleur 3D paramétrique léger (Part, Part Design, Sketcher), maillages OBJ/GLB, assemblages, filetages",
   "main": "src/main/main.js",
   "author": {
@@ -12,7 +12,7 @@
   "scripts": {
     "web": "node scripts/prepare-web.js",
     "start": "node scripts/prepare-web.js && electron .",
-    "test": "node test/test_maj.js && node test/test_installation_windows.js",
+    "test": "node test/test_maj.js && node test/test_cncstudio.js && node test/test_installation_windows.js",
     "test:ui": "xvfb-run -a node test/ui_smoke.js",
     "build:win": "node scripts/prepare-web.js && electron-builder --win dir --x64 --publish never"
   },

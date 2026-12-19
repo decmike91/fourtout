@@ -6,12 +6,26 @@ const path = require('path'), fs = require('fs'), os = require('os');
 const OUT = process.env.SHOTS || '/tmp/fcl-win-shots'; fs.mkdirSync(OUT, { recursive: true });
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'fcl-ui-'));
 const FILES = fs.mkdtempSync(path.join(os.tmpdir(), 'fcl-fichiers-'));
+const http = require('http');
+// CNC Studio simulé : dossier de données (machines, outils) et serveur de réception /api/import.
+const CNC = fs.mkdtempSync(path.join(os.tmpdir(), 'fcl-cnc-'));
+const CNC_DATA = path.join(CNC, 'CNC_Studio_donnees');
+const recus = [];
+const cncSrv = http.createServer((req, res) => {
+  let b = ''; req.on('data', (c) => { b += c; });
+  req.on('end', () => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/api/info') { res.end(JSON.stringify({ app: 'CNC Studio', version: '2.1.0', nom: 'ATELIER', reception: true })); return; }
+    if (req.url === '/api/import' && req.method === 'POST') { const d = JSON.parse(b); recus.push(d); res.end(JSON.stringify({ ok: true, poste: d.poste, message: `Reçu de FreeCAD Lite : « ${d.nom} »` })); return; }
+    res.statusCode = 404; res.end('{}');
+  });
+});
 const errors = [];
 let n = 0;
 const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); n++; console.log('  ✓ ' + m); };
 
 async function lancer(args = []) {
-  const app = await electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, '..'), '--no-sandbox', ...args], env: Object.assign({}, process.env, { FCL_DATA_DIR: DATA }) });
+  const app = await electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, '..'), '--no-sandbox', ...args], env: Object.assign({}, process.env, { FCL_DATA_DIR: DATA, FCL_CNC_DIR: CNC_DATA }) });
   const win = await app.firstWindow();
   win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 160)); });
   win.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
@@ -20,6 +34,11 @@ async function lancer(args = []) {
 }
 
 (async () => {
+  await new Promise((r) => cncSrv.listen(0, '127.0.0.1', r));
+  fs.mkdirSync(CNC_DATA, { recursive: true });
+  fs.writeFileSync(path.join(CNC_DATA, 'config.json'), JSON.stringify({ nomPoste: 'ATELIER', supPort: cncSrv.address().port, supPin: '111222', recepActif: true }));
+  fs.writeFileSync(path.join(CNC_DATA, 'machines.json'), JSON.stringify({ fraiseuse: { name: 'Petite fraiseuse', kind: 'mill', max_spindle_rpm: 10000, min_spindle_rpm: 3000, axes: { X: { travel: 100, max_rate: 1500, accel: 150, enabled: true }, Y: { travel: 80, max_rate: 1500, accel: 150, enabled: true }, Z: { travel: 40, max_rate: 400, accel: 80, enabled: true } } } }));
+  fs.writeFileSync(path.join(CNC_DATA, 'outils.json'), JSON.stringify([{ number: 7, name: 'Fraise 2T Ø6', kind: 'endmill', diameter: 6, rpm: 9000, feed: 450, plunge_feed: 140, depth_of_cut: 2.4 }, { number: 1, name: 'Plaquette', kind: 'turning', diameter: 0 }]));
   // Maillage de test (glTF binaire : deux cubes d'un seul tenant), écrit avec le code de l'application.
   const { writeGLB } = await import('../../web/src/meshio.js');
   const cube = (x) => { const p = [], t = []; for (let i = 0; i < 8; i++) p.push(x + (i & 1) * 0.02, ((i >> 1) & 1) * 0.02, ((i >> 2) & 1) * 0.02);
@@ -129,9 +148,53 @@ async function lancer(args = []) {
   ok(await win.evaluate(() => window.fcApp.draft.data.entities.length === 2), 'atelier Dessin : ligne de commande');
   await shot('05_dessin');
   await win.locator('.draft-top .tool', { hasText: 'Fermer' }).click();
+
+  // Liaison avec CNC Studio : machine, outil, simulation, envoi du G-code et du dessin.
+  await win.evaluate(() => {
+    const a = window.fcApp;
+    const dr = a.doc.objects.find((o) => o.type === 'Draft::Drawing');
+    dr.props.data.entities.push({ id: 99, type: 'poly', pts: [[0, 0], [120, 0], [120, 40], [0, 40]], closed: true, layer: 'Contours' });
+    const op = a.doc.add('CAM::Op', { kind: 'contour', source: dr.id, side: 'out', toolD: 3, depth: 3, stepDown: 1.5, spindle: 12000, feed: 2000, plunge: 250, top: 0, safeZ: 5 }, 'Contour plaque');
+    a.state.sel = op.id; a.state.sels = [op.id]; a.setWorkbench('cam'); a.refresh(true);
+  });
+  await win.locator('#toolbar .tool', { hasText: 'Machine' }).click();
+  await win.waitForSelector('#dialogBox select');
+  ok(/Petite fraiseuse/.test(await win.locator('#dialogBox select').first().textContent()), 'machines lues dans le dossier de CNC Studio');
+  await shot('06_machine_cnc');
+  await win.locator('#dialogBox button', { hasText: 'Utiliser cette machine' }).click();
+  ok(await win.evaluate(() => window.fcApp.doc.data.cam.machine.name === 'Petite fraiseuse' && window.fcApp.doc.data.cam.tools.length === 1), 'machine et outils de fraisage retenus pour l\'atelier Usinage');
+  await win.evaluate(() => { const a = window.fcApp; const op = a.doc.objects.find((o) => o.type === 'CAM::Op'); a.state.sel = op.id; a.state.sels = [op.id]; a.refresh(); });
+  await win.locator('#panel button', { hasText: 'Propriétés' }).first().click();
+  const outil = win.locator('#props label.field', { hasText: 'Outil (CNC Studio)' }).locator('select');
+  await outil.selectOption('7');
+  await win.waitForTimeout(300);
+  const pr = await win.evaluate(() => { const o = window.fcApp.doc.objects.find((x) => x.type === 'CAM::Op'); return o.props; });
+  ok(pr.toolD === 6 && pr.feed === 450 && pr.spindle === 9000 && pr.stepDown === 2.4 && pr.tool === 7, 'outil T7 de CNC Studio : diamètre, avance, broche et passe repris');
+  await win.evaluate(() => { const a = window.fcApp; const o = a.doc.objects.find((x) => x.type === 'CAM::Op'); o.props.feed = 2000; o.props.spindle = 12000; a.refresh(); a.viewer.setView('iso'); a.viewer.fit(); });
+  await win.locator('#toolbar .tool', { hasText: 'Simuler' }).click();
+  await win.waitForTimeout(800);
+  const sim = await win.locator('.cam-sim').textContent();
+  ok(/Petite fraiseuse/.test(sim) && /⚠ [3-9]/.test(sim), 'simulation avec la machine : course X dépassée, avance et broche signalées (' + sim.replace(/\s+/g, ' ').slice(0, 90) + ')');
+  await shot('07_simulation_machine');
+  await win.locator('.cam-sim button', { hasText: '✕' }).click();
+  await win.locator('#toolbar .tool', { hasText: 'CNC Studio' }).click();
+  await win.waitForSelector('#dialogBox .note');
+  await win.waitForFunction(() => /Connecté : CNC Studio 2\.1\.0/.test(document.querySelector('#dialogBox .note')?.textContent || ''), null, { timeout: 8000 });
+  ok(await win.locator('#dialogBox input[placeholder="127.0.0.1:8686"]').inputValue() === '127.0.0.1:' + cncSrv.address().port, 'envoi : adresse de CNC Studio lue dans ses réglages, liaison vérifiée');
+  await shot('08_envoi_cnc');
+  await win.locator('#dialogBox button', { hasText: 'Envoyer' }).last().click();
+  await win.waitForTimeout(800);
+  ok(recus.length === 1 && recus[0].format === 'gcode' && /\(Machine : Petite fraiseuse/.test(recus[0].contenu) && /M3 S10000/.test(recus[0].contenu), 'G-code envoyé à CNC Studio avec la machine (broche limitée à 10 000)');
+  fs.writeFileSync(path.join(CNC_DATA, 'config.json'), JSON.stringify({ nomPoste: 'ATELIER', supPort: 1, recepActif: true }));
+  fs.writeFileSync(path.join(CNC, 'CNC_Studio.exe'), 'MZ');
+  await win.evaluate(() => { localStorage.removeItem('fcl_cnc_studio'); window.fcApp.cncDialog(null, 'gcode'); });
+  await win.waitForFunction(() => /injoignable/.test(document.querySelector('#dialogBox .note')?.textContent || ''), null, { timeout: 8000 });
+  ok(await win.locator('#dialogBox button', { hasText: 'Lancer CNC Studio' }).isVisible(), 'CNC Studio fermé : bouton « Lancer CNC Studio » proposé');
+  await win.locator('#dialogBox button', { hasText: 'Fermer' }).click();
   await win.evaluate(async () => { window.fcApp.state.markSaved = true; window.fcApp.refresh(); await window.fcFlush(); });
   await app.close();
 
   ok(errors.length === 0, 'aucune erreur JavaScript' + (errors.length ? ' : ' + errors.join(' | ') : ''));
+  cncSrv.close();
   console.log(`ui_smoke : ${n} contrôles OK`);
 })().catch((e) => { console.error(e); process.exit(1); });

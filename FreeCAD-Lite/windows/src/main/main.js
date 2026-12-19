@@ -13,6 +13,7 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const maj = require('./updater');
+const cnc = require('./cncstudio');
 
 const APP_ID = 'fr.fourtout.freecadlite';
 const UI = path.join(__dirname, '..', 'renderer');
@@ -155,7 +156,7 @@ h('app:shortcut', () => {
   log(ok ? 'Raccourci créé : ' + lnk : 'Création du raccourci impossible.');
   return { ok, path: lnk };
 });
-h('config:get', () => ({ majSource: CONFIG.majSource, majDossier: CONFIG.majDossier, majAuto: CONFIG.majAuto }));
+h('config:get', () => ({ majSource: CONFIG.majSource, majDossier: CONFIG.majDossier, majAuto: CONFIG.majAuto, cncDossier: CONFIG.cncDossier || '' }));
 h('config:set', (c) => {
   for (const k of ['majSource', 'majDossier', 'majAuto']) if (c && k in c) CONFIG[k] = c[k];
   saveConfig();
@@ -185,6 +186,43 @@ h('file:save', async ({ name, data, path: chemin, filters } = {}) => {
   CHOISIS.add(f);
   log('Enregistré : ' + f + ' (' + Math.round(buf.length / 1024) + ' Ko)');
   return { path: f, name: path.basename(f), size: buf.length };
+});
+
+/* ---------- Liaison avec CNC Studio ---------- */
+function cncDossier() {
+  return cnc.trouverDossier({ configure: CONFIG.cncDossier, dossierProgramme: path.dirname(process.execPath), appData: app.getPath('appData'), extra: process.env.FCL_CNC_DIR ? [process.env.FCL_CNC_DIR] : [] });
+}
+function cncAdresse(port) { return `http://127.0.0.1:${port || 8686}`; }
+h('cnc:etat', () => {
+  const d = cncDossier();
+  let port = 8686, programme = null;
+  if (d) { try { const r = cnc.lireDonnees(d); port = r.config.port; programme = r.programme; } catch (e) { /* */ } }
+  return { dossier: d, adresse: cncAdresse(port), programme: !!programme };
+});
+h('cnc:donnees', () => {
+  const d = cncDossier();
+  if (!d) throw new Error('dossier de CNC Studio introuvable : indiquez-le (Configuration → CNC Studio)');
+  const r = cnc.lireDonnees(d);
+  log('CNC Studio : machines lues dans ' + r.dossier);
+  return Object.assign(r, { programme: !!r.programme, adresse: cncAdresse(r.config.port) });
+});
+h('cnc:choisirDossier', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Dossier de CNC Studio (ou CNC_Studio_donnees)', properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths.length) return null;
+  const d = cnc.normaliser(r.filePaths[0]);
+  if (!d) throw new Error('ce dossier ne contient pas les données de CNC Studio (CNC_Studio_donnees)');
+  CONFIG.cncDossier = d; saveConfig();
+  log('CNC Studio : dossier ' + d);
+  return d;
+});
+h('cnc:lancer', () => {
+  const d = cncDossier();
+  const exe = d && cnc.lireDonnees(d).programme;
+  if (!exe || path.basename(exe).toLowerCase() !== 'cnc_studio.exe') throw new Error('CNC_Studio.exe introuvable à côté de son dossier de données');
+  const { spawn } = require('child_process');
+  spawn(exe, [], { cwd: path.dirname(exe), detached: true, stdio: 'ignore' }).unref();
+  log('Lancement de CNC Studio : ' + exe);
+  return true;
 });
 
 /* ---------- Mise à jour de l'application (zip) ---------- */

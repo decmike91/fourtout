@@ -1,4 +1,4 @@
-# FreeCAD Lite 1.8.0 pour Windows
+# FreeCAD Lite 1.9.0 pour Windows
 
 Application de bureau portable (sans installateur) : modeleur 3D paramétrique léger inspiré de FreeCAD, avec les
 ateliers **Part**, **Part Design**, **Sketcher**, **Dessin** (façon AutoCAD, DXF) et **Usinage** (G-code), l'ouverture et la modification de fichiers **.obj / .glb / .gltf**,
@@ -11,6 +11,19 @@ Android (même code, mêmes fichiers `.fcl`), adaptée au clavier, à la souris 
 Menu ☰ → **Envoyer vers CNC Studio…** : dessins, contours, coupes de solides, profils de tour et G-code partent
 directement dans CNC Studio 2.1 (même PC : adresse `127.0.0.1:8686`, sans code). La requête passe par le
 programme Windows (réseau local, http, adresses `/api/info` et `/api/import` seulement).
+
+## Machines de CNC Studio dans l'atelier Usinage (1.9)
+
+- **Atelier Usinage → Machine** : FreeCAD Lite lit les machines (fraiseuse, laser, tour, profils enregistrés) et
+  la bibliothèque d'outils de CNC Studio dans `CNC_Studio_donnees`. Il le trouve tout seul quand CNC Studio est
+  installé à côté (par exemple `C:\Outils\CNC_Studio` et `C:\Outils\FreeCAD_Lite`) ; sinon menu ☰ →
+  Configuration → CNC Studio → *Dossier de CNC Studio…*. Les fichiers de CNC Studio sont seulement lus.
+- La **simulation** utilise alors la course de la machine (boîte verte, rouge si le programme dépasse), les
+  vitesses et accélérations des axes pour la durée, et signale l'avance ou la vitesse de broche hors limites ;
+  le G-code limite S au maximum de la broche. Chaque opération peut prendre un **outil de CNC Studio**
+  (diamètre, avance, plongée, vitesse, profondeur de passe).
+- Dans la fenêtre d'envoi, l'adresse est lue dans les réglages de CNC Studio, et **Lancer CNC Studio** le démarre
+  s'il est fermé.
 
 ## Souris et fermeture
 

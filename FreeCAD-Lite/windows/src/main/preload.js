@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('fcDesktop', {
   cncRequete: inv('cnc:requete'),
   pathForFile: (f) => { try { return webUtils.getPathForFile(f) || null; } catch (e) { return null; } },
   majEtat: inv('maj:etat'), majCheck: inv('maj:check'), majDossier: inv('maj:dossier'), majTelecharger: inv('maj:telecharger'),
+  cncEtat: inv('cnc:etat'), cncDonnees: inv('cnc:donnees'), cncChoisirDossier: inv('cnc:choisirDossier'), cncLancer: inv('cnc:lancer'),
   majFichier: inv('maj:fichier'), majInstaller: inv('maj:installer'), majRetour: inv('maj:retour'),
   on: (ch, fn) => { if (!['maj-progress', 'maj-dispo', 'ouvrir', 'fermeture'].includes(ch)) return; ipcRenderer.on(ch, (e, p) => fn(p)); },
 });

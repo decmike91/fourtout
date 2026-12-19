@@ -23,6 +23,15 @@ atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de ma
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
 
+## Nouveautés 1.9 (Windows) : machines de CNC Studio dans l'atelier Usinage
+
+- Atelier Usinage → **Machine** : machines (fraiseuse, laser, tour, profils) et bibliothèque d'outils lues dans le
+  dossier de données de CNC Studio (`CNC_Studio_donnees`, trouvé automatiquement à côté de FreeCAD Lite).
+- **Simulation** avec la course de la machine (boîte verte, rouge si le programme dépasse), les vitesses et
+  accélérations des axes pour la durée, et les limites d'avance et de broche signalées ; le G-code limite S au
+  maximum de la broche et indique la machine. Chaque opération peut prendre un **outil de CNC Studio**.
+- Envoi vers CNC Studio : adresse lue dans les réglages de CNC Studio, bouton **Lancer CNC Studio** s'il est fermé.
+
 ## Nouveautés 1.8 : liaison avec CNC Studio
 
 Menu ☰ → **Envoyer vers CNC Studio…** (aussi : bouton *Vers CNC Studio* d'un dessin, bouton *CNC Studio* de l'atelier

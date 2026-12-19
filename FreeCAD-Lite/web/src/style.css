@@ -153,7 +153,7 @@ h4 { margin: 12px 12px 4px; font-size: 13px; color: var(--muted); }
 .seg button.on { background: #213456; border-color: var(--accent); font-weight: 600; }
 .actions.tight { padding: 4px 0; }
 .dlg-body .cons-row b { font-weight: 600; color: var(--fg); }
-.field[hidden] { display: none; }
+.field[hidden], .act[hidden], .note[hidden] { display: none; }
 
 .ctx { position: fixed; z-index: 40; min-width: 230px; max-width: 320px; max-height: 80vh; overflow-y: auto; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 8px 28px rgba(0,0,0,.5); display: grid; }
 .ctx[hidden] { display: none; }

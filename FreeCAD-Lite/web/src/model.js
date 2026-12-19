@@ -116,6 +116,7 @@ export const SCHEMAS = {
   'CAM::Op': [
     { k: 'kind', label: 'Opération', type: 'select', options: Object.entries(CAM_KINDS), def: 'contour' },
     { k: 'source', label: 'Géométrie', type: 'camsrc' },
+    { k: 'tool', label: 'Outil (CNC Studio)', type: 'camtool' },
     { k: 'side', label: 'Côté', type: 'select', options: Object.entries(CAM_SIDES), def: 'out' },
     L('toolD', 'Diamètre de fraise', 6), L('depth', 'Profondeur totale', 5), L('stepDown', 'Profondeur de passe', 2),
     { k: 'top', label: 'Haut du brut (décalage)', type: 'num', unit: 'mm', def: 0, min: -1e9 }, L('safeZ', 'Hauteur de dégagement', 5),

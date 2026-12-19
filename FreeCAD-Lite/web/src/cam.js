@@ -6,7 +6,7 @@ export const CAM_KINDS = { contour: 'Contournage', pocket: 'Poche', drill: 'Per�
 export const CAM_SIDES = { out: 'Extérieur (découpe de la pièce)', in: 'Intérieur (découpe d\'un trou)', on: 'Sur le trait (gravure)' };
 
 export const CAM_DEFAULTS = {
-  kind: 'contour', source: null, side: 'out', toolD: 6, depth: 5, stepDown: 2, top: 0, safeZ: 5,
+  kind: 'contour', source: null, tool: null, toolName: '', side: 'out', toolD: 6, depth: 5, stepDown: 2, top: 0, safeZ: 5,
   feed: 800, plunge: 250, spindle: 12000, stepover: 0.45, climb: true, tabs: 0, tabW: 6, tabH: 1.5, peck: 0, finish: 0,
 };
 
@@ -174,22 +174,26 @@ export function holesOf(loops) {
 const fmt = (v) => { const r = Math.round(v * 1000) / 1000; return (Object.is(r, -0) ? 0 : r).toFixed(3).replace(/\.?0+$/, '') || '0'; };
 
 // ops : [{ name, params, moves }] dans l'ordre d'usinage.
-export function toGcode(ops, { name = 'FreeCAD Lite', post = 'generic' } = {}) {
+export function toGcode(ops, { name = 'FreeCAD Lite', post = 'generic', machine = null } = {}) {
   const L = [];
   L.push(`(${name})`, `(Généré par FreeCAD Lite le ${new Date().toLocaleString('fr-FR')})`, '(Unités : mm, coordonnées absolues)');
+  if (machine) L.push(`(Machine : ${String(machine.name).replace(/[()]/g, '')}${machine.spindleMax ? `, broche ${machine.spindleMin || 0} à ${machine.spindleMax} tr/min` : ''})`);
+  const sClamp = (v) => (machine?.spindleMax > 0 ? Math.min(v, machine.spindleMax) : v);
+  const outil = (P) => (P.toolName ? `T${P.tool || ''} ${String(P.toolName).replace(/[()]/g, '')}, ` : '') + `fraise ⌀${fmt(P.toolD)}`;
   L.push('G21 G90 G17' + (post === 'grbl' ? '' : ' G40 G49 G80'), 'G94');
   let toolD = null, spindle = null;
   let last = { x: null, y: null, z: null, f: null, g: null };
   for (const op of ops) {
     const P = { ...CAM_DEFAULTS, ...op.params };
-    L.push('', `(Opération : ${op.name} — ${CAM_KINDS[P.kind] || P.kind}, fraise ⌀${fmt(P.toolD)}, profondeur ${fmt(P.depth)})`);
-    if (toolD !== null && toolD !== P.toolD) {
-      L.push('G0 Z' + fmt((op.moves[0]?.p[2]) ?? 10), 'M5', `(Changer d'outil : fraise ⌀${fmt(P.toolD)}, puis reprendre)`, 'M0');
+    L.push('', `(Opération : ${op.name} — ${CAM_KINDS[P.kind] || P.kind}, ${outil(P)}, profondeur ${fmt(P.depth)})`);
+    const cle = `${P.tool ?? ''}|${P.toolD}`;
+    if (toolD !== null && toolD !== cle) {
+      L.push('G0 Z' + fmt((op.moves[0]?.p[2]) ?? 10), 'M5', `(Changer d'outil : ${outil(P)}, puis reprendre)`, 'M0');
       spindle = null;
       last = { x: null, y: null, z: null, f: null, g: null };
     }
-    toolD = P.toolD;
-    if (spindle !== P.spindle) { L.push(`M3 S${Math.round(P.spindle)}`, 'G4 P2'); spindle = P.spindle; }
+    toolD = cle;
+    if (spindle !== P.spindle) { L.push(`M3 S${Math.round(sClamp(P.spindle))}`, 'G4 P2'); spindle = P.spindle; }
     for (const m of op.moves) {
       const [x, y, z] = m.p;
       const w = [];

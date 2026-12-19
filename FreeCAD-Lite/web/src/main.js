@@ -19,9 +19,10 @@ import { D, desktopOpen, desktopSave, updateDialog } from './desktop.js';
 import { DraftUI } from './draftui.js';
 import * as DR from './draft.js';
 import { toGcode, CAM_KINDS, CAM_DEFAULTS } from './cam.js';
-import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSend, baseUrl } from './cnclink.js';
+import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSend, baseUrl, CNC_DEFAULTS as CNC_LINK_DEFAULTS } from './cnclink.js';
+import * as CNC from './cncstudio.js';
 
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -76,7 +77,7 @@ function openDialog({ title, body, buttons, onClose, wide }) {
   if (body) content.append(body);
   box.append(content);
   const bar = el('div', { class: 'dlg-buttons' });
-  for (const b of buttons || []) bar.append(el('button', { class: b.primary ? 'primary' : b.danger ? 'danger' : '', onclick: () => b.action() }, b.label));
+  for (const b of (buttons || []).filter(Boolean)) bar.append(el('button', { class: b.primary ? 'primary' : b.danger ? 'danger' : '', onclick: () => b.action() }, b.label));
   box.append(bar);
   d.hidden = false;
   dialogClose = () => { d.hidden = true; dialogClose = null; onClose?.(); };
@@ -647,7 +648,7 @@ function renderTree() {
       e?.mesh ? el('span', { class: 'tag', title: e.warning }, 'ouvert') : null,
       o.type === 'Sketcher::Sketch' && e && !e.error ? el('span', { class: 'tag ' + (e.dof === 0 ? 'ok' : '') }, e.dof === 0 ? '✓' : `${e.dof} ddl`) : null,
       o.type === 'Draft::Drawing' && e ? el('span', { class: 'tag', title: 'éléments' }, String(e.count || 0)) : null,
-      o.type === 'CAM::Op' && e?.stats ? el('span', { class: 'tag', title: 'durée estimée' }, fmtMin(e.stats.minutes)) : null,
+      o.type === 'CAM::Op' && e?.stats ? el('span', { class: 'tag', title: 'durée estimée' }, fmtMin(camMinutes(o))) : null,
       eyeBtn,
     );
     host.append(r);
@@ -749,6 +750,18 @@ function buildForm(o, onChange) {
       inp.checked = !!val;
       inp.addEventListener('change', () => apply(f.k, inp.checked));
       form.append(el('label', { class: 'field check' }, inp, el('span', {}, label)));
+    } else if (f.type === 'camtool') {
+      const tools = doc.data.cam?.tools || [];
+      if (!tools.length) continue;
+      const sel = el('select', {}, el('option', { value: '' }, '— saisie libre —'), ...tools.map((t) => el('option', { value: String(t.number) }, CNC.toolLabel(t))));
+      sel.value = val == null ? '' : String(val);
+      sel.addEventListener('change', () => {
+        const t = tools.find((x) => String(x.number) === sel.value);
+        doc.checkpoint();
+        if (t) Object.assign(o.props, CNC.paramsFromTool(t, o.props.kind)); else { o.props.tool = null; o.props.toolName = ''; }
+        refresh(); renderProps();
+      });
+      form.append(el('label', { class: 'field' }, el('span', {}, label), sel));
     } else if (f.type === 'camsrc') {
       const cands = doc.objects.filter((x) => x.id !== o.id && x.type !== 'CAM::Op' && x.type !== 'App::Group' && (is2D(x) || doc.cache.get(x.id)?.profile || (doc.cache.get(x.id)?.shape && !doc.consumed(x.id) && !doc.bodyOf(x.id))));
       const sel = el('select', {}, el('option', { value: '' }, '— choisir —'), ...cands.map((x) => el('option', { value: String(x.id) }, `${x.name} (${is2D(x) || doc.cache.get(x.id)?.profile ? '2D' : 'solide'})`)));
@@ -1460,6 +1473,7 @@ function toolbarItems() {
       [{ ic: 'play', label: 'Simuler', action: () => camSimulate(state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')) },
         { ic: 'gcode', label: 'G-code', action: () => camExport(state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')) },
         { ic: 'menu', label: 'CNC Studio', action: () => cncDialog() }],
+      D?.cncEtat ? [{ ic: 'machine', label: 'Machine', on: !!doc.data.cam?.machine, action: cncMachineDialog }] : null,
       [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'newdrawing', label: 'Dessin', action: newDrawingDialog },
         { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, { ic: 'trash', label: 'Supprimer', action: deleteSelection }],
     ];
@@ -1491,7 +1505,7 @@ function buildToolbar() {
   const bar = $('#toolbar');
   const scroll = bar.scrollLeft;
   bar.innerHTML = '';
-  toolbarItems().forEach((group, gi) => {
+  toolbarItems().filter(Boolean).forEach((group, gi) => {
     if (gi) bar.append(el('span', { class: 'sep' }));
     for (const it of group) {
       bar.append(el('button', { class: 'tool' + (it.on ? ' on' : '') + (it.cls ? ' ' + it.cls : ''), title: it.label, onclick: it.action },
@@ -1575,6 +1589,7 @@ function showHelp() {
   <p><b>Reprise du travail</b> : le projet est sauvegardé en continu et rouvert tel quel au lancement suivant (réglable dans Configuration). Sur Windows, la fermeture de la fenêtre propose d'enregistrer le fichier s'il a été modifié.</p>
   <p><b>Dessin (Draft)</b> : dessin industriel 2D à la manière d'AutoCAD. Tapez les commandes dans la ligne du bas (L ligne, PL polyligne, REC rectangle, C cercle, A arc, POL polygone, T texte, H hachures, DLI/DAL/DRA/DDI cotes, M déplacer, CO copier, RO rotation, SC échelle, MI miroir, O décaler, TR ajuster, EX prolonger, F raccord, CHA chanfrein, AR réseau, X décomposer, J joindre, E effacer, AIDE) ou utilisez les boutons. Coordonnées : <i>x,y</i>, <i>@dx,dy</i>, <i>@distance&lt;angle</i>, ou une distance seule dans la direction du curseur. Accrochages (F3) : extrémité, milieu, centre, quadrant, intersection, perpendiculaire ; Ortho (F8), grille (F7). Calques avec couleur, type de ligne (continu, caché, axe) et épaisseur ; cadre et cartouche A4 à A1 ; import et export DXF, export SVG. <i>Mise en plan</i> : vues de face, dessus, côtés et isométrique d'un solide, en projection européenne, avec arêtes cachées et axes. Les contours fermés d'un dessin s'extrudent ou se tournent comme une esquisse.</p>
   <p><b>Usinage (CAM)</b> : sélectionnez une esquisse, un dessin, une forme 2D ou un solide, puis Contournage (extérieur, intérieur ou sur le trait, pattes de maintien), Poche (avec îlots), Perçage (centres des cercles, débourrage) ou Surfaçage. Réglez la fraise, les profondeurs, l'avance et la broche. <i>Simuler</i> fait suivre le parcours à la fraise ; <i>G-code</i> crée le programme (.nc, G21/G90, M3/M5, pause M0 au changement d'outil). Vérifiez toujours un programme à vide avant d'usiner.</p>
+  <p><b>CNC Studio (Windows)</b> : dans l'atelier Usinage, <i>Machine</i> lit les machines, profils et outils de CNC Studio dans son dossier de données (trouvé automatiquement à côté de FreeCAD Lite, sinon Configuration → CNC Studio). La simulation tient compte de la course (boîte verte, rouge si le programme dépasse), des vitesses et accélérations des axes et des limites de broche ; chaque opération peut prendre un outil de la bibliothèque. Dans la fenêtre <i>Envoyer vers CNC Studio</i>, l'adresse est lue dans les réglages de CNC Studio et le bouton « Lancer CNC Studio » le démarre s'il est fermé.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
 }
@@ -1763,7 +1778,89 @@ function draftMenuItems(ids) {
   return [
     solids.length ? { ic: 'views', label: 'Mise en plan (vues projetées)…', action: viewsDialog } : null,
     o?.type === 'Draft::Drawing' ? { ic: 'dxfout', label: 'Exporter en DXF', action: () => saveFile(fileBase(o.name) + '.dxf', 'application/dxf', DR.toDXF(o.props.data)) } : null,
+    o && (is2D(o) || doc.cache.get(o.id)?.profile || doc.cache.get(displayIdOf(o.id))?.shape) ? { ic: 'send', label: 'Envoyer vers CNC Studio…', action: () => cncDialog(o.id) } : null,
   ].filter(Boolean);
+}
+
+
+// ---------- Liaison avec CNC Studio (Windows) ----------
+const camMinCache = new WeakMap();
+function camMinutes(o) {
+  const e = doc.cache.get(o.id);
+  if (!e?.path) return 0;
+  const mach = doc.data.cam?.machine || null;
+  const key = JSON.stringify([mach?.name, mach?.axes, o.props.feed, o.props.plunge]);
+  const c = camMinCache.get(e.path);
+  if (c && c.key === key) return c.v;
+  const tl = CNC.timeline(e.path, o.props, mach);
+  const v = tl[tl.length - 1] || 0;
+  camMinCache.set(e.path, { key, v });
+  return v;
+}
+
+function cncConfigBlock() {
+  const st = el('p', { class: 'hint' }, 'Recherche de CNC Studio…');
+  const maj = async () => {
+    try {
+      const e = await D.cncEtat();
+      const m = doc.data.cam?.machine;
+      st.textContent = `${e.dossier ? 'Données de CNC Studio : ' + e.dossier : 'Dossier de CNC Studio non trouvé à côté de FreeCAD Lite.'}${m ? ` · Machine de l'atelier Usinage : ${m.name}` : ''}`;
+    } catch (x) { st.textContent = x.message; }
+  };
+  maj();
+  return el('div', {},
+    el('p', { class: 'hint' }, 'Les machines et outils de CNC Studio servent à la simulation de l\'atelier Usinage (ses fichiers sont seulement lus). L\'adresse et le code PIN pour les envois se règlent dans la fenêtre « Envoyer vers CNC Studio ».'),
+    st,
+    el('div', { class: 'actions tight' },
+      el('button', { class: 'act', onclick: async () => { try { const d = await D.cncChoisirDossier(); if (d) { toast('Dossier de CNC Studio : ' + d); maj(); } } catch (x) { toast(x.message, true); } } }, 'Dossier de CNC Studio…'),
+      el('button', { class: 'act', onclick: () => { closeDialog(); cncMachineDialog(); } }, 'Machine de l\'atelier Usinage…')));
+}
+
+async function cncMachineDialog() {
+  let data;
+  try { data = await D.cncDonnees(); } catch (x) {
+    openDialog({
+      title: 'Machine CNC Studio',
+      body: el('div', {}, el('p', {}, x.message + '.'), el('p', { class: 'hint' }, 'Indiquez le dossier où se trouve CNC_Studio.exe (ou son dossier CNC_Studio_donnees). Les fichiers de CNC Studio sont seulement lus, jamais modifiés.')),
+      buttons: [{ label: 'Fermer', action: closeDialog }, { label: 'Choisir le dossier…', primary: true, action: async () => { try { if (await D.cncChoisirDossier()) { closeDialog(); cncMachineDialog(); } } catch (e) { toast(e.message, true); } } }],
+    });
+    return;
+  }
+  const machines = CNC.machinesFrom(data);
+  const tools = CNC.toolsFrom(data);
+  const cur = doc.data.cam?.machine;
+  const sel = el('select', {}, ...machines.map((m, i) => el('option', { value: String(i) }, m.label)));
+  const i0 = cur ? machines.findIndex((m) => m.key === cur.key) : machines.findIndex((m) => m.kind === 'mill');
+  sel.value = String(Math.max(0, i0));
+  const det = el('div', {});
+  const withTools = el('input', { type: 'checkbox' }); withTools.checked = true;
+  const show = () => {
+    const m = machines[+sel.value];
+    const row = (a) => { const x = m.axes[a]; return x.enabled ? el('tr', {}, el('td', {}, a), el('td', {}, `${x.travel} mm`), el('td', {}, `${x.maxRate} mm/min`), el('td', {}, `${x.accel} mm/s²`)) : null; };
+    det.innerHTML = '';
+    det.append(el('table', { class: 'tbl' }, el('tr', {}, el('th', {}, 'Axe'), el('th', {}, 'Course'), el('th', {}, 'Vitesse max'), el('th', {}, 'Accélération')), ...['X', 'Y', 'Z'].map(row).filter(Boolean)),
+      el('p', {}, m.laser ? `Laser : puissance S max ${m.spindleMax}.` : `Broche : ${m.spindleMin} à ${m.spindleMax} tr/min.`, m.notes ? ' ' + m.notes : ''));
+  };
+  sel.onchange = show; show();
+  openDialog({
+    title: 'Machine CNC Studio pour l\'atelier Usinage',
+    body: el('div', {},
+      el('p', { class: 'hint' }, `Lu dans ${data.dossier}. La machine sert à la simulation : course (boîte verte, rouge si le programme dépasse), vitesses et accélérations pour la durée, limites de broche ; le G-code limite S au maximum de la broche.`),
+      el('label', { class: 'field' }, el('span', {}, 'Machine'), sel), det,
+      el('label', { class: 'field check' }, withTools, el('span', {}, `Reprendre la bibliothèque d'outils (${tools.length} fraises et forets) : choix de l'outil dans chaque opération`))),
+    buttons: [
+      cur ? { label: 'Ne plus utiliser', action: () => { closeDialog(); doc.checkpoint(); delete doc.data.cam; refresh(); renderProps(); toast('Atelier Usinage : sans machine.'); } } : null,
+      { label: 'Annuler', action: closeDialog },
+      { label: 'Utiliser cette machine', primary: true, action: () => {
+        const m = machines[+sel.value];
+        closeDialog();
+        doc.checkpoint();
+        doc.data.cam = { machine: m, tools: withTools.checked ? tools : [], dossier: data.dossier, date: new Date().toISOString() };
+        refresh(); renderProps();
+        toast(`Machine « ${m.name} » utilisée pour la simulation${withTools.checked ? ` et ${tools.length} outils` : ''}.`);
+      } },
+    ],
+  });
 }
 
 // ---------- Atelier Usinage (CAM) ----------
@@ -1826,14 +1923,18 @@ function camExport(ids) {
   if (!ops.length) { toast('Aucune opération d\'usinage.', true); return; }
   if (bad.length) { toast(`Opération en erreur : ${bad.map((o) => o.name).join(', ')}`, true); return; }
   const frames = new Set(ops.map((o) => doc.cache.get(o.id).matrix.elements.map((x) => x.toFixed(5)).join()));
-  const code = toGcode(ops.map((o) => ({ name: o.name, params: o.props, moves: doc.cache.get(o.id).path })), { name: doc.data.name });
-  const st = ops.reduce((a, o) => { const s2 = doc.cache.get(o.id).stats; return { cut: a.cut + s2.cut, minutes: a.minutes + s2.minutes }; }, { cut: 0, minutes: 0 });
+  const mach = doc.data.cam?.machine || null;
+  const opsData = ops.map((o) => ({ name: o.name, params: o.props, moves: doc.cache.get(o.id).path }));
+  const code = toGcode(opsData, { name: doc.data.name, machine: mach });
+  const warn = CNC.checkOps(opsData, mach);
+  const st = ops.reduce((a, o) => { const s2 = doc.cache.get(o.id).stats; return { cut: a.cut + s2.cut, minutes: a.minutes + camMinutes(o) }; }, { cut: 0, minutes: 0 });
   const lines = code.split('\n');
   openDialog({
     title: 'Programme G-code',
     wide: true,
     body: el('div', {},
-      el('p', {}, `${ops.length} opération(s) : ${ops.map((o) => o.name).join(', ')} · ${lines.length} lignes · ${Math.round(st.cut)} mm d'usinage · environ ${fmtMin(st.minutes)}.`),
+      el('p', {}, `${ops.length} opération(s) : ${ops.map((o) => o.name).join(', ')} · ${lines.length} lignes · ${Math.round(st.cut)} mm d'usinage · environ ${fmtMin(st.minutes)}${mach ? ` (accélérations de « ${mach.name} » comprises)` : ''}.`),
+      ...warn.map((w) => el('p', { class: 'note warn' }, '⚠ ' + w)),
       frames.size > 1 ? el('p', { class: 'hint' }, '⚠ Les opérations ne sont pas toutes dans le même plan : chacune est exprimée dans le repère de sa géométrie (origine du plan, Z vers l\'extérieur).') : null,
       el('p', { class: 'hint' }, 'Origine : celle du plan de la géométrie (ou du modèle pour un solide), Z = 0 au plan de l\'esquisse. Vérifiez le programme sur votre machine à vide avant d\'usiner. Changement d\'outil : pause M0.'),
       el('pre', { class: 'gcode' }, lines.slice(0, 200).join('\n') + (lines.length > 200 ? '\n…' : ''))),
@@ -1848,6 +1949,7 @@ function stopSim() {
   camSim.bar.remove();
   camSim = null;
   viewer?.showTool(null);
+  viewer?.showEnvelope(null);
 }
 
 // Simulation : la fraise suit le parcours (avance réelle accélérée).
@@ -1856,18 +1958,25 @@ function camSimulate(ids) {
   const ops = camOps(ids).filter((o) => doc.cache.get(o.id)?.path);
   if (!ops.length) { toast('Aucune opération à simuler.', true); return; }
   const pts = [];
+  const mach = doc.data.cam?.machine || null;
   for (const o of ops) {
     const e = doc.cache.get(o.id);
     const v = new Vector3();
-    let t = pts.length ? pts[pts.length - 1].t : 0;
-    let prev = null;
-    for (const m of e.path) {
+    const t0 = pts.length ? pts[pts.length - 1].t : 0;
+    const tl = CNC.timeline(e.path, o.props, mach);
+    e.path.forEach((m, k) => {
       v.set(...m.p).applyMatrix4(e.matrix);
-      const p = [v.x, v.y, v.z];
-      if (prev) { const d = Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]); t += m.g === 0 ? d / 3000 : d / (m.f || o.props.feed || 800); }
-      pts.push({ p, t, d: o.props.toolD, M: e.matrix });
-      prev = p;
-    }
+      pts.push({ p: [v.x, v.y, v.z], t: t0 + tl[k], d: o.props.toolD, M: e.matrix });
+    });
+  }
+  const warn = CNC.checkOps(ops.map((o) => ({ name: o.name, params: o.props, moves: doc.cache.get(o.id).path })), mach);
+  if (mach) {
+    // Course de la machine posée au coin du programme (l'origine pièce est réglée sur la machine).
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (const q of pts) for (let i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], q.p[i]); mx[i] = Math.max(mx[i], q.p[i]); }
+    const T = (a, dflt) => (mach.axes[a]?.enabled && mach.axes[a].travel > 0 ? mach.axes[a].travel : dflt);
+    const tz = T('Z', mx[2] - mn[2]);
+    viewer.showEnvelope([mn[0], mn[1], mx[2] - tz], [mn[0] + T('X', mx[0] - mn[0]), mn[1] + T('Y', mx[1] - mn[1]), mx[2]], !warn.some((w) => /course/.test(w)));
   }
   const total = pts[pts.length - 1].t || 1;
   const range = el('input', { type: 'range', min: 0, max: 1000, value: 0 });
@@ -1875,7 +1984,10 @@ function camSimulate(ids) {
   speedSel.value = String(total > 20 ? 300 : 30);
   const lab = el('span', { class: 'tag' }, '0 %');
   const play = el('button', { class: 'act' }, '❚❚');
-  const bar = el('div', { class: 'note cam-sim', style: 'position:absolute;left:8px;right:8px;bottom:8px;z-index:5;margin:0' }, el('span', { html: icon('play'), style: 'width:22px;height:22px;display:inline-block' }), play, range, speedSel, lab, el('button', { class: 'act', onclick: stopSim }, '✕'));
+  const warnEl = warn.length ? el('span', { class: 'tag', title: warn.join('\n'), style: 'color:#ffd23c;cursor:help', onclick: () => toast(warn.join(' · '), true) }, `⚠ ${warn.length}`) : null;
+  const machEl = mach ? el('span', { class: 'tag', title: 'Machine CNC Studio' }, mach.name) : null;
+  const bar = el('div', { class: 'note cam-sim', style: 'position:absolute;left:8px;right:8px;bottom:8px;z-index:5;margin:0' }, el('span', { html: icon('play'), style: 'width:22px;height:22px;display:inline-block' }), play, range, speedSel, lab, machEl, warnEl, el('button', { class: 'act', onclick: stopSim }, '✕'));
+  if (warn.length) toast(warn[0], true);
   $('#stage').append(bar);
   const M = new Matrix4();
   const at = (time) => {
@@ -1910,7 +2022,7 @@ function camSimulate(ids) {
 
 function camMenuItems(ids) {
   const o = ids.length === 1 ? doc.get(ids[0]) : null;
-  if (o?.type === 'CAM::Op') return [{ ic: 'play', label: 'Simuler l\'usinage', action: () => camSimulate(ids) }, { ic: 'gcode', label: 'Exporter le G-code…', action: () => camExport(ids) }];
+  if (o?.type === 'CAM::Op') return [{ ic: 'play', label: 'Simuler l\'usinage', action: () => camSimulate(ids) }, { ic: 'gcode', label: 'Exporter le G-code…', action: () => camExport(ids) }, { ic: 'send', label: 'Envoyer vers CNC Studio…', action: () => cncDialog(null, 'gcode', ids) }];
   const d = o && (is2D(o) ? o : doc.get(displayIdOf(o.id)));
   if (!o || !camSourceOk(d)) return [];
   return Object.entries(CAM_KINDS).map(([k, t]) => ({ ic: CAM_ICON[k], label: `Usiner : ${t.toLowerCase()}`, action: () => camOp(k, d.id) }));
@@ -1922,7 +2034,7 @@ function cncSources(selId, camIds) {
   const out = [];
   const o = selId != null ? doc.get(selId) : null;
   const ops = camOps(camIds || state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')).filter((x) => doc.cache.get(x.id)?.path);
-  if (ops.length) out.push({ k: 'gcode', label: `Programme G-code (${ops.length} opération${ops.length > 1 ? 's' : ''} d'usinage)`, poste: 'fraiseuse', make: () => ({ format: 'gcode', nom: fileBase(doc.data.name) + '.nc', contenu: toGcode(ops.map((x) => ({ name: x.name, params: x.props, moves: doc.cache.get(x.id).path })), { name: doc.data.name }) }) });
+  if (ops.length) out.push({ k: 'gcode', label: `Programme G-code (${ops.length} opération${ops.length > 1 ? 's' : ''} d'usinage)`, poste: 'fraiseuse', make: () => ({ format: 'gcode', nom: fileBase(doc.data.name) + '.nc', contenu: toGcode(ops.map((x) => ({ name: x.name, params: x.props, moves: doc.cache.get(x.id).path })), { name: doc.data.name, machine: doc.data.cam?.machine || null }) }) });
   if (!o) return out;
   const nom = fileBase(o.name);
   const loopsOf = (id) => doc.sketchProfile(id).loops.map((l) => l.map((p) => [p[0], p[1]]));
@@ -1978,6 +2090,28 @@ function cncDialog(selId = state.sel, prefer = null, camIds = null) {
   };
   selSrc.value = f.src; selSrc.addEventListener('change', sync); sync();
   const lire = () => Object.assign(cfg, { adr: inAdr.value.trim() || '127.0.0.1:8686', pin: inPin.value.trim(), poste: selPoste.value });
+  // Windows : adresse lue dans les réglages de CNC Studio, et lancement de CNC Studio s'il est fermé.
+  const lancer = el('button', { class: 'act', hidden: true }, 'Lancer CNC Studio');
+  if (D?.cncEtat) {
+    D.cncEtat().then(async (e) => {
+      if (e.adresse && (!cfg.adr || cfg.adr === CNC_LINK_DEFAULTS.adr)) inAdr.value = e.adresse.replace(/^http:\/\//, '');
+      lire();
+      try { const i = await cncInfo(cfg); statut.textContent = `Connecté : CNC Studio ${i.version} sur « ${i.nom} » · réception ${i.reception ? 'active' : 'DÉSACTIVÉE (Réglages → Supervision et réception)'}.`; }
+      catch (x) { statut.textContent = x.message; lancer.hidden = !e.programme; }
+    }).catch(() => {});
+    lancer.onclick = async () => {
+      try {
+        await D.cncLancer();
+        lancer.hidden = true;
+        statut.textContent = 'Démarrage de CNC Studio…';
+        for (let k = 0; k < 30; k++) {
+          await new Promise((r) => setTimeout(r, 1000));
+          try { const i = await cncInfo(lire()); statut.textContent = `Connecté : CNC Studio ${i.version} sur « ${i.nom} ».`; return; } catch (x) { /* pas encore prêt */ }
+        }
+        statut.textContent = 'CNC Studio ne répond toujours pas : vérifiez Réglages → Supervision et réception.';
+      } catch (x) { toast(x.message, true); }
+    };
+  }
   openDialog({
     title: 'Envoyer vers CNC Studio',
     wide: true,
@@ -1985,7 +2119,7 @@ function cncDialog(selId = state.sel, prefer = null, camIds = null) {
       el('p', { class: 'hint' }, 'Le dessin ou le programme est chargé dans CNC Studio, prêt à vérifier : rien ne part vers la machine sans votre action dans CNC Studio.'),
       field('Contenu', selSrc), field('Poste de CNC Studio', selPoste, 'Automatique : laser ou fraiseuse selon le poste ouvert, tour pour un profil.'),
       rTour, rFace, rCoul, rZ,
-      field('Adresse de CNC Studio', inAdr), field('Code PIN', inPin), statut),
+      field('Adresse de CNC Studio', inAdr), field('Code PIN', inPin), statut, lancer),
     buttons: [
       { label: 'Fermer', action: closeDialog },
       { label: 'Tester la liaison', action: async () => {
@@ -2101,6 +2235,8 @@ function configDialog() {
     pointerFine ? seg2([['right', 'Droitier : clic gauche'], ['left', 'Gaucher : clic droit']], 'hand') : null,
     pointerFine ? el('p', { class: 'hint' }, 'Droitier : bouton gauche pour sélectionner et tourner la vue, bouton droit pour le menu contextuel et déplacer la vue. Gaucher : les deux boutons sont inversés. Molette : zoom ; bouton du milieu : déplacer.') : null,
     !pointerFine ? el('p', { class: 'hint' }, 'Au doigt : un appui long sur une pièce ou une ligne de l\'arborescence ouvre le menu contextuel.') : null,
+    D?.cncEtat ? el('h4', {}, 'CNC Studio') : null,
+    D?.cncEtat ? cncConfigBlock() : null,
     D ? el('div', { class: 'actions tight' },
       el('button', { class: 'act', onclick: () => { closeDialog(); updateDialog({ el, openDialog, closeDialog, toast }); } }, 'Mise à jour…'),
       el('button', { class: 'act', onclick: async () => { const r = await D.shortcut(); toast(r.ok ? 'Raccourci créé sur le Bureau.' : (r.msg || 'Création du raccourci impossible.'), !r.ok); } }, 'Raccourci sur le Bureau'),
