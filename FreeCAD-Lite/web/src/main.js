@@ -19,8 +19,9 @@ import { D, desktopOpen, desktopSave, updateDialog } from './desktop.js';
 import { DraftUI } from './draftui.js';
 import * as DR from './draft.js';
 import { toGcode, CAM_KINDS, CAM_DEFAULTS } from './cam.js';
+import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSend, baseUrl } from './cnclink.js';
 
-const VERSION = '1.7.0';
+const VERSION = '1.8.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -851,6 +852,7 @@ function renderProps() {
     acts.append(btn('drawing', 'Éditer le dessin', () => openDrawing(o.id), 'primary'));
     acts.append(btn('dxfout', 'Exporter DXF', () => saveFile(fileBase(o.name) + '.dxf', 'application/dxf', DR.toDXF(o.props.data))));
     acts.append(btn('dxfout', 'Exporter SVG', () => saveFile(fileBase(o.name) + '.svg', 'image/svg+xml', DR.toSVG(o.props.data))));
+    acts.append(btn('gcode', 'Vers CNC Studio', () => cncDialog(o.id)));
   } else if (o.type === 'CAM::Op') {
     acts.append(btn('play', 'Simuler', () => camSimulate([o.id]), 'primary'));
     acts.append(btn('gcode', 'G-code…', () => camExport([o.id])));
@@ -1456,7 +1458,8 @@ function toolbarItems() {
       [{ ic: 'contour', label: 'Contournage', action: () => camOp('contour') }, { ic: 'pocket2', label: 'Poche', action: () => camOp('pocket') },
         { ic: 'drill', label: 'Perçage', action: () => camOp('drill') }, { ic: 'facing', label: 'Surfaçage', action: () => camOp('face') }],
       [{ ic: 'play', label: 'Simuler', action: () => camSimulate(state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')) },
-        { ic: 'gcode', label: 'G-code', action: () => camExport(state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')) }],
+        { ic: 'gcode', label: 'G-code', action: () => camExport(state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')) },
+        { ic: 'menu', label: 'CNC Studio', action: () => cncDialog() }],
       [{ ic: 'newsketch', label: 'Esquisse', action: newSketch }, { ic: 'newdrawing', label: 'Dessin', action: newDrawingDialog },
         { ic: 'multi', label: 'Multiple', on: state.multi, action: toggleMulti }, { ic: 'trash', label: 'Supprimer', action: deleteSelection }],
     ];
@@ -1511,6 +1514,7 @@ function openMenu() {
     ['Exporter en STL', () => exportMesh('stl')],
     ['Exporter en OBJ', () => exportMesh('obj')],
     ['Exporter en GLB (glTF)', () => exportMesh('glb')],
+    ['Envoyer vers CNC Studio…', () => cncDialog()],
     ['Exemple : bride (Part Design)', () => loadExample(exampleFlange(), 'partdesign')],
     ['Exemple : booléens (Part)', () => loadExample(exampleBooleans(), 'part')],
     ['Configuration…', configDialog],
@@ -1833,7 +1837,7 @@ function camExport(ids) {
       frames.size > 1 ? el('p', { class: 'hint' }, '⚠ Les opérations ne sont pas toutes dans le même plan : chacune est exprimée dans le repère de sa géométrie (origine du plan, Z vers l\'extérieur).') : null,
       el('p', { class: 'hint' }, 'Origine : celle du plan de la géométrie (ou du modèle pour un solide), Z = 0 au plan de l\'esquisse. Vérifiez le programme sur votre machine à vide avant d\'usiner. Changement d\'outil : pause M0.'),
       el('pre', { class: 'gcode' }, lines.slice(0, 200).join('\n') + (lines.length > 200 ? '\n…' : ''))),
-    buttons: [{ label: 'Fermer', action: closeDialog }, { label: 'Simuler', action: () => { closeDialog(); camSimulate(ops.map((o) => o.id)); } }, { label: 'Enregistrer (.nc)', primary: true, action: () => { closeDialog(); saveFile(fileBase(doc.data.name) + '.nc', 'text/plain', code); } }],
+    buttons: [{ label: 'Fermer', action: closeDialog }, { label: 'Simuler', action: () => { closeDialog(); camSimulate(ops.map((o) => o.id)); } }, { label: 'Vers CNC Studio…', action: () => { closeDialog(); cncDialog(null, 'gcode', ops.map((o) => o.id)); } }, { label: 'Enregistrer (.nc)', primary: true, action: () => { closeDialog(); saveFile(fileBase(doc.data.name) + '.nc', 'text/plain', code); } }],
   });
 }
 
@@ -1910,6 +1914,99 @@ function camMenuItems(ids) {
   const d = o && (is2D(o) ? o : doc.get(displayIdOf(o.id)));
   if (!o || !camSourceOk(d)) return [];
   return Object.entries(CAM_KINDS).map(([k, t]) => ({ ic: CAM_ICON[k], label: `Usiner : ${t.toLowerCase()}`, action: () => camOp(k, d.id) }));
+}
+
+// ---------- Liaison CNC Studio (tour, fraiseuse, graveur laser) ----------
+// Contenus possibles pour l'objet sélectionné : dessin SVG (contours), profil de tour, G-code des opérations d'usinage.
+function cncSources(selId, camIds) {
+  const out = [];
+  const o = selId != null ? doc.get(selId) : null;
+  const ops = camOps(camIds || state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')).filter((x) => doc.cache.get(x.id)?.path);
+  if (ops.length) out.push({ k: 'gcode', label: `Programme G-code (${ops.length} opération${ops.length > 1 ? 's' : ''} d'usinage)`, poste: 'fraiseuse', make: () => ({ format: 'gcode', nom: fileBase(doc.data.name) + '.nc', contenu: toGcode(ops.map((x) => ({ name: x.name, params: x.props, moves: doc.cache.get(x.id).path })), { name: doc.data.name }) }) });
+  if (!o) return out;
+  const nom = fileBase(o.name);
+  const loopsOf = (id) => doc.sketchProfile(id).loops.map((l) => l.map((p) => [p[0], p[1]]));
+  const rev = o.type === 'Part::Revolution' || o.type === 'PartDesign::Revolution' ? o : null;
+  if (rev && rev.props.sketch != null) out.push({ k: 'tour', label: `Profil de tour (esquisse de « ${o.name} »)`, poste: 'tour', axe: rev.props.axis || 'V', make: (f) => ({ format: 'profil', nom, contenu: JSON.stringify({ points: latheProfile(loopsOf(rev.props.sketch), f.axe, f.face) }) }) });
+  if (o.type === 'Draft::Drawing') {
+    out.push({ k: 'contours', label: 'Contours fermés du dessin', poste: 'auto', make: (f) => ({ format: 'svg', nom, contenu: polylinesToSVG(loopsOf(o.id).map((pts) => ({ pts, closed: true, color: f.couleur })), { title: o.name }) }) });
+    out.push({ k: 'dessin', label: 'Dessin complet, couleurs des calques (cotes et textes compris)', poste: 'laser', make: () => ({ format: 'svg', nom, contenu: DR.toSVG(o.props.data, { black: false, margin: 0 }).replace(/<rect width="100%"[^>]*\/>/, '') }) });
+  } else if (is2D(o) || doc.cache.get(o.id)?.profile) {
+    out.push({ k: 'contours', label: `Contours de « ${o.name} »`, poste: 'auto', make: (f) => ({ format: 'svg', nom, contenu: polylinesToSVG(loopsOf(o.id).map((pts) => ({ pts, closed: true, color: f.couleur })), { title: o.name }) }) });
+    if (o.type === 'Sketcher::Sketch') out.push({ k: 'tour', label: 'Profil de tour (demi-coupe de l\'esquisse)', poste: 'tour', axe: 'V', make: (f) => ({ format: 'profil', nom, contenu: JSON.stringify({ points: latheProfile(loopsOf(o.id), f.axe, f.face) }) }) });
+  }
+  const sid = displayIdOf(o.id);
+  let shape = null; try { shape = sid != null && !is2D(doc.get(sid)) ? doc.shapeOf(sid) : null; } catch (e) { shape = null; }
+  if (shape) {
+    const bb = shape.boundingBox();
+    const fromCs = (cs) => { const l = cs.toPolygons().map((q) => q.map((p) => [p[0], p[1]])); cs.delete(); return l; };
+    out.push({ k: 'dessus', label: `Contour vu de dessus de « ${doc.get(sid).name} »`, poste: 'auto', make: (f) => ({ format: 'svg', nom, contenu: polylinesToSVG(fromCs(shape.project()).map((pts) => ({ pts, closed: true, color: f.couleur })), { title: o.name }) }) });
+    out.push({ k: 'coupe', label: `Coupe horizontale de « ${doc.get(sid).name} » à la hauteur Z`, poste: 'auto', zmin: bb.min[2], zmax: bb.max[2], make: (f) => {
+      const z = Math.min(bb.max[2] - 1e-4, Math.max(bb.min[2] + 1e-4, f.z));
+      const loops = gSlice(shape, z).map((q) => q.map((p) => [p[0], p[1]]));
+      if (!loops.length) throw new Error(`aucune matière à Z = ${z}`);
+      return { format: 'svg', nom: `${nom}_Z${(+z.toFixed(2))}`, contenu: polylinesToSVG(loops.map((pts) => ({ pts, closed: true, color: f.couleur })), { title: o.name }) };
+    } });
+  }
+  return out;
+}
+
+function cncDialog(selId = state.sel, prefer = null, camIds = null) {
+  const sources = cncSources(selId, camIds);
+  if (!sources.length) { toast('Sélectionnez un dessin, une esquisse, un solide, une révolution ou des opérations d\'usinage.', true); return; }
+  const cfg = cncConfig();
+  const f = { src: (sources.find((x) => x.k === prefer) || sources[0]).k, poste: 'auto', axe: 'V', face: 'max', couleur: '#000000', z: 0 };
+  const field = (label, input, hint) => el('label', { class: 'field' }, el('span', {}, label), input, hint ? el('small', { class: 'hint' }, hint) : null);
+  const selSrc = el('select', {}, sources.map((x) => el('option', { value: x.k }, x.label)));
+  const selPoste = el('select', {}, el('option', { value: 'auto' }, 'Automatique'), el('option', { value: 'fraiseuse' }, 'Fraiseuse'), el('option', { value: 'laser' }, 'Graveur laser'), el('option', { value: 'tour' }, 'Tour'));
+  const selAxe = el('select', {}, el('option', { value: 'V' }, 'Axe V (vertical) de l\'esquisse'), el('option', { value: 'H' }, 'Axe H (horizontal) de l\'esquisse'));
+  const selFace = el('select', {}, el('option', { value: 'max' }, 'en haut / à droite'), el('option', { value: 'min' }, 'en bas / à gauche'));
+  const selCoul = el('select', {}, el('option', { value: '#000000' }, 'Noir (découpe)'), el('option', { value: '#ff0000' }, 'Rouge (gravure)'), el('option', { value: '#0000ff' }, 'Bleu'));
+  const inZ = el('input', { type: 'number', step: 'any', inputmode: 'decimal' });
+  const inAdr = el('input', { type: 'text', value: cfg.adr, placeholder: '127.0.0.1:8686', autocomplete: 'off' });
+  const inPin = el('input', { type: 'text', inputmode: 'numeric', value: cfg.pin, placeholder: 'inutile sur le même PC', autocomplete: 'off' });
+  const statut = el('div', { class: 'note' }, D ? 'CNC Studio sur ce PC : adresse 127.0.0.1:8686, sans code.' : 'Depuis un téléphone : dans CNC Studio, activer la supervision (Réglages → Supervision et réception), puis saisir l\'adresse du PC et le code PIN.');
+  const rTour = field('Axe de révolution', selAxe), rFace = field('Face avant de la pièce (Z0)', selFace), rCoul = field('Couleur des contours (laser)', selCoul), rZ = field('Hauteur de coupe Z (mm)', inZ);
+  const sync = () => {
+    const s = sources.find((x) => x.k === selSrc.value); f.src = s.k;
+    rTour.hidden = s.k !== 'tour'; rFace.hidden = s.k !== 'tour'; rCoul.hidden = !['contours', 'dessus', 'coupe'].includes(s.k); rZ.hidden = s.k !== 'coupe';
+    if (s.axe) selAxe.value = s.axe;
+    if (s.k === 'coupe' && inZ.value === '') inZ.value = String(+((s.zmin + s.zmax) / 2).toFixed(3));
+    if (s.k === 'coupe') rZ.querySelector('span').textContent = `Hauteur de coupe Z (${+s.zmin.toFixed(2)} à ${+s.zmax.toFixed(2)} mm)`;
+    selPoste.value = s.poste === 'tour' || s.k === 'tour' ? 'tour' : s.k === 'gcode' ? 'fraiseuse' : (cfg.poste && cfg.poste !== 'tour' ? cfg.poste : 'auto');
+    selPoste.disabled = s.k === 'tour';
+  };
+  selSrc.value = f.src; selSrc.addEventListener('change', sync); sync();
+  const lire = () => Object.assign(cfg, { adr: inAdr.value.trim() || '127.0.0.1:8686', pin: inPin.value.trim(), poste: selPoste.value });
+  openDialog({
+    title: 'Envoyer vers CNC Studio',
+    wide: true,
+    body: el('div', {},
+      el('p', { class: 'hint' }, 'Le dessin ou le programme est chargé dans CNC Studio, prêt à vérifier : rien ne part vers la machine sans votre action dans CNC Studio.'),
+      field('Contenu', selSrc), field('Poste de CNC Studio', selPoste, 'Automatique : laser ou fraiseuse selon le poste ouvert, tour pour un profil.'),
+      rTour, rFace, rCoul, rZ,
+      field('Adresse de CNC Studio', inAdr), field('Code PIN', inPin), statut),
+    buttons: [
+      { label: 'Fermer', action: closeDialog },
+      { label: 'Tester la liaison', action: async () => {
+        lire(); statut.textContent = 'Connexion…';
+        try { const i = await cncInfo(cfg); statut.textContent = `Connecté : CNC Studio ${i.version} sur « ${i.nom} » · réception ${i.reception ? 'active' : 'DÉSACTIVÉE (Réglages → Supervision et réception)'}.`; saveCncConfig(cfg); }
+        catch (e) { statut.textContent = 'Échec : ' + e.message; }
+      } },
+      { label: 'Envoyer', primary: true, action: async () => {
+        lire();
+        const s = sources.find((x) => x.k === selSrc.value);
+        Object.assign(f, { axe: selAxe.value, face: selFace.value, couleur: selCoul.value, z: parseFloat(String(inZ.value).replace(',', '.')) || 0 });
+        statut.textContent = 'Envoi…';
+        try {
+          const p = s.make(f);
+          const r = await cncSend(cfg, { ...p, poste: s.k === 'tour' ? 'tour' : selPoste.value, options: { origine: 'coin' } });
+          saveCncConfig(cfg); closeDialog();
+          toast(r.message || `Envoyé à CNC Studio (${baseUrl(cfg.adr)})`);
+        } catch (e) { statut.textContent = 'Envoi impossible : ' + e.message; }
+      } },
+    ],
+  });
 }
 
 // ---------- Menu contextuel (clic droit, appui long) ----------
@@ -2178,6 +2275,6 @@ function setTab(tab) {
 }
 
 // Exposé pour les tests automatisés.
-window.fcApp = { doc, state, select, refresh, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, get draft() { return draft; }, newSketch, create, openDrawing, newDrawing, layoutViewsFor, camOp, camExport, handleFile };
+window.fcApp = { doc, state, select, refresh, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, get draft() { return draft; }, newSketch, create, openDrawing, newDrawing, layoutViewsFor, camOp, camExport, handleFile, cncDialog };
 
 boot();

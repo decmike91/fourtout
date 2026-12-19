@@ -115,6 +115,22 @@ function h(ch, fn) { ipcMain.handle(ch, async (e, ...a) => { try { return await 
 // Fichiers choisis dans une boîte de dialogue pendant la session : seuls fichiers réécrits sans redemander.
 const CHOISIS = new Set();
 
+// Liaison CNC Studio (réseau local, http uniquement, 25 Mo au plus) : la requête part du processus principal.
+h('cnc:requete', ({ url, pin, body } = {}) => new Promise((resolve) => {
+  let u; try { u = new URL(String(url)); } catch (e) { return resolve({ status: 0, erreur: 'adresse invalide' }); }
+  if (u.protocol !== 'http:' || !/^\/api\/(info|import)$/.test(u.pathname)) return resolve({ status: 0, erreur: 'adresse CNC Studio invalide' });
+  const donnees = body == null ? null : Buffer.from(String(body), 'utf8');
+  if (donnees && donnees.length > 25 * 1024 * 1024) return resolve({ status: 0, erreur: 'envoi trop volumineux (25 Mo au plus)' });
+  const req = require('http').request(u, { method: donnees ? 'POST' : 'GET', timeout: 30000, headers: { 'X-CNC-Pin': String(pin || ''), ...(donnees ? { 'Content-Type': 'application/json', 'Content-Length': donnees.length } : {}) } }, (res) => {
+    const parts = []; let taille = 0;
+    res.on('data', (d) => { taille += d.length; if (taille < 1e6) parts.push(d); });
+    res.on('end', () => resolve({ status: res.statusCode, texte: Buffer.concat(parts).toString('utf8') }));
+  });
+  req.on('timeout', () => req.destroy(new Error('délai dépassé')));
+  req.on('error', (e) => { log('CNC Studio : ' + e.message); resolve({ status: 0, erreur: e.message }); });
+  if (donnees) req.write(donnees);
+  req.end();
+}));
 h('app:info', () => ({ version: app.getVersion(), electron: process.versions.electron, dataDir: DATA_DIR, packaged: app.isPackaged, log: LOG.slice(-80) }));
 h('app:fermetureAck', () => { reponseFermeture = true; clearTimeout(minuteurFermeture); return true; });
 h('app:fermer', (ok) => {

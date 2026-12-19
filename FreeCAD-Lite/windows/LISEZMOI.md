@@ -1,10 +1,16 @@
-# FreeCAD Lite 1.7.0 pour Windows
+# FreeCAD Lite 1.8.0 pour Windows
 
 Application de bureau portable (sans installateur) : modeleur 3D paramétrique léger inspiré de FreeCAD, avec les
 ateliers **Part**, **Part Design**, **Sketcher**, **Dessin** (façon AutoCAD, DXF) et **Usinage** (G-code), l'ouverture et la modification de fichiers **.obj / .glb / .gltf**,
 les booléens (y compris sur surfaces ouvertes et esquisses), l'alignement et l'uniformisation des épaisseurs, les
 assemblages **tenon-mortaise** et un générateur de **filetages** ISO. C'est la même application que la version
 Android (même code, mêmes fichiers `.fcl`), adaptée au clavier, à la souris et aux fichiers de Windows.
+
+## Envoi vers CNC Studio (1.8)
+
+Menu ☰ → **Envoyer vers CNC Studio…** : dessins, contours, coupes de solides, profils de tour et G-code partent
+directement dans CNC Studio 2.1 (même PC : adresse `127.0.0.1:8686`, sans code). La requête passe par le
+programme Windows (réseau local, http, adresses `/api/info` et `/api/import` seulement).
 
 ## Souris et fermeture
 

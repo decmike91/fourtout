@@ -14,7 +14,7 @@ atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de ma
 
 ## Installation
 
-- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.7.0.apk` (dans ce dossier, ou dans les
+- **Android (7 ou plus)** : téléchargez `FreeCAD-Lite-1.8.0.apk` (dans ce dossier, ou dans les
   [releases du dépôt](../../../releases) si elle est publiée), ouvrez-le sur le téléphone et autorisez
   l'installation depuis cette source si Android le demande.
 - **Windows (portable, sans installateur)** : `FreeCAD_Lite-<version>-windows-x64.zip` dans les releases
@@ -22,6 +22,24 @@ atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de ma
   officiel non modifié, mises à jour par `app.asar` seul, données à côté du programme. Voir
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
+
+## Nouveautés 1.8 : liaison avec CNC Studio
+
+Menu ☰ → **Envoyer vers CNC Studio…** (aussi : bouton *Vers CNC Studio* d'un dessin, bouton *CNC Studio* de l'atelier
+Usinage, et la fenêtre du G-code). Le contenu est chargé dans le poste choisi de CNC Studio 2.1 ou plus
+(tour, fraiseuse, graveur laser — AlgoLaser compris, avec l'option rotative), prêt à vérifier : rien ne part vers
+la machine sans votre action dans CNC Studio.
+
+- **Dessin** : contours fermés, ou dessin complet avec les couleurs des calques (SVG en millimètres).
+- **Esquisse** : ses contours, ou un **profil de tour** (demi-coupe autour de l'axe V ou H).
+- **Solide** : contour **vu de dessus**, ou **coupe horizontale** à la hauteur Z choisie.
+- **Révolution** : le **profil de tour** tiré de son esquisse (Z0 à la face avant, rayon mesuré depuis l'axe).
+- **Opérations d'usinage** : le **programme G-code**.
+
+Adresse : `127.0.0.1:8686` sans code sur le même PC (CNC Studio : *Réglages → Supervision et réception*, case
+« Recevoir les envois de FreeCAD Lite »). Depuis le téléphone (Android) : activer aussi la supervision dans
+CNC Studio, puis saisir l'adresse IP du PC et le code PIN affichés. La version navigateur ouverte depuis un site
+en https ne peut pas joindre CNC Studio (http) : utiliser le fichier `FreeCAD-Lite.html` local, l'APK ou Windows.
 
 ## Nouveautés 1.7
 
