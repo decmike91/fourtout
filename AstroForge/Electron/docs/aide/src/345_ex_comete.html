@@ -1,0 +1,25 @@
+<!-- titre: Exemple 10 — Une comète | section: Exemples de traitement complets | motscles: comète, noyau, queue, empilement sur le noyau, étoiles filées, mouvement propre -->
+<p><span class="niveau">Intermédiaire</span><span class="duree">30 minutes</span></p>
+<div class="resume"><b>La situation</b>Une comète brillante photographiée au téléobjectif de 300 mm : 60 poses de 30 s sur 40 minutes, avec darks et flats. Pendant ce temps, la comète s'est déplacée de plusieurs dizaines de pixels par rapport aux étoiles.</div>
+
+<h2 id="calibrer">1. Préparer des images calibrées</h2>
+<p>L'outil Comète empile des images déjà calibrées. Deux possibilités :</p>
+<ul>
+<li>calibrez et dématricez les poses dans votre logiciel d'acquisition ;</li>
+<li>ou, avec AstroForge, empilez de petits groupes de poses consécutives (par exemple 6 groupes de 10 poses, 5 minutes chacun) dans l'onglet <span class="onglet">Ciel profond</span>, alignement <i>Étoiles</i>. Le déplacement de la comète en 5 minutes reste faible. Enregistrez chaque groupe en FITS, en ajoutant au besoin la date au nom.</li>
+</ul>
+
+<h2 id="noyau">2. Empiler sur le noyau</h2>
+<ol class="etapes">
+<li><span class="onglet">Outils</span> › <span class="ui">Comète</span> › ajoutez les images, dans l'ordre chronologique.</li>
+<li><span class="ui">Ouvrir la première</span>, zoomez sur la comète, <span class="ui">Pointer</span> sur la ligne <span class="ui">Noyau (première image)</span> et cliquez au centre du noyau (marque verte).</li>
+<li><span class="ui">Ouvrir la dernière</span> et pointez le noyau sur <span class="ui">Noyau (dernière image)</span> (marque orange).</li>
+<li><span class="ui">Empiler sur le noyau</span>. Les positions intermédiaires sont interpolées (d'après <code>DATE-OBS</code>, sinon à intervalles réguliers) puis affinées sur le noyau de chaque image.</li>
+</ol>
+<p>Le noyau et la queue sont nets ; les étoiles forment de courts traits.</p>
+
+<h2 id="deux">3. Comète et étoiles nettes</h2>
+<p>Pour avoir à la fois la comète et les étoiles nettes, faites aussi un empilement classique (sur les étoiles) des mêmes images, enregistrez les deux résultats en TIFF 16 bits après le même étirement, et assemblez-les dans un logiciel de retouche à calques (la comète de l'un, les étoiles de l'autre). Dans AstroForge seul, une <i>Réduction d'étoiles</i> en deux passes suivie d'un <i>Débruitage médian</i> léger atténue les traits d'étoiles de l'empilement sur le noyau.</p>
+
+<h2 id="traiter">4. Traitement</h2>
+<p><i>Suppression de gradient</i> (degré 1 : un degré plus élevé pourrait prendre la queue pour du fond), <i>Neutralisation du fond</i>, étirement <i>GHS</i> (la queue est très faible : point de symétrie bas, b élevé), <i>Contraste local</i> grand rayon (80) pour les structures de la queue, <i>Vibrance</i> pour le vert de la chevelure.</p>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 3 — Galaxie en LRGB (caméra monochrome) — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 3 — Galaxie en LRGB (caméra monochrome)</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#empiler">1. Quatre empilements</a></li><li><a href="#rvb">2. Composer la couleur</a></li><li><a href="#l">3. Préparer la luminance</a></li><li><a href="#lrgb">4. Composition LRGB</a></li><li><a href="#finir">5. Finitions</a></li></ul></div>
+<p><span class="niveau">Intermédiaire à avancé</span><span class="duree">1 heure</span></p>
+<div class="resume"><b>La situation</b>M51 avec un Newton 200/1000 et une caméra monochrome à roue à filtres. Quatre séries : L (luminance, 90 × 120 s), R, G, B (30 × 120 s chacune, en binning 2×2). Les détails viennent de la luminance, la couleur des trois autres couches.</div>
+
+<h2 id="empiler">1. Quatre empilements</h2>
+<ol class="etapes">
+<li><span class="onglet">Ciel profond</span> › <span class="ui">Importer une session</span> : les groupes L, R, G et B apparaissent dans la liste <span class="ui">Groupe</span> (regroupement par filtre).</li>
+<li>Pour chaque groupe : <span class="ui">Matrice de Bayer</span> <i>aucune (mono)</i>, Sigma-clipping, puis <span class="ui">Empiler</span>, et enregistrez (<code>M51_L.fits</code>, <code>M51_R.fits</code>…).</li>
+<li>Pour la luminance, avec 90 poses tramées et une échelle de 0,8"/px, un <span class="ui">Drizzle</span> ×1,5 peut gagner un peu de résolution ; vérifiez sur un essai.</li>
+</ol>
+
+<h2 id="rvb">2. Composer la couleur</h2>
+<ol class="etapes">
+<li><span class="onglet">Outils</span> › Composition, <span class="ui">Palette</span> <i>RGB</i>, choisissez R, G et B, cochez les deux options, <span class="ui">Composer</span>.</li>
+<li>Sur ce résultat (linéaire) : <i>Suppression de gradient</i>, <i>Neutralisation du fond</i>, <i>Étalonnage des couleurs sur les étoiles</i>. Enregistrez <code>M51_RVB.fits</code>.</li>
+</ol>
+
+<h2 id="l">3. Préparer la luminance</h2>
+<ol class="etapes">
+<li>Ouvrez <code>M51_L.fits</code> : <i>Suppression de gradient</i>, puis <i>Déconvolution</i> (<span class="ui">PSF</span> 1,5, <span class="ui">Itérations</span> 15–20, masque <i>Luminance</i>) pour affiner les bras.</li>
+<li>Étirez-la (GHS en deux passes), <i>Contraste local</i> léger (rayon 30, gain 0,3).</li>
+<li>Enregistrez <code>M51_L_traitee.fits</code>.</li>
+</ol>
+<div class="note"><b>Linéaire ou étirée ?</b>Pour le LRGB, il est plus simple de combiner une luminance et une couleur <b>toutes deux étirées</b> de façon comparable : étirez aussi l'image RVB (GHS, application <i>Luminance</i>) et enregistrez-la avant la composition.</div>
+
+<h2 id="lrgb">4. Composition LRGB</h2>
+<ol class="etapes">
+<li>Composition, <span class="ui">Palette</span> <i>LRGB</i>, <b>L</b> = <code>M51_L_traitee.fits</code>, <b>RGB</b> = l'image couleur étirée.</li>
+<li><span class="ui">Aligner les couches</span> coché (la couleur, binnée 2×2, est redimensionnée et recalée sur la luminance).</li>
+<li><span class="ui">Saturation (LRGB)</span> 1,2 à 1,4 : la luminance « dilue » la couleur, il faut la renforcer.</li>
+<li><span class="ui">Composer</span>.</li>
+</ol>
+
+<h2 id="finir">5. Finitions</h2>
+<p><i>Vibrance</i> 1,3 ; <i>Débruitage de la chrominance</i> (force 0,6) ; <i>Réduction d'étoiles</i> légère ; <i>Niveaux</i>. Puis <a href="tuto_astrometrie.html">annotez</a> : NGC 5195, la compagne, et des dizaines de petites galaxies du fond apparaissent avec une magnitude max de 16.</p>
+<div class="nav"><a href="ex_bande_etroite_hoo.html">&larr; Exemple 2 — Nébuleuse en bande étroite (duo-bande, HOO)</a><a href="index.html">Sommaire</a><a href="ex_jupiter.html">Exemple 4 — Jupiter de A à Z &rarr;</a></div>
+</div></body></html>

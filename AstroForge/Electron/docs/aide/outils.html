@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onglet Outils — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Référence des onglets</div>
+<h1>Onglet Outils</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#composition">Composition couleur</a></li><li><a href="#mosaique">Mosaïque</a></li><li><a href="#comete">Comète</a></li><li><a href="#direct">Empilement en direct</a></li><li><a href="#astrometrie">Astrométrie</a></li><li><a href="#courbe">Courbe de lumière</a></li><li><a href="#solaire-simple">Solaire (outils simples)</a></li><li><a href="#script">Script JavaScript</a></li></ul></div>
+<figure><img src="images/outils.jpg" alt="Onglet Outils"><figcaption>L'onglet Outils et ses cartes.</figcaption></figure>
+
+<h2 id="composition">Composition couleur</h2>
+<p>Assemble des couches monochromes en une image couleur.</p>
+<dl class="params">
+<dt>Palette</dt><dd>
+<table>
+<tr><th>Palette</th><th>Couches</th><th>Résultat</th></tr>
+<tr><td class="c">HOO</td><td>Ha, OIII</td><td>Ha en rouge, OIII en vert et bleu : rouge et turquoise naturels, idéal avec un filtre duo-bande.</td></tr>
+<tr><td class="c">HOO équilibrée</td><td>Ha, OIII</td><td>Comme HOO, avec 30 % de Ha dans le vert (70 % OIII) : tons plus chauds, transition orangée entre zones rouges et bleues.</td></tr>
+<tr><td class="c">SHO (Hubble)</td><td>SII, Ha, OIII</td><td>SII en rouge, Ha en vert, OIII en bleu : la palette des images du télescope Hubble (dorés et bleus après correction du vert).</td></tr>
+<tr><td class="c">HSO, OSH</td><td>Ha, SII, OIII</td><td>HSO : Ha en rouge, SII en vert, OIII en bleu ; OSH : OIII en rouge, SII en vert, Ha en bleu.</td></tr>
+<tr><td class="c">RGB</td><td>R, G, B</td><td>Trois couches prises avec des filtres rouge, vert, bleu.</td></tr>
+<tr><td class="c">LRGB</td><td>L, RGB</td><td>Une luminance détaillée (filtre L ou mono) combinée à une image couleur (même moins nette, plus courte ou binnée).</td></tr>
+</table></dd>
+<dt>Couches</dt><dd>Une ligne par couche requise, avec <span class="ui">Choisir…</span> pour désigner le fichier (en général un empilement de l'onglet Ciel profond).</dd>
+<dt>Aligner les couches</dt><dd>Recale les couches entre elles sur les étoiles (indispensable si elles viennent de nuits ou de sessions différentes).</dd>
+<dt>Égaliser les niveaux</dt><dd>Ramène le fond et la dynamique des couches au même niveau ; sinon, la couche la plus forte (souvent Ha) écrase les autres.</dd>
+<dt>Saturation (LRGB)</dt><dd>Saturation de la couleur apportée par l'image RVB.</dd>
+</dl>
+<p>Composez de préférence des couches <b>linéaires</b>, puis traitez le résultat comme une image couleur (fond, étirement…). Voir <a href="ex_bande_etroite_hoo.html">Nébuleuse en bande étroite</a> et <a href="ex_galaxie_lrgb.html">Galaxie en LRGB</a>.</p>
+
+<h2 id="mosaique">Mosaïque</h2>
+<p>Assemble plusieurs champs du ciel qui se recouvrent en une grande image. Ajoutez les panneaux, réglez le <span class="ui">Fondu (px)</span> des raccords (64 par défaut), puis <span class="ui">Assembler</span>. Les panneaux sont recalés sur les étoiles et leurs niveaux égalisés. Prévoyez 15 à 25 % de recouvrement. Pour le Soleil, utilisez la <a href="solaire.html#mosaique">mosaïque solaire</a>, qui recale sur les détails de la chromosphère.</p>
+
+<h2 id="comete">Comète</h2>
+<p>Une comète se déplace devant les étoiles : un empilement normal la rend floue. Cet outil empile <b>sur le noyau</b>.</p>
+<ol>
+<li>Ajoutez les images (dans l'ordre chronologique).</li>
+<li><span class="ui">Ouvrir la première</span>, puis <span class="ui">Pointer</span> sur la ligne <span class="ui">Noyau (première image)</span> et cliquez sur le noyau.</li>
+<li><span class="ui">Ouvrir la dernière</span>, et pointez le noyau sur <span class="ui">Noyau (dernière image)</span>.</li>
+<li><span class="ui">Empiler sur le noyau</span> : la position est interpolée pour chaque image (d'après <code>DATE-OBS</code>, sinon régulièrement), affinée sur le noyau, puis les images sont empilées.</li>
+</ol>
+<p>Voir l'exemple <a href="ex_comete.html">Une comète</a>.</p>
+
+<h2 id="direct">Empilement en direct</h2>
+<p>Empile au fur et à mesure les images que votre logiciel d'acquisition écrit dans un dossier : idéal pour l'astronomie assistée par écran (EAA) et les soirées publiques.</p>
+<ol>
+<li><span class="ui">Choisir le dossier…</span> : le dossier où arrivent les images.</li>
+<li><span class="ui">Inclure les images déjà présentes</span> : empile aussi celles qui y sont déjà ; sinon, seules les nouvelles sont prises.</li>
+<li>Facultatif : <span class="ui">Darks</span> et <span class="ui">Flats</span> pour calibrer chaque image.</li>
+<li><span class="ui">Démarrer</span> : une image « Empilement en direct » s'ouvre et se met à jour à chaque nouvelle pose. Chaque image est alignée sur la première ; celles qui ont trop peu d'étoiles, une FWHM nettement plus forte que les précédentes ou une taille différente sont rejetées (motif dans le journal).</li>
+<li><span class="ui">Arrêter</span> quand la séance est finie, puis enregistrez le résultat.</li>
+</ol>
+<p>Voir l'exemple <a href="ex_direct.html">Une soirée en empilement en direct</a>.</p>
+
+<h2 id="astrometrie">Astrométrie</h2>
+<p>La résolution astrométrique (« plate solving ») calcule la position exacte de l'image sur le ciel. Elle permet d'annoter les objets, d'afficher les coordonnées sous la souris et d'écrire le WCS dans le FITS.</p>
+<dl class="params">
+<dt>Lire l'en-tête</dt><dd>Reprend le centre approximatif (<code>RA</code>/<code>DEC</code>, <code>OBJCTRA</code>/<code>OBJCTDEC</code>) et l'échelle (<code>FOCALLEN</code>, <code>XPIXSZ</code>) écrits par le logiciel d'acquisition.</dd>
+<dt>Centre AD, Centre Déc</dt><dd>Sinon, saisissez le centre approximatif, en degrés (<code>83.82</code>) ou en heures/degrés sexagésimaux (<code>5:35:17</code>, <code>-5:23:28</code>). La position de l'objet visé suffit.</dd>
+<dt>Rayon de recherche (°)</dt><dd>Incertitude sur le centre (2° par défaut).</dd>
+<dt>Échelle ("/px)</dt><dd>Reprise du profil d'instrument actif. Une échelle juste accélère et fiabilise la résolution.</dd>
+<dt>Catalogue (CSV)</dt><dd><span class="ui">Choisir…</span> un fichier CSV d'étoiles (colonnes <code>ra</code>, <code>dec</code> et, si possible, <code>mag</code> ; les noms Gaia et VizieR sont reconnus), ou <span class="ui">Télécharger Gaia</span> : les étoiles de Gaia DR3 jusqu'à la magnitude 15 autour du centre indiqué (connexion Internet requise, fichier gardé en cache dans le dossier des données pour les fois suivantes).</dd>
+<dt>Résoudre</dt><dd>Associe les étoiles de l'image à celles du catalogue. En cas de succès : centre, échelle, rotation et nombre d'étoiles reconnues dans le journal ; coordonnées célestes dans la lecture des pixels ; WCS enregistré avec le FITS.</dd>
+<dt>Magnitude max, Annoter (OpenNGC)</dt><dd>Dessine et nomme les galaxies, nébuleuses et amas du catalogue OpenNGC (inclus) présents dans le champ, jusqu'à la magnitude indiquée. La liste s'écrit aussi dans le journal.</dd>
+</dl>
+<p>Voir le tutoriel <a href="tuto_astrometrie.html">Résoudre et annoter une image</a>.</p>
+
+<h2 id="courbe">Courbe de lumière</h2>
+<p>Photométrie d'ouverture différentielle : mesure l'éclat d'une étoile variable (ou le transit d'une exoplanète) par rapport à des étoiles de comparaison, sur une série d'images.</p>
+<ol>
+<li>Ajoutez les images (calibrées, non étirées), puis <span class="ui">Ouvrir la première</span>.</li>
+<li><span class="ui">Pointer</span> la <span class="ui">Cible</span>, puis <span class="ui">Ajouter une comparaison</span> et pointez une ou plusieurs étoiles de comparaison, d'éclat voisin et non variables.</li>
+<li><span class="ui">Rayon (px)</span> : rayon de l'ouverture de mesure, environ 1,5 à 2 fois la FWHM.</li>
+<li><span class="ui">Mesurer</span> : les images sont alignées sur la première, la cible et les comparaisons mesurées ; une fenêtre montre la courbe (magnitude différentielle en fonction du jour julien) et les valeurs, enregistrables en CSV (<code>jd, mag, err, flux</code>).</li>
+</ol>
+<p>Voir l'exemple <a href="ex_variable.html">Courbe de lumière d'une étoile variable</a>.</p>
+
+<h2 id="solaire-simple">Solaire (outils simples)</h2>
+<p>Deux traitements rapides, sans détection préalable du disque : <span class="ui">Aplatir le limbe</span> (avec sa <span class="ui">Force</span>) et <span class="ui">Protubérances</span> (avec son <span class="ui">Gain</span> et <span class="ui">Inverser le disque</span>, pour l'aspect « en relief » des images Hα inversées). L'onglet <a href="solaire.html">Solaire</a> offre des versions plus complètes.</p>
+
+<h2 id="script">Script JavaScript</h2>
+<p>Pour automatiser un traitement ou expérimenter, écrivez du JavaScript qui s'exécute dans le moteur de calcul. <span class="ui">Charger…</span> ouvre un fichier <code>.js</code> ; <span class="ui">Exécuter</span> lance le script ; la sortie s'affiche en dessous.</p>
+<table>
+<tr><th>Disponible</th><th>Rôle</th></tr>
+<tr><td class="c">image</td><td>L'image courante : <code>{ w, h, c, ch: [Float32Array…], meta }</code>, valeurs entre 0 et 1.</td></tr>
+<tr><td class="c">print(…)</td><td>Écrit dans la sortie.</td></tr>
+<tr><td class="c">setImage(img)</td><td>Remplace l'image courante par <code>img</code> (étape « Script » de l'historique), ou crée une nouvelle image s'il n'y en a pas.</td></tr>
+<tr><td class="c">af.image, af.io, af.stretch, af.filters, af.color, af.finishing, af.stack, af.stars, af.match, af.calib, af.debayer, af.planetary, af.tools, af.astrometry, af.session, af.deepsky</td><td>Les modules internes d'AstroForge (création et statistiques d'images, lecture/écriture de fichiers, filtres, étoiles, alignement, empilement…).</td></tr>
+</table>
+<p>Le script peut utiliser <code>await</code>. Voir le tutoriel <a href="tuto_scripts.html">Écrire un script</a>.</p>
+<div class="nav"><a href="finition.html">&larr; Onglet Finition</a><a href="index.html">Sommaire</a><a href="configuration.html">Onglet Configuration &rarr;</a></div>
+</div></body></html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel 2 — Calibrer et empiler une session — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Tutoriels</div>
+<h1>Tutoriel 2 — Calibrer et empiler une session</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#preparer">1. Préparer les fichiers</a></li><li><a href="#importer">2. Importer</a></li><li><a href="#analyser">3. Analyser les brutes</a></li><li><a href="#regler">4. Régler les options</a></li><li><a href="#empiler">5. Empiler</a></li><li><a href="#verifier">6. Vérifier et enregistrer</a></li></ul></div>
+<p><span class="niveau">Débutant</span><span class="duree">20 minutes (plus le calcul)</span></p>
+<p>But : passer d'un dossier de poses brutes à une image empilée propre, prête pour la finition.</p>
+
+<h2 id="preparer">1. Préparer les fichiers</h2>
+<p>Rangez la soirée dans un dossier, par exemple :</p>
+<pre><code>2026-12-04_M42\
+   lights\     (les poses de l'objet)
+   darks\      (même pose, même température, bouchon)
+   flats\      (éclairement uniforme, mise au point inchangée)
+   darkflats\  (même pose que les flats, bouchon)
+   bias\       (pose minimale, bouchon) — facultatif</code></pre>
+<p>Si vos fichiers portent l'en-tête <code>IMAGETYP</code> (cas de presque tous les logiciels d'acquisition), le rangement n'a même pas d'importance.</p>
+
+<h2 id="importer">2. Importer</h2>
+<ol class="etapes">
+<li>Onglet <span class="onglet">Ciel profond</span>, <span class="ui">Importer une session (dossier)…</span>, choisissez le dossier de la soirée.</li>
+<li>Le journal résume : « Session : 60 lumières, 30 darks, 30 flats, 30 darks de flat, 0 offsets ».</li>
+<li>Si vous avez photographié plusieurs objets ou filtres, choisissez le bon dans la liste <span class="ui">Groupe</span>.</li>
+<li>Vérifiez les cinq listes. Retirez au besoin une série (bouton <span class="ui">Vider</span>) ou ajoutez des fichiers (<span class="ui">Ajouter…</span>).</li>
+</ol>
+
+<h2 id="analyser">3. Analyser les brutes</h2>
+<ol class="etapes">
+<li>Cliquez <span class="ui">Analyser les brutes</span>. Le tableau donne pour chaque pose le nombre d'étoiles, la FWHM, l'excentricité, le fond, le bruit et le SNR.</li>
+<li>Repérez les poses marquées dans la colonne <b>Rejet</b> : un nuage (peu d'étoiles, fond élevé), un coup de vent (étoiles allongées), une perte de mise au point (FWHM élevée).</li>
+<li>Laissez cochée <span class="ui">Rejeter les images aberrantes</span> pour qu'elles soient écartées automatiquement.</li>
+</ol>
+
+<h2 id="regler">4. Régler les options</h2>
+<p>Les valeurs par défaut conviennent dans la grande majorité des cas. Vérifiez seulement :</p>
+<ul>
+<li><span class="ui">Matrice de Bayer</span> : <i>automatique</i> pour un appareil photo ou une caméra couleur, <i>aucune (mono)</i> pour une caméra monochrome.</li>
+<li><span class="ui">Méthode</span> : <i>Sigma-clipping</i> au-delà de 10 poses, <i>Médiane</i> en dessous.</li>
+<li><span class="ui">Drizzle</span> : laissez <i>Aucun</i> sauf échantillonnage large et poses tramées nombreuses.</li>
+</ul>
+
+<h2 id="empiler">5. Empiler</h2>
+<ol class="etapes">
+<li>Cliquez <span class="ui">Empiler</span>. La barre d'état suit les étapes : masters, calibration, analyse, alignement, empilement. Le bouton <span class="ui">Annuler</span> l'interrompt.</li>
+<li>Le journal indique la référence choisie, les poses rejetées et le temps total.</li>
+<li>Le résultat s'ouvre : « M42 (58 images) ». Avec l'étirement d'affichage, vérifiez à 100 % : étoiles rondes, pas de traînées, pas de « pluie » de pixels chauds, pas de donuts de poussières.</li>
+</ol>
+
+<h2 id="verifier">6. Vérifier et enregistrer</h2>
+<ul>
+<li><b>Pixels chauds colorés en pluie</b> : darks absents ou mal appariés, ou pas de tramage (dithering) à l'acquisition.</li>
+<li><b>Donuts ou coins sombres</b> : flats absents, ou faits avec une mise au point différente.</li>
+<li><b>Bords sombres ou dentelés</b> : zones couvertes par peu de poses ; recadrez-les dans <span class="onglet">Finition</span> › Géométrie › <span class="ui">Recadrer…</span>.</li>
+</ul>
+<p>Enregistrez l'empilement en FITS 32 bits : c'est votre « négatif » numérique. Passez ensuite à <a href="tuto_etirement.html">l'étirement</a>.</p>
+<div class="nav"><a href="tuto_premiers_pas.html">&larr; Tutoriel 1 — Premiers pas</a><a href="index.html">Sommaire</a><a href="tuto_etirement.html">Tutoriel 3 — Étirer une image linéaire &rarr;</a></div>
+</div></body></html>

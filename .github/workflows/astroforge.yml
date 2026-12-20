@@ -119,6 +119,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path package | Out-Null
           Move-Item dist/win-unpacked package/AstroForge
           Copy-Item LISEZMOI.md package/AstroForge/
+          Copy-Item docs/AstroForge.chm package/AstroForge/
           if (Test-Path "package/AstroForge/AstroForge_donnees") { Remove-Item -Recurse -Force "package/AstroForge/AstroForge_donnees" }
           Get-ChildItem package/AstroForge | Select-Object Name, Length
           $exes = @(Get-ChildItem package/AstroForge -Recurse -Filter *.exe)
@@ -168,10 +169,13 @@ jobs:
             AstroForge/Electron/${{ env.UPD_NAME }}
             AstroForge/Electron/${{ env.UPD_NAME }}.sha256
             AstroForge/Electron/LISEZMOI.md
+            AstroForge/Electron/docs/AstroForge.chm
           body: |
             ## AstroForge ${{ env.VERSION }} — application Electron pour Windows
 
             AstroForge est désormais entièrement écrit en JavaScript/Electron : un seul programme, `AstroForge.exe`, sans Python ni bibliothèque externe (même structure que Vecto Plans).
+
+            Nouveautés 3.4 : aide complète en français — fichier **AstroForge.chm** (sommaire, index, recherche plein texte ; aussi dans le zip) et nouvel onglet Aide (même contenu, recherche, F1 contextuel) : référence de chaque onglet et des 35 filtres, 14 tutoriels pas à pas, 12 exemples de traitement complets (M42 au reflex, bande étroite HOO/SHO, galaxie LRGB, Jupiter, Lune en mosaïque, Soleil Hα et lumière blanche, éclipse, timelapse solaire, comète, étoile variable, empilement en direct), dépannage et glossaire. Les recettes rejouent désormais l'orientation solaire de l'image modèle.
 
             Nouveautés 3.3 : calibration darks/flats des vidéos (masters créés depuis une vidéo, appliqués avant dématriçage, aussi pour la qualité et les lots), seconde passe de référence de l'empilement, distinction du limbe solaire et du limbe lunaire pendant une éclipse (magnitude, obscuration, type), outil filament (longueur sur la sphère et largeur).
 

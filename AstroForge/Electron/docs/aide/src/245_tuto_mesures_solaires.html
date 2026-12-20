@@ -1,0 +1,40 @@
+<!-- titre: Tutoriel 10 — Mesurer sur le Soleil | section: Tutoriels | motscles: mesure, distance, km, Terres, MSH, surface, hauteur, protubérance, filament, longueur, largeur, position héliographique, escorzo -->
+<p><span class="niveau">Intermédiaire</span><span class="duree">15 minutes</span></p>
+<p>But : mesurer la taille d'une tache, la hauteur d'une protubérance et la longueur d'un filament, en kilomètres réels.</p>
+<figure><img src="images/solaire_mesures.jpg" alt="Mesures solaires"><figcaption>Un filament mesuré (ellipse) et une distance.</figcaption></figure>
+
+<h2 id="prerequis">1. Préparer</h2>
+<ol class="etapes">
+<li>Le limbe doit être détecté : l'échelle (km par pixel) vient du rayon du disque, qui mesure 695 700 km.</li>
+<li>L'image doit être <a href="tuto_orientation_solaire.html">orientée</a> et datée : les mesures sur la sphère utilisent le nord solaire, le miroir et B0.</li>
+<li>Ouvrez la carte <span class="ui">Mesures</span> et zoomez sur la zone à mesurer : la précision du clic fait celle de la mesure.</li>
+</ol>
+
+<h2 id="tache">2. La surface d'une tache</h2>
+<ol class="etapes">
+<li><span class="ui">Surface (ellipse)</span>, puis cliquez au centre de la tache, puis à son bord (le bord de la pénombre pour la tache entière).</li>
+<li>Le résultat est en <b>MSH</b> (millionièmes de l'hémisphère visible, l'unité de la NOAA) et en km², corrigé de l'effet de perspective : une tache près du bord paraît écrasée, la correction la ramène à sa vraie surface. La valeur μ indique la position (1 au centre, 0 au bord).</li>
+<li>Comparez avec la colonne MSH du <span class="ui">Tableau</span> NOAA.</li>
+</ol>
+
+<h2 id="protuberance">3. La hauteur d'une protubérance</h2>
+<ol class="etapes">
+<li><span class="ui">Hauteur au-dessus du limbe</span>, puis cliquez au sommet de la protubérance.</li>
+<li>Le résultat est la hauteur au-dessus du bord, en km et en diamètres terrestres. Une protubérance de 70 000 km « dépasse » de plus de cinq Terres.</li>
+</ol>
+
+<h2 id="filament">4. La longueur d'un filament</h2>
+<ol class="etapes">
+<li><span class="ui">Filament (longueur, largeur)</span>.</li>
+<li>Cliquez sur une extrémité du filament, puis sur l'autre extrémité.</li>
+<li>Cliquez sur un bord du filament, à mi-longueur : cela donne la largeur.</li>
+<li>Une ellipse orientée entoure le filament. Le résultat donne la <b>longueur sur la sphère</b> (en degrés héliographiques, en km et en Terres), la longueur apparente, la <b>largeur</b> et l'allongement (longueur / largeur).</li>
+</ol>
+<p>Près du centre du disque, longueur réelle et apparente sont voisines. Près du bord, la longueur réelle peut être le double de la longueur apparente : c'est tout l'intérêt de la mesure sur la sphère. Pour un filament très courbé, mesurez-le en plusieurs tronçons avec <span class="ui">Distance</span> et additionnez les distances « sur la sphère ».</p>
+
+<h2 id="distance">5. Distances et positions</h2>
+<ul>
+<li><span class="ui">Distance</span> (deux clics) : distance apparente, et distance le long de la surface quand les deux points sont sur le disque. Exemple : l'écart entre deux taches d'un même groupe.</li>
+<li><span class="ui">Position</span> (un clic) : latitude et longitude héliographiques d'un point (N12 W34 = 12° au nord de l'équateur, 34° à l'ouest du méridien central).</li>
+</ul>
+<p>Les tracés restent visibles et figurent dans l'<a href="solaire.html#export">export annoté</a>. <span class="ui">Effacer</span> les retire.</p>

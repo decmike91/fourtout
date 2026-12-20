@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Version Android — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Référence des onglets</div>
+<h1>Version Android</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#installer">Installer</a></li><li><a href="#utiliser">Utiliser AstroForge sur un appareil tactile</a></li><li><a href="#differences">Différences avec Windows</a></li></ul></div>
+<p>AstroForge pour Android utilise <b>exactement le même moteur de calcul</b> que la version Windows, dans une interface adaptée au téléphone et à la tablette. Tout ce qui est décrit dans cette aide s'y applique, aux différences près indiquées ici.</p>
+
+<h2 id="installer">Installer</h2>
+<ol class="etapes">
+<li>Sur l'appareil (Android 7 ou plus récent), téléchargez <code>AstroForge-3.4.0-android.apk</code> depuis les releases « AstroForge … Android » du dépôt GitHub <code>decmike91/fourtout</code>.</li>
+<li>Ouvrez le fichier. Si Android le demande, autorisez l'installation d'applications depuis le navigateur ou le gestionnaire de fichiers utilisé.</li>
+<li>Les versions suivantes s'installent par-dessus, réglages conservés (onglet <a href="mise_a_jour.html#android-maj">Mise à jour</a>).</li>
+</ol>
+<div class="attention"><b>Version d'essai</b>Tant que la clé de publication n'est pas en place, les APK sont publiés comme « version d'essai » (signés avec une clé temporaire). Pour passer ensuite à la version définitive, il faudra désinstaller l'essai une fois.</div>
+
+<h2 id="utiliser">Utiliser AstroForge sur un appareil tactile</h2>
+<ul>
+<li><b>Ouvrir</b> : le sélecteur de fichiers d'Android (FITS, XISF, TIFF, PNG, JPEG, RAW, vidéos SER/AVI/MP4). Les fichiers sont lus à la demande, sans copie.</li>
+<li><b>Importer une session</b> : sélectionnez toutes les images de la séance d'un coup (lumières, darks, flats…) ; elles sont triées comme sur Windows.</li>
+<li><b>Enregistrer</b> : les résultats vont dans <b>Documents/AstroForge</b> ; les exports (GIF, images annotées, timelapse) peuvent être partagés.</li>
+<li><b>Visionneuse</b> : zoom à deux doigts, glisser pour se déplacer, appui court pour lire un pixel, double appui pour ajuster.</li>
+<li><b>☰</b> (barre de la visionneuse) : ouvre le tiroir avec les images ouvertes, l'histogramme, les informations et le journal.</li>
+<li>Le bouton <b>retour</b> d'Android ferme la fenêtre ou le tiroir ouvert.</li>
+<li>L'aide (onglet <span class="onglet">Aide</span>) est la même que sur Windows ; le fichier .chm n'existe que sous Windows.</li>
+</ul>
+
+<h2 id="differences">Différences avec Windows</h2>
+<ul>
+<li>Pas d'<a href="outils.html#direct">empilement en direct</a> (surveillance d'un dossier).</li>
+<li>Mémoire plus limitée : les fichiers temporaires d'un empilement restent en mémoire. Préférez des séries de quelques dizaines d'images, ou empilez sur l'ordinateur et finissez sur la tablette.</li>
+<li>Les masters de calibration vidéo créés sur l'appareil ne sont disponibles que pendant la séance : après un redémarrage de l'application, choisissez-les à nouveau.</li>
+<li>Calcul sur la carte graphique seulement si le navigateur intégré de l'appareil propose WebGPU.</li>
+<li>Le traitement par lots solaire écrit ses images dans Documents/AstroForge.</li>
+</ul>
+<div class="nav"><a href="mise_a_jour.html">&larr; Onglet Mise à jour</a><a href="index.html">Sommaire</a><a href="tuto_premiers_pas.html">Tutoriel 1 — Premiers pas &rarr;</a></div>
+</div></body></html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 7 — Le Soleil en lumière blanche : taches et nombre de Wolf — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 7 — Le Soleil en lumière blanche : taches et nombre de Wolf</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#disque">1. Disque entier</a></li><li><a href="#taches">2. Compter les taches</a></li><li><a href="#surface">3. Mesurer un groupe</a></li><li><a href="#gros-plan">4. Gros plan de la granulation</a></li></ul></div>
+<p><span class="niveau">Débutant à intermédiaire</span><span class="duree">30 minutes</span></p>
+<div class="resume"><b>La situation</b>Une lunette de 100 mm avec un prisme de Herschel et un filtre continuum vert (540 nm), caméra monochrome. Une vidéo du disque entier pour le comptage des taches, et une vidéo à F/D 10 d'un grand groupe pour la granulation.</div>
+
+<h2 id="disque">1. Disque entier</h2>
+<ol class="etapes">
+<li><span class="onglet">Planétaire</span> : sujet <i>Soleil ou Lune (champ entier)</i>, 40 % des images, multipoint 64 px, empilez.</li>
+<li><span class="onglet">Solaire</span> › <span class="ui">Détecter le limbe</span>, vérifiez la date UT, <span class="ui">Orientation automatique (NOAA)</span>.</li>
+<li><span class="ui">Aplatir le limbe</span> (force 0,8) : l'assombrissement centre-bord, très marqué en lumière blanche, est compensé ; les facules près du bord ressortent.</li>
+<li><i>Ondelettes</i> légères (Netteté 2 = 1,6).</li>
+</ol>
+
+<h2 id="taches">2. Compter les taches</h2>
+<ol class="etapes">
+<li><span class="ui">Détecter les taches</span> : les taches sont entourées en rouge, et la carte affiche « Détecté : R = … (n groupes) ».</li>
+<li><span class="ui">Régions NOAA…</span> : la NOAA publie pour le même jour ses régions et son propre nombre de Wolf ; la carte affiche « Nombre de Wolf (régions NOAA) ».</li>
+<li><span class="ui">Tableau</span> : numéro, position, longitude actuelle, surface (MSH), classe de McIntosh, nombre de taches et classe magnétique de chaque région ; enregistrez-le en CSV pour votre suivi.</li>
+<li>Comparez : votre comptage dépend de l'instrument et du seeing (un petit instrument voit moins de petites taches). Le rapport entre les deux, suivi sur des mois, donne votre « coefficient k » personnel.</li>
+</ol>
+<div class="note"><b>Nombre de Wolf</b>R = 10 × (nombre de groupes) + (nombre de taches). Une tache isolée compte donc pour 11. La détection automatique regroupe les taches distantes de moins de 8 % du rayon solaire ; vérifiez le regroupement à l'œil pour les régions étendues.</div>
+
+<h2 id="surface">3. Mesurer un groupe</h2>
+<p><span class="ui">Surface (ellipse)</span> autour de la pénombre de la grande tache : le résultat en MSH se compare directement à la colonne « MSH » du tableau NOAA. <span class="ui">Distance</span> entre les deux taches principales du groupe : son évolution d'un jour à l'autre montre l'étirement du groupe.</p>
+
+<h2 id="gros-plan">4. Gros plan de la granulation</h2>
+<ol class="etapes">
+<li>Empilez la vidéo à F/D 10 : 20 % des images, multipoint 48 px, <span class="ui">Seconde passe de référence</span>.</li>
+<li><i>Déconvolution</i> (PSF 1,5, 20 itérations), <i>Ondelettes</i> (Netteté 1 = 1,5 avec Débruitage 1 = 0,5, Netteté 2 = 2,5), <i>Texture</i> (échelle 1,5).</li>
+<li>Le limbe n'est pas visible : <span class="ui">Détecter le limbe</span> trouve le disque même sur un arc partiel ; sinon, travaillez sans annotations.</li>
+<li><i>Palette solaire</i> <i>Lumière blanche (jaune)</i> ou <i>Continuum vert</i>.</li>
+</ol>
+<div class="nav"><a href="ex_soleil_ha.html">&larr; Exemple 6 — Le Soleil en Hα, disque entier</a><a href="index.html">Sommaire</a><a href="ex_eclipse.html">Exemple 8 — Suivre une éclipse partielle &rarr;</a></div>
+</div></body></html>

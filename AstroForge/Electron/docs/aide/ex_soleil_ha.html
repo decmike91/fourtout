@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 6 — Le Soleil en Hα, disque entier — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 6 — Le Soleil en Hα, disque entier</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#empilement">1. Calibration et empilement</a></li><li><a href="#disque">2. Disque, date et orientation</a></li><li><a href="#details">3. Détails du disque</a></li><li><a href="#protuberances">4. Les protubérances</a></li><li><a href="#presentation">5. Présentation</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">45 minutes</span></p>
+<div class="resume"><b>La situation</b>Une lunette Hα de 60 mm avec une caméra monochrome (ASI178MM), le disque entier dans le champ. Une vidéo SER de 1 000 images exposée pour le disque, une autre de 500 images surexposée pour les protubérances, un flat et un dark de flat. Le 14 juin à 9 h 30 heure légale (7 h 30 UT).</div>
+<figure><img src="images/solaire.jpg" alt="Soleil en Hα"><figcaption>Le Soleil en Hα après traitement, orienté et annoté.</figcaption></figure>
+
+<h2 id="empilement">1. Calibration et empilement</h2>
+<ol class="etapes">
+<li><span class="onglet">Planétaire</span> › <span class="ui">Calibration darks / flats</span> : créez le dark de flat puis le flat (<a href="tuto_calibration_video.html">tutoriel</a>), cochez <span class="ui">Appliquer la calibration</span>. Les anneaux de Newton et les poussières disparaissent.</li>
+<li>Ouvrez la vidéo du disque. <span class="ui">Sujet</span> <i>Soleil ou Lune (champ entier)</i>, <span class="ui">Taille du résultat</span> <i>Agrandir</i>, <span class="ui">Images retenues</span> 30 %, <span class="ui">Alignement</span> <i>Multi-points local</i>, points de 64 px, <span class="ui">Seconde passe de référence</span> cochée.</li>
+<li><span class="ui">Analyser la qualité</span>, excluez un éventuel passage de nuage, puis <span class="ui">Empiler la vidéo</span>.</li>
+<li>Même chose pour la vidéo des protubérances.</li>
+</ol>
+
+<h2 id="disque">2. Disque, date et orientation</h2>
+<ol class="etapes">
+<li>Image du disque courante, onglet <span class="onglet">Solaire</span> › <span class="ui">Détecter le limbe</span>.</li>
+<li>Vérifiez la <span class="ui">Date et heure (UT)</span> : 07:30 UT.</li>
+<li><span class="ui">Orientation automatique (NOAA)</span> : « Nord solaire 112,4°, miroir — 5/5 régions » (la lunette avait un renvoi coudé).</li>
+</ol>
+
+<h2 id="details">3. Détails du disque</h2>
+<ol class="etapes">
+<li><span class="ui">Traitement solaire</span> › <span class="ui">Déconvolution</span> : PSF 1,5, 15 itérations.</li>
+<li><span class="ui">Ondelettes</span> : Netteté 2 = 2, Netteté 3 = 1,5, Débruitage 1 = 0,5.</li>
+<li><span class="ui">Aplatir le limbe</span> : force 0,6, pour que les filaments du bord soient aussi lisibles qu'au centre.</li>
+<li><span class="ui">Filaments</span> : intensité 0,8, taille 6 px ; <span class="ui">Texture</span> : intensité 0,5, échelle 2 (fibrilles, spicules).</li>
+</ol>
+
+<h2 id="protuberances">4. Les protubérances</h2>
+<ol class="etapes">
+<li><span class="ui">Disque + protubérances</span> : choisissez l'empilement surexposé, <span class="ui">Composer</span>. Le nouveau résultat devient l'image de travail.</li>
+<li><span class="ui">HDR solaire</span> : compression 0,6, départ 0,98, pour une transition douce entre chromosphère et protubérances.</li>
+</ol>
+
+<h2 id="presentation">5. Présentation</h2>
+<ol class="etapes">
+<li><span class="ui">Redresser (nord solaire en haut)</span>, puis <span class="ui">Recadrer sur le disque</span> (marge 15 %).</li>
+<li><span class="ui">Palette</span> : <i>Hα (orangé)</i>, force 1. Décochez l'étirement d'affichage.</li>
+<li>Annotations : <span class="ui">Grille de Stonyhurst</span> 15°, <span class="ui">Régions NOAA</span>, <span class="ui">Terre à l'échelle</span>, <span class="ui">Barre d'échelle</span>, <span class="ui">Légende</span> (remplissez observateur, lieu, instrument, « Hα 656,3 nm »).</li>
+<li>Mesurez la plus grande protubérance (<span class="ui">Hauteur au-dessus du limbe</span>) et le plus long filament (<span class="ui">Filament</span>).</li>
+<li><span class="ui">Export annoté</span> : PNG, ×2, avec version sans annotations. Deux fichiers : <code>20260614_0730_a.png</code> et <code>20260614_0730.png</code>.</li>
+<li><span class="ui">Enregistrer la session…</span> pour pouvoir reprendre sans les vidéos.</li>
+</ol>
+<div class="nav"><a href="ex_lune.html">&larr; Exemple 5 — La Lune en haute résolution et en mosaïque</a><a href="index.html">Sommaire</a><a href="ex_soleil_lumiere_blanche.html">Exemple 7 — Le Soleil en lumière blanche : taches et nombre de Wolf &rarr;</a></div>
+</div></body></html>

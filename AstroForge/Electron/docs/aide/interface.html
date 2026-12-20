@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L'interface et la visionneuse — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Bien démarrer</div>
+<h1>L'interface et la visionneuse</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#zones">Les zones de la fenêtre</a></li><li><a href="#visionneuse">La visionneuse</a></li><li><a href="#ouvrir">Ouvrir et enregistrer</a></li><li><a href="#historique">Annuler, rétablir, historique</a></li><li><a href="#menus">Menus</a></li></ul></div>
+<figure><img src="images/interface.jpg" alt="Interface"><figcaption>De gauche à droite : panneau de l'onglet actif, visionneuse, colonne d'informations.</figcaption></figure>
+
+<h2 id="zones">Les zones de la fenêtre</h2>
+<table>
+<tr><th>Zone</th><th>Rôle</th></tr>
+<tr><td class="c">Barre du haut</td><td>Les huit onglets (<a href="ciel_profond.html">Ciel profond</a>, <a href="planetaire.html">Planétaire</a>, <a href="solaire.html">Solaire</a>, <a href="finition.html">Finition</a>, <a href="outils.html">Outils</a>, <a href="configuration.html">Configuration</a>, <a href="mise_a_jour.html">Mise à jour</a>, Aide), puis <span class="ui">Ouvrir…</span>, <span class="ui">Enregistrer…</span> et les flèches <b>Annuler</b> ↶ / <b>Rétablir</b> ↷ de l'image courante.</td></tr>
+<tr><td class="c">Panneau de gauche</td><td>Les réglages de l'onglet actif, rangés en <b>cartes</b>. Les cartes marquées ▸ se déplient d'un clic. Le panneau défile si nécessaire ; sa largeur se règle en tirant son bord droit.</td></tr>
+<tr><td class="c">Visionneuse</td><td>L'image courante, avec sa barre d'outils (choix de l'image, zoom, étirement d'affichage, annotations) et la lecture des pixels sous la souris.</td></tr>
+<tr><td class="c">Images ouvertes</td><td>Toutes les images en mémoire. Un clic rend une image courante ; <span class="ui">Dupliquer</span> en fait une copie (pour comparer deux traitements) ; <span class="ui">Fermer</span> la retire de la mémoire.</td></tr>
+<tr><td class="c">Histogramme</td><td>La répartition des niveaux de l'image courante, par couleur. Il se met à jour après chaque traitement.</td></tr>
+<tr><td class="c">Informations</td><td>Taille, nombre de canaux, nom du fichier et principaux mots-clés de l'en-tête (date, pose, objet, filtre…).</td></tr>
+<tr><td class="c">Journal</td><td>Tout ce que fait AstroForge, avec l'heure : fichiers ouverts, résultats de mesure, avertissements, erreurs. <span class="ui">Effacer</span> vide l'affichage (le fichier <code>journal.log</code> est conservé).</td></tr>
+<tr><td class="c">Barre d'état</td><td>L'opération en cours, sa progression et sa durée. Un bouton <span class="ui">Annuler</span> apparaît pour les opérations longues (empilements, analyses, lots).</td></tr>
+</table>
+
+<h2 id="visionneuse">La visionneuse</h2>
+<h3>Se déplacer et zoomer</h3>
+<table>
+<tr><th>Action</th><th>Souris et clavier</th><th>Écran tactile</th></tr>
+<tr><td>Zoomer autour d'un point</td><td>Molette</td><td>Écarter deux doigts</td></tr>
+<tr><td>Se déplacer</td><td>Glisser avec le bouton gauche</td><td>Glisser un doigt</td></tr>
+<tr><td>Ajuster à la fenêtre</td><td>Double-clic, bouton <span class="ui">Ajuster</span> ou <kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>Double appui</td></tr>
+<tr><td>100 % (un pixel de l'image par pixel d'écran)</td><td>Bouton <span class="ui">1:1</span> ou <kbd>Ctrl</kbd>+<kbd>1</kbd></td><td>Bouton <span class="ui">1:1</span></td></tr>
+<tr><td>Zoom avant / arrière</td><td>Boutons <span class="ui">+</span> <span class="ui">−</span>, <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd></td><td>Boutons</td></tr>
+<tr><td>Lire un pixel</td><td>Survoler</td><td>Appui bref</td></tr>
+</table>
+<p>La lecture des pixels, en haut à droite de la visionneuse, donne les coordonnées <code>x y</code> puis la valeur de chaque canal (entre 0 et 1). Si l'image est résolue par l'astrométrie, les coordonnées célestes (ascension droite et déclinaison) s'ajoutent.</p>
+
+<h3>Étirement d'affichage</h3>
+<p>La case <span class="ui">Étirement d'affichage</span> (<kbd>Ctrl</kbd>+<kbd>A</kbd>) éclaircit l'image <b>à l'écran seulement</b>, pour voir le contenu d'une image linéaire (sortie d'empilement) qui paraîtrait presque noire. Les données ne changent pas. Décochez-la quand l'image est déjà étirée ou pour juger des couleurs réelles, en particulier sur les images solaires colorisées. Voir <a href="notions.html#lineaire">Image linéaire et étirement</a>.</p>
+
+<h3>Annotations</h3>
+<p>La case <span class="ui">Annotations</span> affiche ou masque tout ce qui est dessiné par-dessus l'image : grille et régions solaires, mesures, objets du catalogue après astrométrie, points pointés (noyau de comète, étoiles de comparaison), cadre de recadrage. Le pourcentage à côté est le zoom actuel.</p>
+
+<h3>Modes de pointage</h3>
+<p>Certains outils demandent de cliquer sur l'image : bouton <span class="ui">Pointer</span> d'une étoile ou d'un noyau, mesures solaires, recadrage. Un message en haut de la visionneuse indique quoi faire ; <kbd>Échap</kbd> annule le pointage en cours. Zoomez avant de pointer pour gagner en précision : le zoom et le déplacement restent possibles pendant le pointage.</p>
+
+<h2 id="ouvrir">Ouvrir et enregistrer</h2>
+<ul>
+<li><b>Ouvrir</b> : bouton <span class="ui">Ouvrir…</span> ou <kbd>Ctrl</kbd>+<kbd>O</kbd> (plusieurs fichiers à la fois), glisser-déposer des fichiers dans la fenêtre, ou un fichier passé à <code>AstroForge.exe</code> (par exemple avec <i>Ouvrir avec</i> dans l'Explorateur). Un fichier <code>.ser</code> déposé ouvre directement l'onglet Planétaire.</li>
+<li><b>Enregistrer</b> : bouton <span class="ui">Enregistrer…</span> ou <kbd>Ctrl</kbd>+<kbd>S</kbd>, puis le format (FITS ou XISF 32 bits pour continuer à traiter, TIFF ou PNG 16 bits pour un autre logiciel, JPEG pour publier). Voir <a href="formats.html">Formats de fichiers</a>.</li>
+<li><b>Fermer</b> l'image courante : <kbd>Ctrl</kbd>+<kbd>W</kbd>.</li>
+</ul>
+
+<h2 id="historique">Annuler, rétablir, historique</h2>
+<p>Chaque image garde l'historique de ses traitements. <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule la dernière étape, <kbd>Ctrl</kbd>+<kbd>Y</kbd> la rétablit. La liste des étapes s'affiche avec <span class="onglet">Finition</span> › Statistiques › <span class="ui">Historique</span>. Cette suite d'étapes peut être enregistrée comme <b>recette</b> et rejouée sur d'autres images : voir <a href="tuto_recettes_lots.html">Recettes, lots et sessions</a>.</p>
+
+<h2 id="menus">Menus</h2>
+<table>
+<tr><th>Menu</th><th>Commandes</th></tr>
+<tr><td class="c">Fichier</td><td>Ouvrir, Enregistrer sous, Fermer l'image, Dossier des données (ouvre <code>AstroForge_donnees</code>), Quitter.</td></tr>
+<tr><td class="c">Édition</td><td>Annuler, Rétablir, Copier, Coller (dans les champs de texte).</td></tr>
+<tr><td class="c">Affichage</td><td>Ajuster à la fenêtre, 100 %, Zoom +, Zoom −, Étirement automatique (affichage), Plein écran, Outils de développement.</td></tr>
+<tr><td class="c">Aide</td><td>Aide (<kbd>F1</kbd>), Mise à jour d'AstroForge, Journal (ouvre <code>journal.log</code>), À propos.</td></tr>
+</table>
+<div class="nav"><a href="installation.html">&larr; Installation et premier lancement</a><a href="index.html">Sommaire</a><a href="formats.html">Formats de fichiers &rarr;</a></div>
+</div></body></html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel 11 — Protubérances, HDR et palette — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Tutoriels</div>
+<h1>Tutoriel 11 — Protubérances, HDR et palette</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#filtre">1. Une seule image : le filtre Protubérances</a></li><li><a href="#hdr">2. Rapprocher les luminosités : HDR solaire</a></li><li><a href="#composite">3. Deux expositions : disque + protubérances</a></li><li><a href="#disque-noir">4. Effet coronographe : disque noir</a></li><li><a href="#palette">5. Couleur et présentation</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">20 minutes</span></p>
+<p>But : montrer sur une même image le disque solaire et ses protubérances, cent fois plus faibles. Quatre techniques, de la plus simple à la plus complète.</p>
+
+<h2 id="filtre">1. Une seule image : le filtre Protubérances</h2>
+<ol class="etapes">
+<li>Empilement exposé pour le disque, limbe détecté. <span class="onglet">Finition</span> › <i>Protubérances</i>.</li>
+<li><span class="ui">Retrait du halo</span> 0,2 à 0,5 : retire la lumière diffusée autour du disque, qui serait sinon amplifiée en un halo gris.</li>
+<li><span class="ui">Gain</span> 4 à 10 : les protubérances apparaissent.</li>
+<li><span class="ui">Progression avec la hauteur</span> au-dessus de 1 pour aller chercher les parties hautes et ténues.</li>
+</ol>
+
+<h2 id="hdr">2. Rapprocher les luminosités : HDR solaire</h2>
+<p><i>HDR solaire</i> comprime les écarts autour du limbe : <span class="ui">Compression</span> 0,5 à 1, <span class="ui">Départ (rayons)</span> 0,97 à 0,99. Plus naturel que le seul gain, il garde la continuité entre chromosphère et protubérances.</p>
+
+<h2 id="composite">3. Deux expositions : disque + protubérances</h2>
+<ol class="etapes">
+<li>Filmez deux vidéos à la suite : une exposée pour le disque, une surexposée (×4 à ×10) pour les protubérances. Empilez-les.</li>
+<li>Rendez courante l'image du disque. Onglet <span class="onglet">Solaire</span> › <span class="ui">Traitement solaire</span> › <span class="ui">Disque + protubérances</span> : choisissez l'empilement des protubérances, puis <span class="ui">Composer</span>.</li>
+<li>Les deux images sont recalées sur le limbe ; le résultat garde le disque de la première et les protubérances de la seconde.</li>
+</ol>
+<p>Avec trois expositions ou plus, cochez-les sous <span class="ui">HDR : fusion d'expositions</span> et cliquez <span class="ui">Fusionner les images cochées</span> : chaque zone vient de l'exposition où elle est la mieux exposée.</p>
+
+<h2 id="disque-noir">4. Effet coronographe : disque noir</h2>
+<p><i>Disque noir (coronographe)</i> masque le disque pour ne montrer que les protubérances : <span class="ui">Taille (rayons)</span> 1,0 à 1,005 pour couvrir juste le limbe, <span class="ui">Adoucissement</span> 1 à 3 px, <span class="ui">Niveau</span> 0 (noir) ou 0,1–0,2 (gris, pour situer le disque).</p>
+
+<h2 id="palette">5. Couleur et présentation</h2>
+<ol class="etapes">
+<li>En dernier, <i>Palette solaire</i> : <i>Hα (orangé)</i> ou <i>Hα (rouge)</i> pour l'hydrogène alpha, <i>Ca-K (violet)</i> pour le calcium. Décochez l'étirement d'affichage pour juger des vraies couleurs.</li>
+<li>Variante « en relief » : <i>Négatif</i> sur le disque seulement (masque <i>Plage de luminance</i> réglé sur les niveaux du disque) donne l'aspect inversé apprécié en Hα.</li>
+</ol>
+<div class="nav"><a href="tuto_mesures_solaires.html">&larr; Tutoriel 10 — Mesurer sur le Soleil</a><a href="index.html">Sommaire</a><a href="tuto_astrometrie.html">Tutoriel 12 — Résoudre et annoter une image &rarr;</a></div>
+</div></body></html>

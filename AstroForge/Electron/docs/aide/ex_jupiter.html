@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 4 — Jupiter de A à Z — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 4 — Jupiter de A à Z</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#empiler">1. Empiler chaque vidéo</a></li><li><a href="#details">2. Détails et couleur</a></li><li><a href="#derotation">3. Additionner les trois vidéos par dérotation</a></li><li><a href="#publier">4. Publier et mesurer</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">45 minutes</span></p>
+<div class="resume"><b>La situation</b>Un Schmidt-Cassegrain de 235 mm à F/D 20 (Barlow ×2) avec une caméra couleur (ASI462MC), sans correcteur de dispersion. Trois vidéos SER de 90 s (≈ 12 000 images chacune) prises à 4 minutes d'intervalle, Jupiter à 35° de hauteur.</div>
+<figure><img src="images/planetaire.jpg" alt="Vidéo de Jupiter"><figcaption>La vidéo ouverte et son graphique de qualité.</figcaption></figure>
+
+<h2 id="empiler">1. Empiler chaque vidéo</h2>
+<ol class="etapes">
+<li><span class="onglet">Planétaire</span> › ouvrez la première vidéo. <span class="ui">Sujet</span> <i>Planète (disque centré)</i>, <span class="ui">Matrice de Bayer</span> <i>automatique</i>.</li>
+<li><span class="ui">Analyser la qualité</span>. Un passage flou (rafale) apparaît vers le milieu : glissez dessus pour l'exclure.</li>
+<li><span class="ui">Images retenues</span> 15 %, <span class="ui">Alignement</span> <i>Multi-points local</i>, <span class="ui">Taille des points</span> 48 px, <span class="ui">Méthode</span> <i>Moyenne</i>, <span class="ui">Seconde passe de référence</span> cochée.</li>
+<li><span class="ui">Empiler la vidéo</span>. Recommencez pour les deux autres vidéos avec les mêmes réglages.</li>
+</ol>
+
+<h2 id="details">2. Détails et couleur</h2>
+<ol class="etapes">
+<li>Sur le premier empilement : <span class="ui">Aligner R/V/B</span> (après empilement) : les franges bleue en haut et rouge en bas, dues à la dispersion atmosphérique, disparaissent.</li>
+<li><span class="onglet">Finition</span> › <i>Déconvolution</i> : <span class="ui">PSF</span> 1,4, <span class="ui">Itérations</span> 12.</li>
+<li><i>Ondelettes</i> : Netteté 1 = 1,2 avec Débruitage 1 = 0,8 ; Netteté 2 = 2,4 avec Débruitage 2 = 0,3 ; Netteté 3 = 1,6 ; couches 4 à 6 à 1. Enregistrez ce préréglage « Jupiter C9 ».</li>
+<li><i>Balance des blancs</i> si besoin (les bandes doivent être beige-brun, la zone équatoriale blanc crème), <i>Saturation</i> 1,2, <i>Niveaux</i> pour un noir franc autour de la planète.</li>
+</ol>
+
+<h2 id="derotation">3. Additionner les trois vidéos par dérotation</h2>
+<ol class="etapes">
+<li>Carte <span class="ui">Dérotation d'images (WinJUPOS)</span> : cochez les trois empilements <b>bruts</b> (avant ondelettes), <span class="ui">Lire les instants</span>.</li>
+<li><span class="ui">Planète</span> <i>Jupiter (Système II)</i>, De du jour, P <i>auto</i>, résultat <i>Empilement</i>, <span class="ui">Dérotater</span>.</li>
+<li>Appliquez au résultat la même chaîne (Aligner R/V/B, déconvolution, préréglage d'ondelettes) : le bruit est nettement plus faible, vous pouvez monter la netteté 2 vers 3.</li>
+</ol>
+
+<h2 id="publier">4. Publier et mesurer</h2>
+<ul>
+<li><span class="ui">Enregistrer au nom WinJUPOS…</span> (observateur, filtre « RGB », PNG 16 bits) : le nom contient l'instant exact, utile pour les mesures de longitude de la Grande Tache Rouge dans WinJUPOS.</li>
+<li>Pour une animation de la rotation, empilez toutes les vidéos de la nuit et faites une <span class="ui">Animation GIF</span> (délai 15).</li>
+<li>Les satellites proches sortent du cadre ? Augmentez la <span class="ui">Taille de la zone</span> avant d'empiler.</li>
+</ul>
+<div class="nav"><a href="ex_galaxie_lrgb.html">&larr; Exemple 3 — Galaxie en LRGB (caméra monochrome)</a><a href="index.html">Sommaire</a><a href="ex_lune.html">Exemple 5 — La Lune en haute résolution et en mosaïque &rarr;</a></div>
+</div></body></html>

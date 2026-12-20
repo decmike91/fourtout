@@ -1,0 +1,40 @@
+<!-- titre: Tutoriel 1 — Premiers pas | section: Tutoriels | motscles: débuter, ouvrir, zoom, étirement d'affichage, filtre, annuler, enregistrer -->
+<p><span class="niveau">Débutant</span><span class="duree">10 minutes</span></p>
+<p>But : ouvrir une image, savoir la regarder, appliquer un premier filtre, annuler, enregistrer. Prenez n'importe quelle image astronomique : un empilement FITS, un JPEG de la Lune, une photo RAW.</p>
+
+<h2 id="ouvrir">1. Ouvrir une image</h2>
+<ol class="etapes">
+<li>Cliquez <span class="ui">Ouvrir…</span> en haut à droite (ou <kbd>Ctrl</kbd>+<kbd>O</kbd>), choisissez le fichier. Vous pouvez aussi le glisser depuis l'Explorateur dans la fenêtre.</li>
+<li>L'image apparaît au centre, ajustée à la fenêtre. À droite, <b>Images ouvertes</b> la liste, <b>Informations</b> donne sa taille et son en-tête, l'<b>Histogramme</b> montre ses niveaux.</li>
+<li>Si l'image est presque noire, c'est normal pour une image linéaire : vérifiez que la case <span class="ui">Étirement d'affichage</span> est cochée.</li>
+</ol>
+
+<h2 id="regarder">2. Regarder</h2>
+<ol class="etapes">
+<li>Tournez la molette au-dessus d'une étoile ou d'un cratère : le zoom se fait autour du pointeur.</li>
+<li>Glissez pour vous déplacer. Double-cliquez pour revenir à la vue entière.</li>
+<li>Cliquez <span class="ui">1:1</span> : un pixel de l'image = un pixel de l'écran. C'est à ce zoom qu'on juge la netteté et le bruit.</li>
+<li>Survolez l'image : la lecture en haut à droite donne la position et la valeur du pixel. Comparez un pixel du fond du ciel et un pixel d'une nébuleuse.</li>
+<li>Décochez puis recochez <span class="ui">Étirement d'affichage</span> : l'image change à l'écran, mais pas ses données (les valeurs lues restent les mêmes).</li>
+</ol>
+
+<h2 id="filtre">3. Appliquer un filtre</h2>
+<ol class="etapes">
+<li>Ouvrez l'onglet <span class="onglet">Finition</span>. Dans la liste <span class="ui">Filtres</span>, choisissez <i>Masque flou (netteté)</i>.</li>
+<li>Montez le <span class="ui">Gain</span> à 0,8 : l'aperçu montre le résultat sur la partie visible. Zoomez à 100 % pour bien voir.</li>
+<li>Exagérez (gain 3) pour voir apparaître le bruit et des halos, puis revenez à une valeur raisonnable.</li>
+<li>Cliquez <span class="ui">Appliquer</span>. Le journal indique l'étape.</li>
+</ol>
+
+<h2 id="annuler">4. Annuler et comparer</h2>
+<ol class="etapes">
+<li><kbd>Ctrl</kbd>+<kbd>Z</kbd> annule le filtre, <kbd>Ctrl</kbd>+<kbd>Y</kbd> le rétablit. Alternez pour comparer avant/après.</li>
+<li>Pour comparer deux traitements côte à côte, cliquez <span class="ui">Dupliquer</span> : une copie s'ouvre, traitez-la différemment, puis passez de l'une à l'autre dans la liste des images ouvertes.</li>
+</ol>
+
+<h2 id="enregistrer">5. Enregistrer</h2>
+<ol class="etapes">
+<li><span class="ui">Enregistrer…</span> (ou <kbd>Ctrl</kbd>+<kbd>S</kbd>) et choisissez <i>FITS (32 bits flottants)</i> pour garder toute la qualité et pouvoir reprendre.</li>
+<li>Recommencez avec <i>JPEG</i> pour obtenir une image à partager.</li>
+</ol>
+<div class="astuce"><b>Et ensuite ?</b>Lisez <a href="notions.html">Notions essentielles</a>, puis choisissez votre domaine : <a href="tuto_session_ciel_profond.html">ciel profond</a>, <a href="tuto_video_qualite.html">planétaire</a> ou <a href="tuto_orientation_solaire.html">solaire</a>.</div>

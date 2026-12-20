@@ -1,0 +1,76 @@
+[OPTIONS]
+Compatibility=1.1 or later
+Compiled file=AstroForge.chm
+Contents file=AstroForge.hhc
+Index file=AstroForge.hhk
+Default topic=index.html
+Default Window=main
+Display compile progress=No
+Full-text search=Yes
+Language=0x40c Français (France)
+Title=Aide d'AstroForge 3.4.0
+
+[WINDOWS]
+main="Aide d'AstroForge 3.4.0","AstroForge.hhc","AstroForge.hhk","index.html","index.html",,,,,0x63520,250,0x10384e,[60,40,1260,880],,,,,,,0
+
+[FILES]
+aide.css
+index.html
+installation.html
+interface.html
+formats.html
+notions.html
+ciel_profond.html
+planetaire.html
+solaire.html
+finition.html
+outils.html
+configuration.html
+mise_a_jour.html
+android.html
+tuto_premiers_pas.html
+tuto_session_ciel_profond.html
+tuto_etirement.html
+tuto_masques.html
+tuto_video_qualite.html
+tuto_calibration_video.html
+tuto_ondelettes.html
+tuto_derotation.html
+tuto_orientation_solaire.html
+tuto_mesures_solaires.html
+tuto_protuberances_hdr.html
+tuto_astrometrie.html
+tuto_recettes_lots.html
+tuto_scripts.html
+ex_m42_apn.html
+ex_bande_etroite_hoo.html
+ex_galaxie_lrgb.html
+ex_jupiter.html
+ex_lune.html
+ex_soleil_ha.html
+ex_soleil_lumiere_blanche.html
+ex_eclipse.html
+ex_journee_solaire.html
+ex_comete.html
+ex_variable.html
+ex_direct.html
+raccourcis.html
+depannage.html
+glossaire.html
+licences.html
+images\ciel_profond_analyse.jpg
+images\configuration.jpg
+images\eclipse.jpg
+images\finition_ghs.jpg
+images\finition_ondelettes.jpg
+images\interface.jpg
+images\mise_a_jour.jpg
+images\outils.jpg
+images\planetaire.jpg
+images\planetaire_calibration.jpg
+images\planetaire_derotation.jpg
+images\planetaire_options.jpg
+images\solaire.jpg
+images\solaire_export.jpg
+images\solaire_lots.jpg
+images\solaire_mesures.jpg

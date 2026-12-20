@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel 6 — Calibrer une vidéo (darks et flats) — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Tutoriels</div>
+<h1>Tutoriel 6 — Calibrer une vidéo (darks et flats)</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#filmer">1. Filmer les vidéos de calibration</a></li><li><a href="#masters">2. Créer les masters</a></li><li><a href="#verifier">3. Vérifier</a></li><li><a href="#empiler">4. Empiler</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">15 minutes</span></p>
+<p>But : retirer d'une vidéo solaire ou lunaire les poussières, le vignetage et les pixels chauds grâce à des masters de dark et de flat.</p>
+<figure><img src="images/planetaire_calibration.jpg" alt="Calibration des vidéos"><figcaption>La carte Calibration darks / flats.</figcaption></figure>
+
+<h2 id="filmer">1. Filmer les vidéos de calibration</h2>
+<p>À la fin de la séance, <b>sans toucher la mise au point, l'orientation de la caméra ni le réglage du filtre</b> :</p>
+<ul>
+<li><b>Flat</b> (200 à 500 images) : défocalisez fortement sur le centre du disque solaire, ou placez un diffuseur (papier calque) devant l'instrument, avec un histogramme vers 50 à 70 %. Pour le Soleil, certains déplacent rapidement l'instrument sur le disque pendant le flat pour moyenner les détails.</li>
+<li><b>Dark de flat</b> (100 images) : même pose et même gain que le flat, instrument bouché.</li>
+<li><b>Dark</b> (100 images) : même pose et même gain que les vidéos du Soleil, instrument bouché.</li>
+</ul>
+
+<h2 id="masters">2. Créer les masters</h2>
+<ol class="etapes">
+<li><span class="onglet">Planétaire</span> › carte <span class="ui">Calibration darks / flats</span>.</li>
+<li>Ligne <span class="ui">Dark de flat</span> › <span class="ui">Créer…</span> : choisissez la vidéo de dark de flat, puis l'endroit où enregistrer <code>master_flatdark.fits</code>.</li>
+<li>Ligne <span class="ui">Flat</span> › <span class="ui">Créer…</span> : choisissez la vidéo de flat. Le dark de flat est retiré automatiquement.</li>
+<li>Ligne <span class="ui">Dark</span> › <span class="ui">Créer…</span> : choisissez la vidéo de dark.</li>
+<li>Le journal confirme chaque master (nombre d'images, taille). La case <span class="ui">Appliquer la calibration</span> se coche.</li>
+</ol>
+<div class="note"><b>Réutiliser</b>Les masters sont des fichiers FITS : gardez-les avec vos vidéos. Tant que la caméra, le gain et la pose ne changent pas, le dark reste valable ; le flat, lui, doit être refait à chaque séance (les poussières bougent). Les emplacements sont mémorisés d'une séance à l'autre ; <span class="ui">Fichier…</span> choisit un master existant.</div>
+
+<h2 id="verifier">3. Vérifier</h2>
+<ol class="etapes">
+<li>Ouvrez une vidéo du Soleil (ou cliquez <span class="ui">Revoir la vidéo calibrée</span>) : l'aperçu montre les images calibrées.</li>
+<li>Décochez <span class="ui">Appliquer la calibration</span> puis rouvrez la vidéo pour comparer : les poussières (taches sombres floues) et le vignetage ont disparu de la version calibrée.</li>
+</ol>
+
+<h2 id="empiler">4. Empiler</h2>
+<p>Analysez la qualité et empilez comme d'habitude : la calibration est appliquée à chaque image, et aussi dans le traitement par lots de l'onglet Solaire.</p>
+<div class="attention"><b>Le flat doit correspondre</b>Un flat fait à une autre mise au point, une autre orientation de caméra ou un autre réglage d'étalon Hα crée de nouveaux défauts au lieu d'en retirer. Si une vidéo a été recadrée (ROI) différemment du flat, AstroForge refuse le master avec un message : refaites un flat à la même taille.</div>
+<div class="nav"><a href="tuto_video_qualite.html">&larr; Tutoriel 5 — Trier et empiler une vidéo</a><a href="index.html">Sommaire</a><a href="tuto_ondelettes.html">Tutoriel 7 — Ondelettes et déconvolution &rarr;</a></div>
+</div></body></html>

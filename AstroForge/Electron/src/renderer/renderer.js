@@ -116,6 +116,7 @@ function switchTab(t) {
   if (t !== 'finish') Finish.stopPreview(); else Finish.resume();
   if (t === 'solar') SolarUI.activate(); else SolarUI.deactivate();
   if (t === 'update') Update.render();
+  if (t === 'help') Help.open();
 }
 
 /* ======================= CIEL PROFOND ======================= */
@@ -821,42 +822,90 @@ const Update = (() => {
 })();
 
 /* ======================= AIDE ======================= */
-function buildHelp() {
-  const fr = LANG !== 'en';
-  $('#p-help').innerHTML = `<div class="aide">${fr ? `
-<h2>AstroForge ${esc(INFO.version)} — aide</h2>
-<p>AstroForge traite les images astronomiques : empilement du ciel profond, empilement planétaire, finition, outils. Tout le calcul se fait dans l'application (aucun programme externe). Les images restent en 32 bits flottants du début à la fin ; l'affichage est seulement étiré pour l'écran (case « Étirement d'affichage »).</p>
-<h3>Visionneuse</h3><ul><li>Molette : zoom autour du curseur ; glisser : déplacer ; double-clic ou <kbd>Ctrl+0</kbd> : ajuster ; <kbd>Ctrl+1</kbd> : 100 %.</li>
-<li>La barre du haut affiche la valeur des pixels et, si l'image est résolue, les coordonnées célestes.</li><li>Glissez des fichiers dans la fenêtre pour les ouvrir. Formats : FITS, XISF, TIFF, PNG, JPEG, BMP, WebP, RAW d'appareils photo (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF… décodés par LibRaw, données brutes du capteur) ; vidéos SER, AVI, MP4, MOV.</li>
-<li>Carte graphique : les filtres lourds et le rééchantillonnage de l'empilement utilisent la carte graphique (WebGPU) quand elle est disponible (Configuration).</li></ul>
-<h3>Ciel profond</h3><ol><li>« Importer une session » trie un dossier (lumières, darks, flats, darks de flat, offsets) d'après l'en-tête ou le nom des fichiers, ou ajoutez les fichiers à la main.</li>
-<li>« Analyser les brutes » mesure étoiles, FWHM, excentricité, fond, bruit et SNR, et signale les images aberrantes (nuages, traînées, mise au point).</li>
-<li>« Empiler » : masters, calibration (dark optimisé, correction cosmétique), dématriçage, alignement sur les étoiles (triangles, rotation et miroir compris) ou par corrélation de phase, normalisation, pondération et rejet (sigma-clipping, winsorisé, etc.), ou drizzle. La meilleure image sert de référence.</li>
-<li>Le résultat s'ouvre comme une nouvelle image (en-tête : NCOMBINE, pose totale, dates…). Passez ensuite à la Finition.</li></ol>
-<h3>Planétaire</h3><p>Ouvrez une vidéo SER, AVI (non compressée, MJPEG, H.264) ou MP4/MOV (décodée par Electron puis convertie en SER), ou une série d'images, réglez le pourcentage d'images retenues (classées par netteté), l'alignement global ou multipoint (points d'alignement locaux contre la turbulence), puis « Empiler la vidéo ». Option « Dérotation des trames » pour les longues captures. Ensuite : ondelettes (Finition), alignement R/V/B, enregistrement au nom WinJUPOS (AAAA-MM-JJ-HHMM_D-Obs-Filtre), dérotation d'images (plusieurs empilements ramenés au même instant, ou couches R, V, B avant composition) et animation GIF.</p>
-<h3>Calibration et seconde passe</h3><p>Planétaire → « Calibration darks / flats » : créez les masters en moyennant une vidéo de darks et une vidéo de flats (et un dark de flat), puis cochez « Appliquer la calibration » ; elle s'applique aussi à l'analyse de qualité et aux lots. « Seconde passe de référence » refait l'alignement sur le premier empilement, plus net que n'importe quelle image seule.</p>
-<h3>Solaire</h3><ul><li>Empilez la vidéo dans l'onglet Planétaire avec le sujet « Soleil ou Lune (champ entier) » : analyse de la qualité avec graphique (glisser pour exclure un passage nuageux), points d'alignement multiples, haute résolution ×2, taille « Agrandir » (rien de perdu si le Soleil dérive) ou « Recadrer ».</li>
-<li>Onglet Solaire : détection du limbe (même un simple arc de bord), date UT et éphémérides (P, B0, L0, rotation de Carrington), orientation (nord céleste en haut, assistant automatique d'après les régions NOAA, image en miroir), redressement, recadrage carré sur le disque.</li>
-<li>Traitements (dans Finition) : ondelettes, déconvolution, gradient, aplatissement du limbe, tonalité, clarté, texture, protubérances, filaments, disque noir, HDR solaire et mappage de tons, palettes (Hα, Ca-K, lumière blanche, scientifiques, couleur personnalisée), préréglages. Composition disque + protubérances et fusion d'expositions dans l'onglet Solaire.</li>
-<li>Annotations : grille de Stonyhurst, régions NOAA du jour (rapports SRS depuis 1996, téléchargés ou ouverts depuis un fichier), nombre de Wolf, taches détectées, Terre à l'échelle, barre d'échelle, légende (date, observateur, lieu, instrument, conditions). Mesures en km, en Terres, en degrés héliographiques et en MSH (escorzo corrigé), hauteur des protubérances, outil filament (longueur sur la sphère et largeur, ellipse tracée).</li>
-<li>Éclipse : le limbe du Soleil et celui de la Lune sont distingués (sens du contraste) ; la Lune est tracée en pointillés avec magnitude et obscuration, et les traitements utilisent le seul disque solaire.</li>
-<li>Export annoté (×1 à ×4, avec ou sans annotations, couleur ou gris, nom AAAAMMJJ_HHMM), timelapse MP4, mosaïque solaire, traitement par lots avec une recette, sessions (.afsession) pour reprendre sans la vidéo.</li></ul>
-<h3>Finition</h3><p>Choisissez un filtre : l'aperçu en direct s'affiche sur la partie visible de l'image (zoomez pour juger à 100 %). « Appliquer » modifie l'image ; <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> annulent et rétablissent (12 niveaux). Un masque (luminance, étoiles, plage…) limite l'effet. Ordre conseillé : gradient → neutralisation du fond → étalonnage des couleurs → étirement → saturation, contraste, netteté, bruit.</p>
-<h3>Outils</h3><ul><li>Composition : palettes bande étroite (HOO, SHO…), RVB, LRGB ; les couches sont alignées sur les étoiles.</li><li>Mosaïque, comète (empilement sur le noyau), empilement en direct (surveillance d'un dossier).</li>
-<li>Astrométrie : centre approximatif (en-tête ou saisie), échelle (profil d'instrument), catalogue CSV ou téléchargement Gaia DR3 ; l'image résolue reçoit un WCS (enregistré dans le FITS) et peut être annotée avec OpenNGC.</li>
-<li>Courbe de lumière (photométrie d'ouverture différentielle), outils solaires, scripts JavaScript.</li></ul>
-<h3>Mise à jour</h3><p>Onglet Mise à jour : la recherche se fait sur GitHub (ou dans un dossier). Seul <code>resources\\app.asar</code> est remplacé ; la version précédente est conservée et peut être restaurée.</p>
-<h3>Données</h3><p>Réglages, journal, catalogues et fichiers temporaires : <code>${esc(INFO.data)}</code>.</p>` : `
-<h2>AstroForge ${esc(INFO.version)} — help</h2>
-<p>AstroForge processes astronomical images: deep-sky stacking, planetary stacking, finishing and tools. All computation happens inside the application. Images stay 32-bit float; only the display is stretched ("Display stretch").</p>
-<h3>Viewer</h3><ul><li>Wheel: zoom at cursor; drag: pan; double-click or <kbd>Ctrl+0</kbd>: fit; <kbd>Ctrl+1</kbd>: 100%.</li><li>Drop files on the window to open them. Formats: FITS, XISF, TIFF, PNG, JPEG, BMP, WebP, camera RAW (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2… via LibRaw); SER, AVI, MP4, MOV videos.</li><li>GPU: heavy filters and stacking resampling use the graphics card (WebGPU) when available (Settings).</li></ul>
-<h3>Deep sky</h3><p>Import a session folder (or add files), analyze frames, then Stack: masters, calibration, debayering, star registration, normalization, weighting and rejection, or drizzle.</p>
-<h3>Planetary</h3><p>Open a SER, AVI or MP4/MOV video (frame derotation available for long captures), choose the percentage of frames kept and global or multi-point alignment, then stack. Then wavelets, R/G/B alignment, WinJUPOS naming, image derotation (WinJUPOS-style) and GIF.</p>
-<h3>Calibration, second pass, eclipses</h3><p>Planetary → “Darks / flats calibration”: build masters by averaging a dark video and a flat video (plus a flat dark), then tick “Apply calibration”; it also applies to quality analysis and batches. “Second reference pass” realigns on the first stack. Solar: during an eclipse the lunar limb is told apart from the solar limb (magnitude, obscuration); the filament tool measures length on the sphere and width.</p>
-<h3>Finishing</h3><p>Pick a filter: the live preview shows the visible area. Apply changes the image; Ctrl+Z / Ctrl+Y undo and redo. Masks restrict the effect.</p>
-<h3>Tools</h3><p>Color composition (narrowband palettes, RGB, LRGB), mosaic, comet, live stacking, plate solving (CSV catalog or Gaia DR3 download) and OpenNGC annotation, light curve, solar tools, JavaScript scripts.</p>
-<h3>Data</h3><p>Settings, log, catalogs and temporary files: <code>${esc(INFO.data)}</code>.</p>`}</div>`;
-}
+/* L'aide est un ensemble de pages HTML (docs/aide, générées par docs/construire_aide.js) affichées dans un cadre,
+   avec le sommaire, une recherche plein texte et, sous Windows, l'ouverture du fichier AstroForge.chm. */
+const AIDE_BASE = '../../docs/aide/';
+const AIDE_ONGLET = { deep: 'ciel_profond.html', planet: 'planetaire.html', solar: 'solaire.html', finish: 'finition.html', tools: 'outils.html', config: 'configuration.html', update: 'mise_a_jour.html' };
+const Help = (() => {
+  const P = $('#p-help');
+  let frame = null, toc = null, results = null, search = null, loaded = false, current = 'index.html';
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function loadScripts() {
+    if (loaded) return Promise.resolve();
+    loaded = true;
+    const one = (f) => new Promise((res) => { const sc = document.createElement('script'); sc.src = AIDE_BASE + f; sc.onload = res; sc.onerror = res; document.head.append(sc); });
+    return Promise.all([one('sommaire.js'), one('recherche.js')]);
+  }
+  function build() {
+    P.innerHTML = '';
+    search = el('input', { type: 'search', placeholder: LANG === 'en' ? 'Search the help (French)…' : "Rechercher dans l'aide…", class: 'aide-recherche' });
+    search.addEventListener('input', () => find(search.value));
+    toc = el('div', { class: 'aide-sommaire' });
+    results = el('div', { class: 'aide-resultats', hidden: true });
+    const tools = el('div', { class: 'ligne petit' });
+    if (INFO.platform === 'win32') tools.append(el('button', { class: 'mini', onclick: openChm }, T("Ouvrir l'aide Windows (.chm)")));
+    tools.append(el('button', { class: 'mini', onclick: () => show('index.html') }, T('Sommaire')));
+    frame = el('iframe', { class: 'aide-cadre', title: 'Aide' });
+    frame.addEventListener('load', () => { try { const u = frame.contentWindow.location.pathname; current = u.slice(u.lastIndexOf('/') + 1); mark(); } catch (e) { /* page externe */ } });
+    P.append(el('div', { class: 'aide-boite' }, el('div', { class: 'aide-gauche' }, search, tools, results, toc), frame));
+    if (LANG === 'en') P.querySelector('.aide-gauche').prepend(el('p', { class: 'doux' }, 'The help is written in French.'));
+  }
+  async function fillToc() {
+    await loadScripts();
+    const S = window.AIDE_SOMMAIRE; if (!S || toc.childElementCount) return;
+    toc.append(el('a', { href: '#', 'data-f': S.index.file, onclick: (e) => { e.preventDefault(); show(S.index.file); } }, S.index.title));
+    for (const sec of S.sections) {
+      const d = el('details', { open: sec.section !== 'Annexes' }, el('summary', {}, sec.section));
+      for (const pg of sec.pages) d.append(el('a', { href: '#', 'data-f': pg.file, onclick: (e) => { e.preventDefault(); show(pg.file); } }, pg.title));
+      toc.append(d);
+    }
+    mark();
+  }
+  function mark() { if (!toc) return; for (const a of toc.querySelectorAll('a')) a.classList.toggle('actif', a.dataset.f === current); }
+  function show(file) {
+    if (!frame) build();
+    current = String(file).split('#')[0];
+    frame.src = AIDE_BASE + file;
+    fillToc(); mark();
+  }
+  function find(q) {
+    const words = norm(q).split(/\s+/).filter(w => w.length > 1);
+    results.innerHTML = '';
+    if (!words.length || !window.AIDE_RECHERCHE) { results.hidden = true; toc.hidden = false; return; }
+    const hits = [];
+    for (const r of window.AIDE_RECHERCHE) {
+      const t = norm(r.titre), p = norm(r.page), x = norm(r.texte), k = norm(r.cles);
+      let score = 0, ok = true;
+      for (const w of words) {
+        const s = (t.includes(w) ? 8 : 0) + (p.includes(w) ? 4 : 0) + (k.includes(w) ? 3 : 0) + (x.includes(w) ? 1 + Math.min(4, x.split(w).length - 2) * 0.25 : 0);
+        if (!s) { ok = false; break; }
+        score += s;
+      }
+      if (ok) hits.push({ r, score });
+    }
+    hits.sort((a, b) => b.score - a.score);
+    for (const { r } of hits.slice(0, 40)) {
+      const x = norm(r.texte), i = Math.max(0, x.indexOf(words[0]) - 50);
+      const extrait = (i ? '…' : '') + r.texte.slice(i, i + 150) + '…';
+      results.append(el('a', { href: '#', onclick: (e) => { e.preventDefault(); show(r.file + (r.id ? '#' + r.id : '')); } },
+        el('b', {}, r.titre), el('span', { class: 'doux' }, r.page === r.titre ? '' : ' — ' + r.page), el('div', { class: 'petit doux' }, extrait)));
+    }
+    if (!hits.length) results.append(el('div', { class: 'doux' }, LANG === 'en' ? 'No result.' : 'Aucun résultat.'));
+    results.hidden = false; toc.hidden = true;
+  }
+  async function openChm() {
+    try { await af.helpChm(); } catch (e) { toast(String(e.message || e)); }
+  }
+  /* F1 : la page de l'onglet actif */
+  function contextual() {
+    const t = ($('.onglet.actif') || {}).dataset ? $('.onglet.actif').dataset.tab : null;
+    switchTab('help');
+    show(AIDE_ONGLET[t] || current || 'index.html');
+  }
+  return { build, show, contextual, find, open: () => { if (!frame) build(); if (!frame.src) show('index.html'); else fillToc(); } };
+})();
+function buildHelp() { Help.build(); }
+window.addEventListener('keydown', (e) => { if (e.key === 'F1') { e.preventDefault(); if (!$('.onglet.actif') || $('.onglet.actif').dataset.tab !== 'help') Help.contextual(); } });
 
 /* ======================= démarrage ======================= */
 function rebuild() {
@@ -896,7 +945,7 @@ async function init() {
   });
   af.on('menu', (a) => ({ open: () => openFiles(), save: saveDialog, close: closeCurrent, undo: () => $('#b-undo').click(), redo: () => $('#b-redo').click(),
     fit: () => Viewer.fit(), zoom100: () => Viewer.zoom100(), zoomIn: () => Viewer.zoomBy(1.5), zoomOut: () => Viewer.zoomBy(1 / 1.5),
-    stf: () => { const c = $('#v-stf'); c.checked = !c.checked; c.onchange({ target: c }); }, help: () => switchTab('help'), update: () => switchTab('update') }[a] || (() => {}))());
+    stf: () => { const c = $('#v-stf'); c.checked = !c.checked; c.onchange({ target: c }); }, help: () => Help.contextual(), update: () => switchTab('update') }[a] || (() => {}))());
   af.on('open-files', (f) => openFiles(f));
   // glisser-déposer
   const vue = $('#vue');

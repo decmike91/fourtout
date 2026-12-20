@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel 9 — Orienter une image solaire — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Tutoriels</div>
+<h1>Tutoriel 9 — Orienter une image solaire</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#date">1. Disque et date</a></li><li><a href="#choisir">2. Trois façons d'orienter</a></li><li><a href="#miroir">3. Image en miroir ?</a></li><li><a href="#redresser">4. Redresser et recadrer</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">10 minutes</span></p>
+<p>But : savoir où sont le nord et l'est solaires sur votre image, pour que la grille, les régions NOAA et les mesures tombent juste, puis présenter l'image nord en haut.</p>
+<figure><img src="images/solaire.jpg" alt="Grille de Stonyhurst"><figcaption>Une fois orientée, la grille de Stonyhurst suit les méridiens et les parallèles du Soleil.</figcaption></figure>
+
+<h2 id="date">1. Disque et date</h2>
+<ol class="etapes">
+<li>Ouvrez l'empilement, onglet <span class="onglet">Solaire</span>, <span class="ui">Détecter le limbe</span>.</li>
+<li>Vérifiez <span class="ui">Date et heure (UT)</span> : une erreur d'une heure décale déjà les régions de plus d'un demi-degré. Corrigez-la si besoin (heure légale française − 1 h en hiver, − 2 h en été).</li>
+<li>Les éphémérides apparaissent. Notez <b>P</b> : c'est l'angle dont l'axe solaire est incliné par rapport au nord céleste ce jour-là (de −26° à +26° selon la date).</li>
+</ol>
+
+<h2 id="choisir">2. Trois façons d'orienter</h2>
+<h3>A. Automatiquement, avec les régions NOAA (recommandé)</h3>
+<ol class="etapes">
+<li>Cliquez <span class="ui">Orientation automatique (NOAA)</span>. Les régions actives du jour sont téléchargées (connexion requise), puis AstroForge cherche l'angle et le sens qui superposent les taches de votre image aux positions publiées.</li>
+<li>Un message donne le résultat : « Nord solaire 37°, miroir — 4/4 régions ». Le nombre de régions reconnues mesure la confiance.</li>
+<li>Activez <span class="ui">Régions NOAA</span> : les cadres numérotés doivent tomber sur les taches et les plages de votre image.</li>
+</ol>
+<p>Il faut au moins deux ou trois régions visibles. Sans Internet, téléchargez le rapport SRS sur un autre appareil et ouvrez-le avec <span class="ui">Rapport SRS (fichier)…</span>.</p>
+
+<h3>B. Nord céleste en haut</h3>
+<p>Si votre caméra était alignée sur le nord céleste (à l'aide d'une dérive en ascension droite : une étoile ou le Soleil qui dérive monture arrêtée se déplace vers l'ouest), cliquez <span class="ui">Nord céleste en haut</span>. Si elle était tournée d'un angle connu, saisissez-le dans <span class="ui">Rotation de la caméra (°)</span> d'abord.</p>
+
+<h3>C. À la main</h3>
+<p>Saisissez l'angle dans <span class="ui">Nord solaire (°)</span> (sens antihoraire depuis le haut) et cochez <span class="ui">Image en miroir</span> si l'image est inversée. Avec la grille affichée, ajustez jusqu'à ce que les filaments et taches suivent les parallèles attendus.</p>
+
+<h2 id="miroir">3. Image en miroir ?</h2>
+<p>Un renvoi coudé (diagonal) ou un nombre impair de miroirs inverse l'image. Indice : sur une image correctement présentée nord en haut, l'est est à <b>gauche</b> et le Soleil tourne de gauche à droite (les taches entrent par l'est). L'orientation automatique détecte le miroir d'elle-même.</p>
+
+<h2 id="redresser">4. Redresser et recadrer</h2>
+<ol class="etapes">
+<li><span class="ui">Redresser (nord solaire en haut)</span> : l'image est tournée (et retournée si besoin) ; le nord solaire vaut alors 0° et la case miroir se décoche.</li>
+<li><span class="ui">Recadrer sur le disque</span> avec une <span class="ui">Marge (%)</span> de 12 à 25 % selon les protubérances.</li>
+<li>Si l'image est légèrement penchée, corrigez avec <span class="ui">Rotation fine (°)</span>.</li>
+</ol>
+<div class="nav"><a href="tuto_derotation.html">&larr; Tutoriel 8 — Dérotation de Jupiter</a><a href="index.html">Sommaire</a><a href="tuto_mesures_solaires.html">Tutoriel 10 — Mesurer sur le Soleil &rarr;</a></div>
+</div></body></html>

@@ -1,0 +1,43 @@
+<!-- titre: Tutoriel 5 — Trier et empiler une vidéo | section: Tutoriels | motscles: vidéo, SER, qualité, graphique, exclusion, nuage, pourcentage, multipoint, points d'alignement -->
+<p><span class="niveau">Débutant</span><span class="duree">10 minutes</span></p>
+<p>But : empiler une vidéo de planète, de Lune ou de Soleil en gardant les meilleures images et en écartant un passage nuageux.</p>
+<figure><img src="images/planetaire.jpg" alt="Vidéo et graphique de qualité"><figcaption>Une vidéo de Jupiter de 60 images : le creux au milieu du graphique est un passage flou, à exclure.</figcaption></figure>
+
+<h2 id="ouvrir">1. Ouvrir et parcourir</h2>
+<ol class="etapes">
+<li><span class="onglet">Planétaire</span> › <span class="ui">Ouvrir une vidéo SER ou des images…</span>.</li>
+<li>Faites glisser le curseur <span class="ui">Image</span> : repérez la turbulence, d'éventuels nuages, la dérive de la monture.</li>
+<li>Choisissez le <span class="ui">Sujet</span> : <i>Planète (disque centré)</i> pour une planète, <i>Soleil ou Lune (champ entier)</i> sinon.</li>
+</ol>
+
+<h2 id="analyser">2. Analyser la qualité</h2>
+<ol class="etapes">
+<li><span class="ui">Analyser la qualité</span> : une barre par image, d'autant plus haute que l'image est nette.</li>
+<li>Cliquez sur une barre haute puis sur une barre basse : l'aperçu montre la différence.</li>
+<li>Un passage nuageux ou flou forme un creux : <b>glissez sur le graphique</b> d'un bout à l'autre du creux pour l'exclure (barres rouge sombre).</li>
+</ol>
+
+<h2 id="choisir">3. Choisir combien d'images garder</h2>
+<p>Réglez <span class="ui">Images retenues (%)</span> : les barres orange se mettent à jour. Repères :</p>
+<table>
+<tr><th>Situation</th><th>Images retenues</th></tr>
+<tr><td>Planète, turbulence moyenne, vidéo de 5 000 à 20 000 images</td><td>10 à 20 %</td></tr>
+<tr><td>Planète, excellente nuit</td><td>25 à 40 %</td></tr>
+<tr><td>Lune, Soleil (champ entier)</td><td>20 à 50 %</td></tr>
+<tr><td>Vidéo courte (moins de 500 images)</td><td>30 à 60 %</td></tr>
+</table>
+<p>Le bon compromis : assez d'images pour que le résultat supporte les ondelettes sans bruit excessif (au moins 200 à 500 pour une planète).</p>
+
+<h2 id="aligner">4. Alignement</h2>
+<ul>
+<li><span class="ui">Alignement</span> : <i>Multi-points local (AS!)</i> sauf pour une petite planète (Mars lointain, Uranus), où <i>Global</i> suffit.</li>
+<li><span class="ui">Taille des points d'alignement</span> : environ un dixième à un cinquième du diamètre de la planète ; 48 à 96 px en solaire et lunaire.</li>
+<li>Par turbulence forte, cochez <span class="ui">Seconde passe de référence</span>.</li>
+</ul>
+
+<h2 id="empiler">5. Empiler et contrôler</h2>
+<ol class="etapes">
+<li><span class="ui">Empiler la vidéo</span>. Le journal indique combien d'images ont été évaluées, exclues et retenues.</li>
+<li>Le résultat est doux : c'est normal, les détails sortiront avec les <a href="tuto_ondelettes.html">ondelettes</a>.</li>
+<li>Comparez deux réglages (15 % et 30 %, par exemple) : <span class="ui">Dupliquer</span> n'est pas nécessaire, chaque empilement ouvre une nouvelle image.</li>
+</ol>

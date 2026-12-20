@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel 12 — Résoudre et annoter une image — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Tutoriels</div>
+<h1>Tutoriel 12 — Résoudre et annoter une image</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#centre">1. Donner un point de départ</a></li><li><a href="#catalogue">2. Le catalogue d'étoiles</a></li><li><a href="#resoudre">3. Résoudre</a></li><li><a href="#annoter">4. Annoter</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">10 minutes</span></p>
+<p>But : identifier précisément le champ d'une image du ciel profond et y faire apparaître le nom des galaxies, nébuleuses et amas.</p>
+
+<h2 id="centre">1. Donner un point de départ</h2>
+<ol class="etapes">
+<li>Ouvrez l'image (empilée, de préférence avant étirement), onglet <span class="onglet">Outils</span> › <span class="ui">Astrométrie</span>.</li>
+<li><span class="ui">Lire l'en-tête</span> : si le logiciel d'acquisition a écrit les coordonnées, le centre et l'échelle se remplissent.</li>
+<li>Sinon, saisissez le centre approximatif de l'objet visé (par exemple M31 : <code>0:42:44</code> et <code>41:16:09</code>), et vérifiez l'<span class="ui">Échelle ("/px)</span> reprise du profil d'instrument.</li>
+<li><span class="ui">Rayon de recherche</span> : 2° convient si vous visiez l'objet ; augmentez-le si le centre est incertain.</li>
+</ol>
+
+<h2 id="catalogue">2. Le catalogue d'étoiles</h2>
+<p>Cliquez <span class="ui">Télécharger Gaia</span> : les étoiles Gaia DR3 jusqu'à la magnitude 15 autour du centre sont téléchargées et gardées en cache. Hors connexion, utilisez un fichier CSV préparé à l'avance (colonnes <code>ra</code>, <code>dec</code>, <code>mag</code>), par exemple exporté de VizieR.</p>
+
+<h2 id="resoudre">3. Résoudre</h2>
+<ol class="etapes">
+<li><span class="ui">Résoudre</span>. Le journal indique le centre exact, l'échelle, la rotation du champ et le nombre d'étoiles reconnues.</li>
+<li>Survolez l'image : la lecture des pixels donne maintenant l'ascension droite et la déclinaison.</li>
+<li>Enregistrez en FITS : la solution (WCS) est écrite dans l'en-tête et resservira dans d'autres logiciels.</li>
+</ol>
+<div class="astuce"><b>Échec de la résolution ?</b>Vérifiez l'échelle (une Barlow ou un réducteur oublié change tout), élargissez le rayon de recherche, et vérifiez que le catalogue couvre bien la zone (re-téléchargez-le autour du bon centre).</div>
+
+<h2 id="annoter">4. Annoter</h2>
+<ol class="etapes">
+<li>Réglez <span class="ui">Magnitude max</span> (14 par défaut ; 16 pour voir les petites galaxies du fond).</li>
+<li><span class="ui">Annoter (OpenNGC)</span> : les objets sont entourés et nommés sur l'image ; la liste est écrite dans le journal.</li>
+<li>La case <span class="ui">Annotations</span> de la visionneuse les masque ou les affiche.</li>
+</ol>
+<div class="nav"><a href="tuto_protuberances_hdr.html">&larr; Tutoriel 11 — Protubérances, HDR et palette</a><a href="index.html">Sommaire</a><a href="tuto_recettes_lots.html">Tutoriel 13 — Recettes, lots et sessions &rarr;</a></div>
+</div></body></html>

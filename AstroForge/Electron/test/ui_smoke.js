@@ -180,7 +180,17 @@ async function fixtures(dir) {
       await win.screenshot({ path: path.join(OUT, `04_${t}.png`) });
     }
     ok(/Version installée/.test(await win.textContent('#p-update')), 'onglet Mise à jour');
-    ok(/aide/i.test(await win.textContent('#p-help')), 'onglet Aide');
+    await win.click('.onglet[data-tab=help]');
+    ok(await attendre(async () => (await win.locator('#p-help .aide-sommaire a').count()) > 30, 15000), 'onglet Aide : sommaire chargé');
+    ok(await attendre(async () => win.evaluate(() => { try { return /Aide d'AstroForge/.test(document.querySelector('.aide-cadre').contentDocument.title); } catch (e) { return false; } }), 15000), 'onglet Aide : page d\'accueil affichée');
+    await win.fill('#p-help .aide-recherche', 'filament longueur');
+    ok(await attendre(async () => (await win.locator('#p-help .aide-resultats a').count()) > 0, 5000), 'onglet Aide : recherche « filament longueur »');
+    await win.locator('#p-help .aide-resultats a').first().click();
+    ok(await attendre(async () => win.evaluate(() => { try { return /filament/i.test(document.querySelector('.aide-cadre').contentDocument.body.textContent); } catch (e) { return false; } }), 10000), 'onglet Aide : résultat ouvert');
+    await win.fill('#p-help .aide-recherche', '');
+    await win.click('.onglet[data-tab=solar]'); await win.keyboard.press('F1');
+    ok(await attendre(async () => win.evaluate(() => { try { return /Onglet Solaire/.test(document.querySelector('.aide-cadre').contentDocument.title); } catch (e) { return false; } }), 10000), 'F1 : aide de l\'onglet actif');
+    await win.screenshot({ path: path.join(OUT, '06_aide.png') });
     // anglais
     await win.click('.onglet[data-tab=config]');
     await win.selectOption('#p-config select', 'en');

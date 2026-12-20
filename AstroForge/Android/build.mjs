@@ -32,6 +32,12 @@ fs.writeFileSync(path.join(www, 'af-android.js'), fs.readFileSync(path.join(www,
 // interface : fichiers communs avec la version Windows
 const R = path.join(E, 'src', 'renderer');
 for (const f of ['i18n.js', 'ui.js', 'viewer.js', 'renderer.js', 'solar.js', 'style.css']) fs.copyFileSync(path.join(R, f), path.join(www, f));
+// aide (pages HTML communes avec Windows ; le .chm n'est utile que sous Windows)
+fs.writeFileSync(path.join(www, 'renderer.js'), fs.readFileSync(path.join(www, 'renderer.js'), 'utf8').replace("const AIDE_BASE = '../../docs/aide/';", "const AIDE_BASE = 'aide/';"));
+const AIDE = path.join(E, 'docs', 'aide');
+fs.mkdirSync(path.join(www, 'aide', 'images'), { recursive: true });
+for (const f of fs.readdirSync(AIDE)) if (/\.(html|js|css)$/.test(f)) fs.copyFileSync(path.join(AIDE, f), path.join(www, 'aide', f));
+for (const f of fs.readdirSync(path.join(AIDE, 'images'))) fs.copyFileSync(path.join(AIDE, 'images', f), path.join(www, 'aide', 'images', f));
 fs.mkdirSync(path.join(www, 'vendor'), { recursive: true });
 for (const f of fs.readdirSync(path.join(R, 'vendor'))) fs.copyFileSync(path.join(R, 'vendor', f), path.join(www, 'vendor', f));
 let html = fs.readFileSync(path.join(R, 'index.html'), 'utf8')

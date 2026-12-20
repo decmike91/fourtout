@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 2 — Nébuleuse en bande étroite (duo-bande, HOO) — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 2 — Nébuleuse en bande étroite (duo-bande, HOO)</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#deux">1. Deux empilements depuis les mêmes brutes</a></li><li><a href="#couches">2. Préparer chaque couche (linéaire)</a></li><li><a href="#composer">3. Composer en HOO</a></li><li><a href="#traiter">4. Traiter la couleur</a></li><li><a href="#sho">5. Variante : SHO avec une caméra monochrome</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">45 minutes</span></p>
+<div class="resume"><b>La situation</b>Une caméra couleur refroidie (ASI2600MC) avec un filtre duo-bande (Ha + OIII) sous un ciel de banlieue, sur les Dentelles du Cygne. 120 poses de 300 s, darks, flats et darks de flat. Le duo-bande laisse passer le rouge de l'hydrogène (Ha) et le bleu-vert de l'oxygène (OIII) : on les sépare pour les doser librement.</div>
+
+<h2 id="deux">1. Deux empilements depuis les mêmes brutes</h2>
+<ol class="etapes">
+<li><span class="onglet">Ciel profond</span> › importez la session. Options habituelles (Sigma-clipping, Kappa 2,5, pondération Mixte).</li>
+<li><span class="ui">Sortie</span> : <i>Ha (duo-bande)</i>, puis <span class="ui">Empiler</span>. Enregistrez <code>Voile_Ha.fits</code>.</li>
+<li><span class="ui">Sortie</span> : <i>OIII (duo-bande)</i>, puis <span class="ui">Empiler</span> à nouveau. Enregistrez <code>Voile_OIII.fits</code>.</li>
+</ol>
+<p>Chaque sortie est extraite directement des photosites concernés (rouges pour Ha ; verts et bleus pour OIII), avant tout dématriçage : pas de mélange entre couches.</p>
+
+<h2 id="couches">2. Préparer chaque couche (linéaire)</h2>
+<p>Pour chacune des deux images : <i>Suppression de gradient</i> (degré 1 ou 2), puis éventuellement <i>Déconvolution</i> légère sur Ha, qui est la plus nette et la plus riche en signal. L'OIII est souvent plus bruité : un <i>Débruitage bilatéral</i> léger avec le masque <i>Luminance inversée</i>. Enregistrez.</p>
+
+<h2 id="composer">3. Composer en HOO</h2>
+<ol class="etapes">
+<li><span class="onglet">Outils</span> › <span class="ui">Composition couleur</span>, <span class="ui">Palette</span> <i>HOO</i>.</li>
+<li><span class="ui">Choisir…</span> <code>Voile_Ha.fits</code> pour Ha, <code>Voile_OIII.fits</code> pour OIII.</li>
+<li>Cochez <span class="ui">Aligner les couches</span> (prudence, même si elles viennent des mêmes brutes) et <span class="ui">Égaliser les niveaux</span> (sinon le Ha, bien plus fort, domine tout).</li>
+<li><span class="ui">Composer</span>. Essayez aussi <i>HOO équilibrée</i> : un peu de Ha dans le vert donne des transitions orangées entre zones rouges et bleues.</li>
+</ol>
+
+<h2 id="traiter">4. Traiter la couleur</h2>
+<ol class="etapes">
+<li><i>Neutralisation du fond</i>, puis étirement : <i>GHS</i> en deux ou trois passes, application <i>Luminance</i>.</li>
+<li><i>Suppression du vert (SCNR)</i> à 0,5–0,8 si une dominante verte apparaît.</li>
+<li><i>Teinte / saturation / luminosité</i> : saturation du cyan 1,3 pour faire chanter l'OIII, rouge 1,1.</li>
+<li><i>Réduction d'étoiles</i> (force 0,5, deux passes) : en bande étroite, les étoiles n'apportent rien et masquent les filaments.</li>
+<li><i>Contraste local</i> avec le masque <i>Sans étoiles</i>, puis <i>Débruitage de la chrominance</i>.</li>
+</ol>
+
+<h2 id="sho">5. Variante : SHO avec une caméra monochrome</h2>
+<p>Avec trois filtres Ha, OIII et SII, empilez chaque filtre séparément (sortie <i>RVB</i>, matrice <i>aucune (mono)</i>), puis composez en <i>SHO (Hubble)</i>. Le résultat est très vert : <i>SCNR</i> à 0,8, puis <i>Teinte / saturation / luminosité</i> avec <b>Vert — teinte</b> à −20 (vers le jaune) pour obtenir les tons dorés et bleus caractéristiques.</p>
+<div class="nav"><a href="ex_m42_apn.html">&larr; Exemple 1 — M42 avec un appareil photo (RAW)</a><a href="index.html">Sommaire</a><a href="ex_galaxie_lrgb.html">Exemple 3 — Galaxie en LRGB (caméra monochrome) &rarr;</a></div>
+</div></body></html>

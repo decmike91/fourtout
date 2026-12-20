@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutoriel 13 — Recettes, lots et sessions — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Tutoriels</div>
+<h1>Tutoriel 13 — Recettes, lots et sessions</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#recette">1. Fabriquer une recette</a></li><li><a href="#appliquer">2. Appliquer à une autre image</a></li><li><a href="#lot">3. Lancer un lot</a></li><li><a href="#session">4. Sauvegarder une session</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">15 minutes</span></p>
+<p>But : traiter une image modèle, enregistrer sa recette, puis l'appliquer automatiquement à des dizaines de vidéos ; et savoir reprendre un travail plus tard.</p>
+<figure><img src="images/solaire_lots.jpg" alt="Traitement par lots"><figcaption>La carte Traitement par lots de l'onglet Solaire.</figcaption></figure>
+
+<h2 id="recette">1. Fabriquer une recette</h2>
+<ol class="etapes">
+<li>Empilez une vidéo représentative de la série, puis traitez-la entièrement : par exemple ondelettes, redressement, protubérances, palette.</li>
+<li>Vérifiez la suite d'étapes : <span class="onglet">Finition</span> › Statistiques › <span class="ui">Historique</span>. Annulez les essais inutiles.</li>
+<li>Onglet <span class="onglet">Solaire</span> › <span class="ui">Traitement par lots</span> › <span class="ui">Enregistrer la recette de l'image</span>, et donnez-lui un nom (« Hα disque 2026 »).</li>
+</ol>
+<p>Une recette contient les filtres et leurs réglages (masques compris), les rotations et recadrages, et les opérations solaires (redressement, recadrage sur le disque). Elle est rejouée en recalculant ce qui dépend de l'image : la position du disque est retrouvée sur chaque vidéo, ce qui compense la dérive de la monture. Le redressement rejoue l'angle et le sens (miroir) de l'image modèle : il convient à une série filmée avec la même installation, sans tourner la caméra.</p>
+<div class="note"><b>Préréglage ou recette ?</b>Un <b>préréglage</b> mémorise les réglages d'un seul filtre. Une <b>recette</b> mémorise toute une suite d'étapes.</div>
+
+<h2 id="appliquer">2. Appliquer à une autre image</h2>
+<p>Ouvrez un autre empilement, choisissez la recette dans la liste, puis <span class="ui">Appliquer à l'image</span>.</p>
+
+<h2 id="lot">3. Lancer un lot</h2>
+<ol class="etapes">
+<li>Réglez l'empilement dans l'onglet <span class="onglet">Planétaire</span> (sujet, pourcentage, alignement, calibration, seconde passe) : le lot utilise ces réglages.</li>
+<li>Dans la carte <span class="ui">Traitement par lots</span>, ajoutez toutes les vidéos (<span class="ui">Ajouter…</span>).</li>
+<li>Choisissez la recette, le <span class="ui">Format</span> (PNG 16 bits par défaut), cochez <span class="ui">Recentrer et recadrer sur le disque</span> et fixez une <span class="ui">Taille fixe (px)</span> si vous préparez un timelapse.</li>
+<li><span class="ui">Lancer le lot…</span> et choisissez le dossier de sortie. Chaque image est nommée d'après sa date (<code>20260614_0932.png</code>…).</li>
+<li>Interrompu (fermeture, panne de courant) ? Relancez le même lot avec <span class="ui">Reprendre</span> coché : les vidéos déjà faites sont sautées.</li>
+</ol>
+
+<h2 id="session">4. Sauvegarder une session</h2>
+<p>Pour reprendre plus tard un traitement en cours sans garder la vidéo de plusieurs gigaoctets : <span class="ui">Enregistrer la session…</span> crée un fichier <code>.afsession</code> (empilement en pleine précision + étapes + orientation + date + régions NOAA + réglages d'annotation). <span class="ui">Ouvrir une session…</span> retrouve tout, y compris l'historique : vous pouvez encore annuler des étapes.</p>
+<div class="nav"><a href="tuto_astrometrie.html">&larr; Tutoriel 12 — Résoudre et annoter une image</a><a href="index.html">Sommaire</a><a href="tuto_scripts.html">Tutoriel 14 — Écrire un script &rarr;</a></div>
+</div></body></html>

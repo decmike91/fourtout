@@ -1,0 +1,23 @@
+<!-- titre: Tutoriel 8 — Dérotation de Jupiter | section: Tutoriels | motscles: dérotation, WinJUPOS, Jupiter, rotation, instants, Système II, RVB, caméra mono -->
+<p><span class="niveau">Avancé</span><span class="duree">20 minutes</span></p>
+<p>But : combiner plusieurs empilements successifs de Jupiter (ou des couches R, V, B filmées l'une après l'autre) en tenant compte de la rotation rapide de la planète (une rotation en moins de 10 heures).</p>
+
+<h2 id="pourquoi">1. Pourquoi dérotater ?</h2>
+<p>Jupiter tourne si vite qu'au-delà de 1 à 2 minutes, ses détails se déplacent de plus d'un pixel au foyer d'un grand télescope. Additionner simplement trois vidéos de 90 s prises en 10 minutes donnerait une image floue. La dérotation déforme chaque image pour la ramener à un instant commun, comme si toutes avaient été prises au même moment.</p>
+
+<h2 id="frames">2. Dans une seule vidéo</h2>
+<p>Pour une vidéo longue, cochez simplement <span class="onglet">Planétaire</span> › Empilement › <span class="ui">Dérotation des trames</span> : <i>Jupiter (Système II)</i>. Chaque trame est dérotée vers l'instant moyen (horodatage SER). Vous pouvez alors filmer 3 à 5 minutes au lieu de 90 secondes.</p>
+
+<h2 id="images">3. Plusieurs empilements</h2>
+<ol class="etapes">
+<li>Empilez chaque vidéo : chaque résultat garde l'instant médian de sa capture. Sinon, ouvrez des fichiers nommés à la façon WinJUPOS ou portant <code>DATE-OBS</code>.</li>
+<li>Carte <span class="ui">Dérotation d'images (WinJUPOS)</span> : cochez les empilements ouverts ou ajoutez les fichiers, puis <span class="ui">Lire les instants</span>. Corrigez au besoin un instant (en UT).</li>
+<li><span class="ui">Planète</span> : <i>Jupiter (Système II)</i> pour l'aspect général (le Système I suit mieux la zone équatoriale).</li>
+<li><span class="ui">Latitude du centre De (°)</span> : valeur du jour (éphémérides, entre −4° et +4° pour Jupiter). <span class="ui">Angle du pôle P (°)</span> : <i>auto</i>.</li>
+<li><span class="ui">Résultat</span> : <i>Empilement</i>. Cochez <span class="ui">Images en miroir</span> si vos images ont l'est à droite.</li>
+<li><span class="ui">Dérotater</span>. Le résultat est moins bruité que chaque empilement : vous pouvez pousser davantage les ondelettes.</li>
+</ol>
+
+<h2 id="rvb">4. Couches R, V, B d'une caméra monochrome</h2>
+<p>Même démarche avec trois empilements R, V et B, et <span class="ui">Résultat</span> <i>Images séparées</i> : les trois couches sont ramenées au même instant et s'ouvrent séparément. Enregistrez-les (FITS), composez-les ensuite en <a href="outils.html#composition">RGB dans l'onglet Outils</a>, puis <span class="ui">Aligner R/V/B</span>.</p>
+<div class="astuce"><b>Bord du disque</b>Si le limbe paraît flou ou doublé après dérotation, augmentez la <span class="ui">Compensation du limbe</span> (0,6 à 0,9) ou vérifiez les instants et la valeur De.</div>

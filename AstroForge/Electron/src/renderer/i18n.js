@@ -122,6 +122,8 @@ const EN = {
   'Vidéo ou images de flats': 'Flat video or images',
   'Vidéo ou images de darks': 'Dark video or images',
   'Créer le master': 'Create master',
+  "Ouvrir l'aide Windows (.chm)": 'Open Windows help (.chm)',
+  'Sommaire': 'Contents',
   'Mesures': 'Measurements',
   'Distance': 'Distance',
   'Surface (ellipse)': 'Area (ellipse)',

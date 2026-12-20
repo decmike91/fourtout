@@ -236,6 +236,19 @@ h('fs:writeText', (p, t) => { fs.writeFileSync(p, t); return true; });
 h('fs:writeBytes', (p, b) => { fs.writeFileSync(p, Buffer.from(b)); return true; });
 h('fs:exists', (p) => fs.existsSync(p));
 h('shell:open', (p) => shell.openPath(p));
+/* aide Windows : le .chm est copié hors de l'archive app.asar (hh.exe ne lit pas dans l'archive, et une copie locale
+   n'est pas bloquée comme un fichier téléchargé), puis ouvert */
+h('aide:chm', async () => {
+  const src = path.join(__dirname, '..', '..', 'docs', 'AstroForge.chm');
+  if (!fs.existsSync(src)) throw new Error('aide Windows (.chm) absente de cette installation');
+  const dir = path.join(DATA_DIR, 'aide'), dst = path.join(dir, 'AstroForge.chm');
+  fs.mkdirSync(dir, { recursive: true });
+  const data = fs.readFileSync(src);
+  if (!fs.existsSync(dst) || fs.statSync(dst).size !== data.length) fs.writeFileSync(dst, data);
+  const err = await shell.openPath(dst);
+  if (err) throw new Error(err);
+  return dst;
+});
 h('shell:show', (p) => { shell.showItemInFolder(p); return true; });
 h('shell:url', (u) => { if (/^https:\/\//.test(u)) shell.openExternal(u); return true; });
 h('app:ready', () => { if (SELFTEST && uiReadyResolve) uiReadyResolve(); return true; });

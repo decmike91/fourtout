@@ -108,6 +108,19 @@ body.occupe #prog-barre.indet { width: 30% !important; animation: indet 1.2s lin
 
 .plein h2 { margin: 0 0 12px; font-size: 18px; }
 .plein .carte { max-width: 900px; }
+#p-help.actif { padding: 0; display: flex; }
+.aide-boite { display: flex; flex: 1; min-height: 0; height: 100%; }
+.aide-gauche { width: 300px; min-width: 220px; overflow-y: auto; border-right: 1px solid var(--bord); padding: 10px; background: #0f1524; resize: horizontal; }
+.aide-recherche { width: 100%; box-sizing: border-box; margin-bottom: 8px; }
+.aide-sommaire a, .aide-resultats a { display: block; padding: 3px 6px; border-radius: 4px; color: var(--texte, #dfe6f5); text-decoration: none; font-size: 13px; }
+.aide-sommaire a:hover, .aide-resultats a:hover { background: #1a2338; }
+.aide-sommaire a.actif { background: #26355d; color: #fff; }
+.aide-sommaire details { margin: 6px 0; }
+.aide-sommaire summary { cursor: pointer; color: var(--accent2); font-weight: 600; font-size: 13px; margin-bottom: 3px; }
+.aide-sommaire details a { padding-left: 14px; }
+.aide-resultats a { margin-bottom: 6px; border: 1px solid var(--bord); }
+.aide-cadre { flex: 1; border: 0; background: #f6f7fb; min-width: 0; height: 100%; }
+@media (max-width: 760px) { .aide-boite { flex-direction: column; } .aide-gauche { width: auto; max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--bord); resize: none; } }
 .aide { max-width: 940px; line-height: 1.55; user-select: text; }
 .aide h3 { color: var(--accent2); margin: 18px 0 6px; }
 .aide code, .aide kbd { background: #0b101d; border: 1px solid var(--bord); border-radius: 4px; padding: 0 4px; }

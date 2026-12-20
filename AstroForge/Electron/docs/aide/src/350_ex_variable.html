@@ -1,0 +1,23 @@
+<!-- titre: Exemple 11 — Courbe de lumière d'une étoile variable | section: Exemples de traitement complets | motscles: photométrie, étoile variable, binaire à éclipses, exoplanète, transit, courbe de lumière, magnitude différentielle, comparaison, AAVSO, CSV -->
+<p><span class="niveau">Avancé</span><span class="duree">30 minutes</span></p>
+<div class="resume"><b>La situation</b>Une binaire à éclipses (Algol, β Persei) suivie pendant 5 heures autour d'un minimum : 300 poses de 30 s, caméra monochrome, légèrement défocalisée pour ne pas saturer. Darks et flats.</div>
+
+<h2 id="preparer">1. Préparer les images</h2>
+<ul>
+<li>Les images doivent être <b>calibrées</b> (dark, flat) mais <b>pas étirées</b> ni empilées : la photométrie mesure le flux réel.</li>
+<li>Chaque image doit porter son <code>DATE-OBS</code> (en-tête FITS) : c'est l'axe du temps de la courbe.</li>
+<li>Aucune étoile utile ne doit être saturée : vérifiez le maximum avec <span class="onglet">Finition</span> › <span class="ui">Statistiques</span> (bien en dessous de 1).</li>
+</ul>
+
+<h2 id="mesurer">2. Mesurer</h2>
+<ol class="etapes">
+<li><span class="onglet">Outils</span> › <span class="ui">Courbe de lumière</span> › ajoutez les 300 images, puis <span class="ui">Ouvrir la première</span>.</li>
+<li><span class="ui">Pointer</span> la <span class="ui">Cible</span> : cliquez sur Algol (marque rouge).</li>
+<li><span class="ui">Ajouter une comparaison</span> et pointez une étoile non variable d'éclat voisin ; ajoutez-en une deuxième ou troisième (le résultat est plus stable).</li>
+<li><span class="ui">Rayon (px)</span> : environ 1,5 à 2 fois la FWHM (mesurez-la avec <span class="ui">Étoiles (FWHM)</span>).</li>
+<li><span class="ui">Mesurer</span>. Les images sont alignées sur la première, puis la photométrie d'ouverture est faite sur chacune.</li>
+</ol>
+
+<h2 id="lire">3. Lire et exporter</h2>
+<p>La fenêtre montre la magnitude de la cible relative aux comparaisons en fonction du jour julien : le minimum d'Algol (−1,2 magnitude environ) se dessine nettement. <span class="ui">Enregistrer le CSV…</span> produit un fichier <code>jd, mag, err, flux</code> à ouvrir dans un tableur, ou à convertir au format de l'AAVSO pour contribuer aux bases de données.</p>
+<div class="astuce"><b>Transit d'exoplanète</b>La même méthode fonctionne pour un transit (baisse de 1 % ou moins) : il faut alors un très bon rapport signal sur bruit, plusieurs étoiles de comparaison, un suivi sans décalage (flats parfaits) et souvent une légère défocalisation.</div>

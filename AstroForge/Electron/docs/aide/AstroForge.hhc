@@ -1,0 +1,344 @@
+<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML//EN"><HTML><HEAD></HEAD><BODY>
+<OBJECT type="text/site properties"><param name="Window Styles" value="0x800025"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Aide d'AstroForge"><param name="Local" value="index.html"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Bien d&#233;marrer"><param name="Local" value="installation.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Installation et premier lancement"><param name="Local" value="installation.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Installer sous Windows"><param name="Local" value="installation.html#windows"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Ce que contient le dossier"><param name="Local" value="installation.html#dossier"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Configuration conseill&#233;e"><param name="Local" value="installation.html#config-mini"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Premier lancement"><param name="Local" value="installation.html#premier"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Ouvrir cette aide"><param name="Local" value="installation.html#aide-chm"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="V&#233;rifier l'installation"><param name="Local" value="installation.html#verifier"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Sur Android"><param name="Local" value="installation.html#android"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="L'interface et la visionneuse"><param name="Local" value="interface.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Les zones de la fen&#234;tre"><param name="Local" value="interface.html#zones"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="La visionneuse"><param name="Local" value="interface.html#visionneuse"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Ouvrir et enregistrer"><param name="Local" value="interface.html#ouvrir"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Annuler, r&#233;tablir, historique"><param name="Local" value="interface.html#historique"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Menus"><param name="Local" value="interface.html#menus"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Formats de fichiers"><param name="Local" value="formats.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Formats lus"><param name="Local" value="formats.html#lecture"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Formats d'enregistrement"><param name="Local" value="formats.html#ecriture"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Informations lues dans l'en-t&#234;te et le nom des fichiers"><param name="Local" value="formats.html#entete"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Notions essentielles"><param name="Local" value="notions.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Images en 32 bits flottants"><param name="Local" value="notions.html#flottant"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Image lin&#233;aire et &#233;tirement"><param name="Local" value="notions.html#lineaire"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Calibration : darks, flats, offsets"><param name="Local" value="notions.html#calibration"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Capteurs couleur et matrice de Bayer"><param name="Local" value="notions.html#bayer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Pourquoi empiler ?"><param name="Local" value="notions.html#empilement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="L'ordre de traitement conseill&#233;"><param name="Local" value="notions.html#ordre"></OBJECT>
+</UL>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="R&#233;f&#233;rence des onglets"><param name="Local" value="ciel_profond.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Onglet Ciel profond"><param name="Local" value="ciel_profond.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Importer une session"><param name="Local" value="ciel_profond.html#session"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Listes de fichiers"><param name="Local" value="ciel_profond.html#listes"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Options"><param name="Local" value="ciel_profond.html#options"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Analyser les brutes"><param name="Local" value="ciel_profond.html#analyser"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Empiler"><param name="Local" value="ciel_profond.html#empiler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Voir aussi"><param name="Local" value="ciel_profond.html#voir-aussi"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Onglet Plan&#233;taire"><param name="Local" value="planetaire.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Vid&#233;o ou images"><param name="Local" value="planetaire.html#video"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Qualit&#233; des images"><param name="Local" value="planetaire.html#qualite"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Empilement"><param name="Local" value="planetaire.html#empilement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Calibration darks / flats"><param name="Local" value="planetaire.html#calibration"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Apr&#232;s empilement"><param name="Local" value="planetaire.html#apres"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="D&#233;rotation d'images (WinJUPOS)"><param name="Local" value="planetaire.html#derotation"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Animation GIF"><param name="Local" value="planetaire.html#gif"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Voir aussi"><param name="Local" value="planetaire.html#voir-aussi"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Onglet Solaire"><param name="Local" value="solaire.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Disque et &#233;ph&#233;m&#233;rides"><param name="Local" value="solaire.html#disque"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="&#201;clipses : limbe du Soleil et limbe de la Lune"><param name="Local" value="solaire.html#eclipse"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Orientation et recadrage"><param name="Local" value="solaire.html#orientation"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Traitement solaire"><param name="Local" value="solaire.html#traitement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Annotations et donn&#233;es"><param name="Local" value="solaire.html#annotations"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Mesures"><param name="Local" value="solaire.html#mesures"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Export annot&#233;"><param name="Local" value="solaire.html#export"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Timelapse (MP4)"><param name="Local" value="solaire.html#timelapse"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Mosa&#239;que solaire"><param name="Local" value="solaire.html#mosaique"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Traitement par lots et recettes"><param name="Local" value="solaire.html#lots"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Session"><param name="Local" value="solaire.html#session"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Voir aussi"><param name="Local" value="solaire.html#voir-aussi"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Onglet Finition"><param name="Local" value="finition.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Utiliser un filtre"><param name="Local" value="finition.html#utiliser"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="&#201;tirement"><param name="Local" value="finition.html#etirement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Fond"><param name="Local" value="finition.html#fond"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Couleur"><param name="Local" value="finition.html#couleur"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="D&#233;tail"><param name="Local" value="finition.html#detail"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Bruit"><param name="Local" value="finition.html#bruit"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="&#201;toiles et g&#233;om&#233;trie"><param name="Local" value="finition.html#etoiles"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tons"><param name="Local" value="finition.html#tons"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Filtres solaires"><param name="Local" value="finition.html#solaire"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Masques"><param name="Local" value="finition.html#masques"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="G&#233;om&#233;trie"><param name="Local" value="finition.html#geometrie"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Statistiques et historique"><param name="Local" value="finition.html#stats"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exporter"><param name="Local" value="finition.html#exporter"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Onglet Outils"><param name="Local" value="outils.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Composition couleur"><param name="Local" value="outils.html#composition"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Mosa&#239;que"><param name="Local" value="outils.html#mosaique"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Com&#232;te"><param name="Local" value="outils.html#comete"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Empilement en direct"><param name="Local" value="outils.html#direct"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Astrom&#233;trie"><param name="Local" value="outils.html#astrometrie"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Courbe de lumi&#232;re"><param name="Local" value="outils.html#courbe"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Solaire (outils simples)"><param name="Local" value="outils.html#solaire-simple"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Script JavaScript"><param name="Local" value="outils.html#script"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Onglet Configuration"><param name="Local" value="configuration.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Langue"><param name="Local" value="configuration.html#langue"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Profils d'instrument"><param name="Local" value="configuration.html#profils"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Carte graphique (WebGPU)"><param name="Local" value="configuration.html#gpu"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Dossier des donn&#233;es"><param name="Local" value="configuration.html#donnees"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Onglet Mise &#224; jour"><param name="Local" value="mise_a_jour.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Source des mises &#224; jour"><param name="Local" value="mise_a_jour.html#source"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Installer une mise &#224; jour"><param name="Local" value="mise_a_jour.html#installer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Mise &#224; jour &#224; la main"><param name="Local" value="mise_a_jour.html#main"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Sur Android"><param name="Local" value="mise_a_jour.html#android-maj"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Version Android"><param name="Local" value="android.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Installer"><param name="Local" value="android.html#installer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Utiliser AstroForge sur un appareil tactile"><param name="Local" value="android.html#utiliser"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Diff&#233;rences avec Windows"><param name="Local" value="android.html#differences"></OBJECT>
+</UL>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriels"><param name="Local" value="tuto_premiers_pas.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 1 &#8212; Premiers pas"><param name="Local" value="tuto_premiers_pas.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Ouvrir une image"><param name="Local" value="tuto_premiers_pas.html#ouvrir"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Regarder"><param name="Local" value="tuto_premiers_pas.html#regarder"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Appliquer un filtre"><param name="Local" value="tuto_premiers_pas.html#filtre"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Annuler et comparer"><param name="Local" value="tuto_premiers_pas.html#annuler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Enregistrer"><param name="Local" value="tuto_premiers_pas.html#enregistrer"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 2 &#8212; Calibrer et empiler une session"><param name="Local" value="tuto_session_ciel_profond.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Pr&#233;parer les fichiers"><param name="Local" value="tuto_session_ciel_profond.html#preparer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Importer"><param name="Local" value="tuto_session_ciel_profond.html#importer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Analyser les brutes"><param name="Local" value="tuto_session_ciel_profond.html#analyser"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. R&#233;gler les options"><param name="Local" value="tuto_session_ciel_profond.html#regler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Empiler"><param name="Local" value="tuto_session_ciel_profond.html#empiler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="6. V&#233;rifier et enregistrer"><param name="Local" value="tuto_session_ciel_profond.html#verifier"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 3 &#8212; &#201;tirer une image lin&#233;aire"><param name="Local" value="tuto_etirement.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Avant d'&#233;tirer"><param name="Local" value="tuto_etirement.html#avant"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. M&#233;thode rapide : &#233;tirement automatique"><param name="Local" value="tuto_etirement.html#auto"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. M&#233;thode fine : GHS en plusieurs passes"><param name="Local" value="tuto_etirement.html#ghs"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Variante : arcsinh"><param name="Local" value="tuto_etirement.html#arcsinh"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Finir les niveaux"><param name="Local" value="tuto_etirement.html#finir"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 4 &#8212; Travailler avec les masques"><param name="Local" value="tuto_masques.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. D&#233;bruiter le fond sans adoucir le sujet"><param name="Local" value="tuto_masques.html#fond"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Accentuer la n&#233;buleuse sans grossir les &#233;toiles"><param name="Local" value="tuto_masques.html#nebuleuse"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Saturer seulement les tons moyens"><param name="Local" value="tuto_masques.html#plage"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Le masque &#201;toiles"><param name="Local" value="tuto_masques.html#etoiles"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 5 &#8212; Trier et empiler une vid&#233;o"><param name="Local" value="tuto_video_qualite.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Ouvrir et parcourir"><param name="Local" value="tuto_video_qualite.html#ouvrir"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Analyser la qualit&#233;"><param name="Local" value="tuto_video_qualite.html#analyser"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Choisir combien d'images garder"><param name="Local" value="tuto_video_qualite.html#choisir"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Alignement"><param name="Local" value="tuto_video_qualite.html#aligner"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Empiler et contr&#244;ler"><param name="Local" value="tuto_video_qualite.html#empiler"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 6 &#8212; Calibrer une vid&#233;o (darks et flats)"><param name="Local" value="tuto_calibration_video.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Filmer les vid&#233;os de calibration"><param name="Local" value="tuto_calibration_video.html#filmer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Cr&#233;er les masters"><param name="Local" value="tuto_calibration_video.html#masters"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. V&#233;rifier"><param name="Local" value="tuto_calibration_video.html#verifier"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Empiler"><param name="Local" value="tuto_calibration_video.html#empiler"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 7 &#8212; Ondelettes et d&#233;convolution"><param name="Local" value="tuto_ondelettes.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Le principe"><param name="Local" value="tuto_ondelettes.html#principe"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. R&#233;glage pas &#224; pas"><param name="Local" value="tuto_ondelettes.html#regler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. La d&#233;convolution en compl&#233;ment"><param name="Local" value="tuto_ondelettes.html#deconv"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 8 &#8212; D&#233;rotation de Jupiter"><param name="Local" value="tuto_derotation.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Pourquoi d&#233;rotater ?"><param name="Local" value="tuto_derotation.html#pourquoi"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Dans une seule vid&#233;o"><param name="Local" value="tuto_derotation.html#frames"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Plusieurs empilements"><param name="Local" value="tuto_derotation.html#images"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Couches R, V, B d'une cam&#233;ra monochrome"><param name="Local" value="tuto_derotation.html#rvb"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 9 &#8212; Orienter une image solaire"><param name="Local" value="tuto_orientation_solaire.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Disque et date"><param name="Local" value="tuto_orientation_solaire.html#date"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Trois fa&#231;ons d'orienter"><param name="Local" value="tuto_orientation_solaire.html#choisir"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Image en miroir ?"><param name="Local" value="tuto_orientation_solaire.html#miroir"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Redresser et recadrer"><param name="Local" value="tuto_orientation_solaire.html#redresser"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 10 &#8212; Mesurer sur le Soleil"><param name="Local" value="tuto_mesures_solaires.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Pr&#233;parer"><param name="Local" value="tuto_mesures_solaires.html#prerequis"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. La surface d'une tache"><param name="Local" value="tuto_mesures_solaires.html#tache"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. La hauteur d'une protub&#233;rance"><param name="Local" value="tuto_mesures_solaires.html#protuberance"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. La longueur d'un filament"><param name="Local" value="tuto_mesures_solaires.html#filament"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Distances et positions"><param name="Local" value="tuto_mesures_solaires.html#distance"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 11 &#8212; Protub&#233;rances, HDR et palette"><param name="Local" value="tuto_protuberances_hdr.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Une seule image : le filtre Protub&#233;rances"><param name="Local" value="tuto_protuberances_hdr.html#filtre"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Rapprocher les luminosit&#233;s : HDR solaire"><param name="Local" value="tuto_protuberances_hdr.html#hdr"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Deux expositions : disque + protub&#233;rances"><param name="Local" value="tuto_protuberances_hdr.html#composite"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Effet coronographe : disque noir"><param name="Local" value="tuto_protuberances_hdr.html#disque-noir"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Couleur et pr&#233;sentation"><param name="Local" value="tuto_protuberances_hdr.html#palette"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 12 &#8212; R&#233;soudre et annoter une image"><param name="Local" value="tuto_astrometrie.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Donner un point de d&#233;part"><param name="Local" value="tuto_astrometrie.html#centre"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Le catalogue d'&#233;toiles"><param name="Local" value="tuto_astrometrie.html#catalogue"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. R&#233;soudre"><param name="Local" value="tuto_astrometrie.html#resoudre"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Annoter"><param name="Local" value="tuto_astrometrie.html#annoter"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 13 &#8212; Recettes, lots et sessions"><param name="Local" value="tuto_recettes_lots.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Fabriquer une recette"><param name="Local" value="tuto_recettes_lots.html#recette"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Appliquer &#224; une autre image"><param name="Local" value="tuto_recettes_lots.html#appliquer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Lancer un lot"><param name="Local" value="tuto_recettes_lots.html#lot"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Sauvegarder une session"><param name="Local" value="tuto_recettes_lots.html#session"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Tutoriel 14 &#8212; &#201;crire un script"><param name="Local" value="tuto_scripts.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Les bases"><param name="Local" value="tuto_scripts.html#bases"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Modifier les pixels"><param name="Local" value="tuto_scripts.html#pixels"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Utiliser les modules"><param name="Local" value="tuto_scripts.html#modules"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Ce qui est disponible"><param name="Local" value="tuto_scripts.html#liste"></OBJECT>
+</UL>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemples de traitement complets"><param name="Local" value="ex_m42_apn.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 1 &#8212; M42 avec un appareil photo (RAW)"><param name="Local" value="ex_m42_apn.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Empilement"><param name="Local" value="ex_m42_apn.html#empilement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Corrections sur l'image lin&#233;aire"><param name="Local" value="ex_m42_apn.html#lineaire"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. &#201;tirement"><param name="Local" value="ex_m42_apn.html#etirement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. R&#233;cup&#233;rer le c&#339;ur : HDR"><param name="Local" value="ex_m42_apn.html#hdr"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Finition"><param name="Local" value="ex_m42_apn.html#finition"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 2 &#8212; N&#233;buleuse en bande &#233;troite (duo-bande, HOO)"><param name="Local" value="ex_bande_etroite_hoo.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Deux empilements depuis les m&#234;mes brutes"><param name="Local" value="ex_bande_etroite_hoo.html#deux"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Pr&#233;parer chaque couche (lin&#233;aire)"><param name="Local" value="ex_bande_etroite_hoo.html#couches"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Composer en HOO"><param name="Local" value="ex_bande_etroite_hoo.html#composer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Traiter la couleur"><param name="Local" value="ex_bande_etroite_hoo.html#traiter"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Variante : SHO avec une cam&#233;ra monochrome"><param name="Local" value="ex_bande_etroite_hoo.html#sho"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 3 &#8212; Galaxie en LRGB (cam&#233;ra monochrome)"><param name="Local" value="ex_galaxie_lrgb.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Quatre empilements"><param name="Local" value="ex_galaxie_lrgb.html#empiler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Composer la couleur"><param name="Local" value="ex_galaxie_lrgb.html#rvb"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Pr&#233;parer la luminance"><param name="Local" value="ex_galaxie_lrgb.html#l"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Composition LRGB"><param name="Local" value="ex_galaxie_lrgb.html#lrgb"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Finitions"><param name="Local" value="ex_galaxie_lrgb.html#finir"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 4 &#8212; Jupiter de A &#224; Z"><param name="Local" value="ex_jupiter.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Empiler chaque vid&#233;o"><param name="Local" value="ex_jupiter.html#empiler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. D&#233;tails et couleur"><param name="Local" value="ex_jupiter.html#details"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Additionner les trois vid&#233;os par d&#233;rotation"><param name="Local" value="ex_jupiter.html#derotation"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Publier et mesurer"><param name="Local" value="ex_jupiter.html#publier"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 5 &#8212; La Lune en haute r&#233;solution et en mosa&#239;que"><param name="Local" value="ex_lune.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Calibration (facultative mais utile)"><param name="Local" value="ex_lune.html#calibrer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Empiler chaque panneau"><param name="Local" value="ex_lune.html#empiler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. M&#234;me nettet&#233; pour tous les panneaux"><param name="Local" value="ex_lune.html#nettete"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Assembler la mosa&#239;que"><param name="Local" value="ex_lune.html#assembler"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Finitions"><param name="Local" value="ex_lune.html#finir"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 6 &#8212; Le Soleil en H&#945;, disque entier"><param name="Local" value="ex_soleil_ha.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Calibration et empilement"><param name="Local" value="ex_soleil_ha.html#empilement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Disque, date et orientation"><param name="Local" value="ex_soleil_ha.html#disque"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. D&#233;tails du disque"><param name="Local" value="ex_soleil_ha.html#details"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Les protub&#233;rances"><param name="Local" value="ex_soleil_ha.html#protuberances"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Pr&#233;sentation"><param name="Local" value="ex_soleil_ha.html#presentation"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 7 &#8212; Le Soleil en lumi&#232;re blanche : taches et nombre de Wolf"><param name="Local" value="ex_soleil_lumiere_blanche.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Disque entier"><param name="Local" value="ex_soleil_lumiere_blanche.html#disque"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Compter les taches"><param name="Local" value="ex_soleil_lumiere_blanche.html#taches"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Mesurer un groupe"><param name="Local" value="ex_soleil_lumiere_blanche.html#surface"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Gros plan de la granulation"><param name="Local" value="ex_soleil_lumiere_blanche.html#gros-plan"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 8 &#8212; Suivre une &#233;clipse partielle"><param name="Local" value="ex_eclipse.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Traiter une image"><param name="Local" value="ex_eclipse.html#une"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Toute la s&#233;rie"><param name="Local" value="ex_eclipse.html#serie"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Timelapse"><param name="Local" value="ex_eclipse.html#timelapse"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 9 &#8212; Une journ&#233;e de vid&#233;os solaires en timelapse"><param name="Local" value="ex_journee_solaire.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Mettre au point le traitement sur une vid&#233;o"><param name="Local" value="ex_journee_solaire.html#modele"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Lancer le lot"><param name="Local" value="ex_journee_solaire.html#lot"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Contr&#244;ler et trier"><param name="Local" value="ex_journee_solaire.html#tri"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Le film"><param name="Local" value="ex_journee_solaire.html#film"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="5. Les images du compte rendu"><param name="Local" value="ex_journee_solaire.html#images"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 10 &#8212; Une com&#232;te"><param name="Local" value="ex_comete.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Pr&#233;parer des images calibr&#233;es"><param name="Local" value="ex_comete.html#calibrer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Empiler sur le noyau"><param name="Local" value="ex_comete.html#noyau"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Com&#232;te et &#233;toiles nettes"><param name="Local" value="ex_comete.html#deux"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Traitement"><param name="Local" value="ex_comete.html#traiter"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 11 &#8212; Courbe de lumi&#232;re d'une &#233;toile variable"><param name="Local" value="ex_variable.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Pr&#233;parer les images"><param name="Local" value="ex_variable.html#preparer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Mesurer"><param name="Local" value="ex_variable.html#mesurer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Lire et exporter"><param name="Local" value="ex_variable.html#lire"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Exemple 12 &#8212; Une soir&#233;e en empilement en direct"><param name="Local" value="ex_direct.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="1. Avant la soir&#233;e"><param name="Local" value="ex_direct.html#avant"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="2. Lancer"><param name="Local" value="ex_direct.html#lancer"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="3. Changer d'objet"><param name="Local" value="ex_direct.html#objet"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="4. Apr&#232;s la soir&#233;e"><param name="Local" value="ex_direct.html#apres"></OBJECT>
+</UL>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Annexes"><param name="Local" value="raccourcis.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Raccourcis clavier et souris"><param name="Local" value="raccourcis.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Clavier"><param name="Local" value="raccourcis.html#clavier"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Souris et &#233;cran tactile"><param name="Local" value="raccourcis.html#souris"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="D&#233;pannage et questions fr&#233;quentes"><param name="Local" value="depannage.html"></OBJECT>
+<UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="G&#233;n&#233;ralit&#233;s"><param name="Local" value="depannage.html#general"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Images et couleurs"><param name="Local" value="depannage.html#affichage"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Empilements"><param name="Local" value="depannage.html#empilement"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Solaire"><param name="Local" value="depannage.html#solaire"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Aide Windows (.chm)"><param name="Local" value="depannage.html#aide-chm"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Mises &#224; jour"><param name="Local" value="depannage.html#maj"></OBJECT>
+</UL>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Glossaire"><param name="Local" value="glossaire.html"></OBJECT>
+<LI><OBJECT type="text/sitemap"><param name="Name" value="Composants tiers et donn&#233;es"><param name="Local" value="licences.html"></OBJECT>
+</UL>
+</UL>
+</BODY></HTML>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 9 — Une journée de vidéos solaires en timelapse — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 9 — Une journée de vidéos solaires en timelapse</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#modele">1. Mettre au point le traitement sur une vidéo</a></li><li><a href="#lot">2. Lancer le lot</a></li><li><a href="#tri">3. Contrôler et trier</a></li><li><a href="#film">4. Le film</a></li><li><a href="#images">5. Les images du compte rendu</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">30 minutes (plus le calcul)</span></p>
+<div class="resume"><b>La situation</b>Une protubérance active au limbe est. Une vidéo SER toutes les 2 minutes de 10 h à 13 h : 90 vidéos, 40 Go. Objectif : un film de l'évolution de la protubérance, et quelques images fortes pour un compte rendu.</div>
+
+<h2 id="modele">1. Mettre au point le traitement sur une vidéo</h2>
+<ol class="etapes">
+<li><span class="onglet">Planétaire</span> : réglez l'empilement sur une vidéo typique (champ entier, 30 %, multipoint 64 px, calibration si vous avez un flat). Ces réglages serviront à tout le lot.</li>
+<li>Empilez-la. Sur le résultat : <span class="onglet">Solaire</span> › limbe, orientation, puis <i>Ondelettes</i>, <i>Protubérances</i> (gain 5, retrait du halo 0,3), <span class="ui">Redresser</span>, <i>Palette</i> Hα.</li>
+<li><span class="ui">Enregistrer la recette de l'image</span> : « Protubérance 14/06 ».</li>
+</ol>
+
+<h2 id="lot">2. Lancer le lot</h2>
+<ol class="etapes">
+<li><span class="ui">Traitement par lots</span> › <span class="ui">Ajouter…</span> les 90 vidéos.</li>
+<li>Recette « Protubérance 14/06 », format PNG 16 bits, <span class="ui">Recentrer et recadrer sur le disque</span> avec <span class="ui">Taille fixe</span> 1 400 px (toutes les images auront la même taille), <span class="ui">Reprendre</span> coché.</li>
+<li><span class="ui">Lancer le lot…</span>, choisissez un dossier de sortie. Comptez quelques dizaines de secondes par vidéo selon la machine.</li>
+<li>Coupure ou besoin de l'ordinateur ? <span class="ui">Annuler</span>, puis relancez plus tard le même lot : les vidéos déjà traitées sont sautées.</li>
+</ol>
+
+<h2 id="tri">3. Contrôler et trier</h2>
+<p>Parcourez les images produites (<code>20260614_1000.png</code>, <code>20260614_1002.png</code>…). Supprimez celles gâchées par un nuage : un timelapse supporte bien un trou de quelques minutes, beaucoup moins une image floue.</p>
+
+<h2 id="film">4. Le film</h2>
+<ol class="etapes">
+<li><span class="ui">Timelapse (MP4)</span> › ajoutez les PNG du dossier.</li>
+<li><span class="ui">Centrer le Soleil</span> coché (rattrape les petits écarts restants), <span class="ui">Date et heure sur chaque image</span> coché, 12 images par seconde, taille max 1 280 px.</li>
+<li><span class="ui">Créer le timelapse…</span> : trois heures d'évolution en 8 secondes. Le fichier MP4 (H.264) se lit partout et se publie directement.</li>
+</ol>
+
+<h2 id="images">5. Les images du compte rendu</h2>
+<p>Ouvrez les trois ou quatre images clés, mesurez la hauteur de la protubérance sur chacune (<span class="ui">Hauteur au-dessus du limbe</span>) pour estimer sa vitesse d'ascension (km/s = différence de hauteur / différence de temps en secondes), et faites un <span class="ui">Export annoté</span> de chacune.</p>
+<div class="nav"><a href="ex_eclipse.html">&larr; Exemple 8 — Suivre une éclipse partielle</a><a href="index.html">Sommaire</a><a href="ex_comete.html">Exemple 10 — Une comète &rarr;</a></div>
+</div></body></html>

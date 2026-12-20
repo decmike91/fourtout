@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 5 — La Lune en haute résolution et en mosaïque — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 5 — La Lune en haute résolution et en mosaïque</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#calibrer">1. Calibration (facultative mais utile)</a></li><li><a href="#empiler">2. Empiler chaque panneau</a></li><li><a href="#nettete">3. Même netteté pour tous les panneaux</a></li><li><a href="#assembler">4. Assembler la mosaïque</a></li><li><a href="#finir">5. Finitions</a></li></ul></div>
+<p><span class="niveau">Intermédiaire</span><span class="duree">1 heure</span></p>
+<div class="resume"><b>La situation</b>Une lunette de 120 mm à F/D 15 et une caméra monochrome avec filtre rouge (moins sensible à la turbulence). La Lune au premier quartier ne tient pas dans le champ : six vidéos SER de 2 000 images couvrent le terminateur, avec 25 % de recouvrement. Un flat est filmé en fin de séance.</div>
+
+<h2 id="calibrer">1. Calibration (facultative mais utile)</h2>
+<p>Créez le master de flat (et de dark de flat) comme dans <a href="tuto_calibration_video.html">Calibrer une vidéo</a>, et cochez <span class="ui">Appliquer la calibration</span> : les poussières et le vignetage disparaîtraient sinon mal entre les panneaux, en dessinant des raccords visibles.</p>
+
+<h2 id="empiler">2. Empiler chaque panneau</h2>
+<ol class="etapes">
+<li><span class="onglet">Planétaire</span> : ouvrez la première vidéo, <span class="ui">Sujet</span> <i>Soleil ou Lune (champ entier)</i>.</li>
+<li><span class="ui">Analyser la qualité</span>, <span class="ui">Images retenues</span> 25 %.</li>
+<li><span class="ui">Alignement</span> <i>Multi-points local</i>, <span class="ui">Taille des points</span> 64 px, <span class="ui">Taille du résultat</span> <i>Recadrer (zone commune)</i> (des bords nets se raccordent mieux).</li>
+<li><span class="ui">Empiler la vidéo</span>, puis enregistrez en TIFF 16 bits ou FITS. Recommencez pour chaque panneau.</li>
+</ol>
+<div class="astuce"><b>Gagner du temps</b>Pour six panneaux, utilisez le <a href="solaire.html#lots">traitement par lots</a> de l'onglet Solaire, sans recette et sans recentrage : il empile chaque vidéo avec les réglages de l'onglet Planétaire et enregistre les résultats.</div>
+
+<h2 id="nettete">3. Même netteté pour tous les panneaux</h2>
+<ol class="etapes">
+<li>Sur le premier panneau : <i>Déconvolution</i> (<span class="ui">PSF</span> 1,6, <span class="ui">Itérations</span> 15), puis <i>Ondelettes</i> (Netteté 2 = 2,2, Netteté 3 = 1,6, Débruitage 1 = 0,6). Enregistrez le préréglage d'ondelettes.</li>
+<li>Appliquez exactement les mêmes réglages aux autres panneaux (préréglage, ou mieux : enregistrez la recette du premier panneau et appliquez-la avec <span class="ui">Appliquer à l'image</span>).</li>
+</ol>
+
+<h2 id="assembler">4. Assembler la mosaïque</h2>
+<ol class="etapes">
+<li><span class="onglet">Outils</span> › <span class="ui">Mosaïque</span> : ajoutez les six panneaux, <span class="ui">Fondu (px)</span> 96, <span class="ui">Assembler</span>. (La <a href="solaire.html#mosaique">mosaïque solaire</a>, qui recale par corrélation sur les détails, convient aussi très bien à la Lune.)</li>
+<li>Vérifiez les raccords à 100 % le long du terminateur. Un raccord visible vient souvent d'un panneau plus contrasté : refaites-le avec les mêmes réglages.</li>
+</ol>
+
+<h2 id="finir">5. Finitions</h2>
+<p><i>Tons clairs / tons sombres</i> (tons clairs −0,3) pour ne pas brûler les cratères brillants, <i>Courbe</i> légère, <i>Recadrer</i>. Pour une Lune « minérale », un <i>Mappage de dégradé</i> très discret (intensité 0,15, ombres bleutées, hauts crème) ou, sur une image couleur, une <i>Saturation</i> de 2 à 3 révèle les différences de composition des mers.</p>
+<div class="nav"><a href="ex_jupiter.html">&larr; Exemple 4 — Jupiter de A à Z</a><a href="index.html">Sommaire</a><a href="ex_soleil_ha.html">Exemple 6 — Le Soleil en Hα, disque entier &rarr;</a></div>
+</div></body></html>

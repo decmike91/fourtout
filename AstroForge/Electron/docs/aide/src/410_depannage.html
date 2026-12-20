@@ -1,0 +1,45 @@
+<!-- titre: Dépannage et questions fréquentes | section: Annexes | motscles: problème, erreur, dépannage, FAQ, mémoire, couleurs, vert, magenta, noir, lent, carte graphique, NOAA, internet, chm, bloqué, journal, selftest -->
+<h2 id="general">Généralités</h2>
+<dl class="params">
+<dt>Où voir ce qui s'est passé ?</dt><dd>Dans le <b>Journal</b> (colonne de droite) ; le fichier complet <code>journal.log</code> s'ouvre par le menu <i>Aide › Journal</i>. Joignez-le à toute demande d'aide.</dd>
+<dt>Vérifier l'installation</dt><dd><code>AstroForge.exe --selftest</code> dans une invite de commandes : tous les contrôles internes s'exécutent et le résultat est écrit dans le journal.</dd>
+<dt>« Le moteur de calcul s'est arrêté »</dt><dd>Mémoire insuffisante. Fermez des images (chaque image 24 Mpx couleur occupe environ 300 Mo en 32 bits), réduisez la taille de la zone ou le nombre d'images, évitez la haute résolution ×2 sur de grands champs.</dd>
+<dt>Tout est lent</dt><dd>Vérifiez que la carte graphique est utilisée (<a href="configuration.html#gpu">Configuration</a>). Pendant un empilement, les fichiers temporaires vont dans le dossier des données : placez AstroForge sur un SSD. L'aperçu en direct ne calcule que la partie visible : zoomez pour l'accélérer.</dd>
+</dl>
+
+<h2 id="affichage">Images et couleurs</h2>
+<dl class="params">
+<dt>L'image est noire</dt><dd>C'est une image linéaire : cochez <span class="ui">Étirement d'affichage</span>, puis étirez-la vraiment (<a href="tuto_etirement.html">tutoriel</a>) avant de l'enregistrer en JPEG.</dd>
+<dt>L'image est verte, magenta ou en damier</dt><dd>Mauvaise matrice de Bayer. Essayez les quatre matrices (RGGB, BGGR, GRBG, GBRG) dans le réglage <span class="ui">Matrice de Bayer</span> ; une caméra monochrome doit être réglée sur <i>aucune</i>.</dd>
+<dt>Les couleurs d'une image solaire paraissent fausses</dt><dd>Décochez l'étirement d'affichage : il étire chaque couleur séparément et trahit la palette.</dd>
+<dt>Pluie de pixels colorés après empilement</dt><dd>Darks absents ou différents (pose, gain, température), ou poses non tramées. Essayez la méthode <i>Sigma-clipping</i> avec un Kappa de 2.</dd>
+<dt>Donuts sombres ou coins assombris</dt><dd>Flats absents, ou faits après avoir touché la mise au point ou la caméra.</dd>
+</dl>
+
+<h2 id="empilement">Empilements</h2>
+<dl class="params">
+<dt>« Aucune étoile » ou alignement impossible</dt><dd>Images trop floues ou champ pauvre : choisissez l'alignement <i>Translation (corrélation de phase)</i>. Vérifiez qu'aucune image n'est entièrement nuageuse (<span class="ui">Analyser les brutes</span>).</dd>
+<dt>L'empilement planétaire est flou</dt><dd>Baissez le pourcentage d'images retenues, utilisez le multipoint, cochez la seconde passe. Vérifiez que le sujet est bon (planète ou champ entier).</dd>
+<dt>Des artefacts en damier ou des zones dédoublées en multipoint</dt><dd>Points d'alignement trop petits pour les détails disponibles (zones uniformes) : augmentez leur taille.</dd>
+<dt>Une vidéo MP4 ou AVI ne s'ouvre pas</dt><dd>Les vidéos H.264/H.265 sont décodées par le système ; un codec rare n'est pas pris en charge. Réenregistrez en SER (ou AVI non compressé) depuis le logiciel d'acquisition.</dd>
+<dt>« le dark (…) ne correspond pas aux images »</dt><dd>Le master de calibration vidéo n'a pas la taille (ou le nombre de couleurs) de la vidéo : filmez les masters avec la même zone (ROI) et le même mode que la vidéo.</dd>
+</dl>
+
+<h2 id="solaire">Solaire</h2>
+<dl class="params">
+<dt>Les régions NOAA ne se téléchargent pas</dt><dd>Il faut une connexion Internet, une date UT renseignée et postérieure à 1996. Hors ligne, ouvrez un rapport SRS enregistré avec <span class="ui">Rapport SRS (fichier)…</span>.</dd>
+<dt>L'orientation automatique échoue</dt><dd>Il faut au moins deux ou trois régions avec taches nettement visibles. En Hα, les taches sont peu visibles : orientez avec <span class="ui">Nord céleste en haut</span> ou à la main.</dd>
+<dt>La grille ne tombe pas juste</dt><dd>Vérifiez la date et l'heure en UT (pas l'heure légale), puis l'orientation et la case miroir.</dd>
+<dt>Le limbe est mal détecté</dt><dd>Image très bruitée ou très contrastée : traitez d'abord légèrement (débruitage), ou recadrez pour retirer des reflets. Pendant une éclipse, le limbe lunaire est séparé automatiquement.</dd>
+</dl>
+
+<h2 id="aide-chm">Aide Windows (.chm)</h2>
+<dl class="params">
+<dt>« Impossible d'afficher la page » ou pages blanches</dt><dd>Windows bloque les fichiers .chm téléchargés ou placés sur un lecteur réseau. Copiez le fichier sur un disque local, clic droit › <i>Propriétés</i> › cochez <i>Débloquer</i> › <i>OK</i>. Ou utilisez le bouton de l'onglet Aide, qui n'a pas ce problème.</dd>
+</dl>
+
+<h2 id="maj">Mises à jour</h2>
+<dl class="params">
+<dt>La mise à jour est refusée</dt><dd>Elle demande un autre moteur Electron : téléchargez le zip complet (voir <a href="mise_a_jour.html">Mise à jour</a>).</dd>
+<dt>La nouvelle version ne démarre pas</dt><dd>L'ancienne est remise automatiquement. Sinon, renommez <code>resources\app.asar.bak</code> en <code>app.asar</code>.</dd>
+</dl>

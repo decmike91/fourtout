@@ -180,6 +180,7 @@ function createEngine(post) {
     let img, label, solar;
     if (op === 'orient') {
       const angle = p.angle != null ? p.angle : (d.solar.angle || 0), mirror = p.mirror != null ? p.mirror : !!d.solar.mirror;
+      p = Object.assign({}, p, { angle, mirror });   // la recette rejoue la même orientation (même installation)
       const r = Sol.orient(d.img, solarDisc(d), { angle, mirror });
       img = r.image; label = 'Redressement (nord solaire en haut)'; solar = { disc: r.disc, angle: 0, mirror: false };
     } else if (op === 'crop') {

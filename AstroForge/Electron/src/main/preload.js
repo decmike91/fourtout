@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('af', {
   info: inv('app:info'), setConfig: inv('config:set'), ready: inv('app:ready'), pending: inv('app:pending'),
   open: inv('dlg:open'), saveAs: inv('dlg:save'),
   readText: inv('fs:readText'), writeText: inv('fs:writeText'), writeBytes: inv('fs:writeBytes'), exists: inv('fs:exists'),
-  openPath: inv('shell:open'), showItem: inv('shell:show'), openUrl: inv('shell:url'),
+  openPath: inv('shell:open'), helpChm: inv('aide:chm'), showItem: inv('shell:show'), openUrl: inv('shell:url'),
   gaia: inv('gaia:fetch'), gpuSet: inv('gpu:set'), gpuStatus: inv('gpu:status'),
   pathOf: (f) => { try { return webUtils.getPathForFile(f); } catch (e) { return null; } },
   majEtat: inv('maj:etat'), majCheck: inv('maj:check'), majTelecharger: inv('maj:telecharger'), majFichier: inv('maj:fichier'),

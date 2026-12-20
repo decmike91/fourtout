@@ -1,0 +1,49 @@
+<!-- titre: Installation et premier lancement | section: Bien démarrer | motscles: installer, installation, zip, SmartScreen, Windows, dossier des données, désinstaller, selftest -->
+<h2 id="windows">Installer sous Windows</h2>
+<p>AstroForge est une application <b>portable</b> : pas d'installateur, pas de droits d'administrateur, rien d'écrit dans le registre.</p>
+<ol class="etapes">
+<li>Téléchargez <code>AstroForge-{{VERSION}}-windows-x64.zip</code> dans les <i>Releases</i> du dépôt GitHub <code>decmike91/fourtout</code> (celles dont le nom commence par « AstroForge »).</li>
+<li>Décompressez le zip dans un dossier où vous avez le droit d'écrire, par exemple <code>C:\Outils\AstroForge</code> ou <code>D:\Astro\AstroForge</code>. Évitez <code>C:\Program Files</code> : AstroForge enregistre ses réglages à côté du programme.</li>
+<li>Lancez <code>AstroForge\AstroForge.exe</code>. Créez au besoin un raccourci sur le bureau (clic droit › <i>Envoyer vers</i> › <i>Bureau</i>).</li>
+</ol>
+<div class="attention"><b>SmartScreen ou l'antivirus bloque le programme</b>Le programme n'est pas encore signé par un certificat reconnu. Dans la fenêtre bleue de SmartScreen, cliquez <i>Informations complémentaires</i> puis <i>Exécuter quand même</i>. Si votre antivirus met le fichier en quarantaine, ajoutez une exception pour le dossier d'AstroForge.</div>
+
+<h2 id="dossier">Ce que contient le dossier</h2>
+<table>
+<tr><th>Élément</th><th>Rôle</th></tr>
+<tr><td class="c">AstroForge.exe</td><td>Le programme. Il n'est jamais modifié par une mise à jour.</td></tr>
+<tr><td class="c">resources\app.asar</td><td>Tout le code d'AstroForge, le décodeur RAW, le catalogue OpenNGC et cette aide. C'est le seul fichier remplacé par une mise à jour.</td></tr>
+<tr><td class="c">AstroForge_donnees\</td><td>Créé au premier lancement : réglages, profils d'instrument, préréglages et recettes, catalogues Gaia téléchargés, fichiers temporaires d'empilement, journal (<code>journal.log</code>).</td></tr>
+</table>
+<p>Pour <b>désinstaller</b>, supprimez simplement le dossier. Pour <b>déplacer</b> AstroForge sur un autre disque ou une clé USB, déplacez le dossier entier : vos réglages suivent.</p>
+
+<h2 id="config-mini">Configuration conseillée</h2>
+<ul>
+<li>Windows 10 ou 11, 64 bits.</li>
+<li>8 Go de mémoire au minimum, 16 Go ou plus pour empiler des centaines de poses de 24 mégapixels ou des vidéos de plusieurs gigaoctets.</li>
+<li>Un disque rapide (SSD) pour les fichiers temporaires d'empilement, qui peuvent occuper plusieurs fois la taille des brutes.</li>
+<li>Une carte graphique compatible WebGPU (la plupart des cartes de moins de dix ans) accélère la déconvolution, les ondelettes et l'empilement ; elle est facultative. Voir <a href="configuration.html#gpu">Carte graphique</a>.</li>
+</ul>
+
+<h2 id="premier">Premier lancement</h2>
+<ol class="etapes">
+<li>Choisissez la <b>langue</b> dans <span class="onglet">Configuration</span> (français ou anglais).</li>
+<li>Créez un <b>profil d'instrument</b> pour chaque combinaison télescope + caméra : focale (mm), taille des pixels (µm) et nom de l'observateur. L'échelle en secondes d'arc par pixel est calculée et sert à l'astrométrie et au nommage WinJUPOS. Voir <a href="configuration.html#profils">Profils d'instrument</a>.</li>
+<li>Vérifiez la ligne <span class="ui">Carte graphique</span> : une coche verte indique que le calcul accéléré est disponible.</li>
+<li>Ouvrez une image (bouton <span class="ui">Ouvrir…</span>, <kbd>Ctrl</kbd>+<kbd>O</kbd> ou glisser-déposer) et faites le tutoriel <a href="tuto_premiers_pas.html">Premiers pas</a>.</li>
+</ol>
+
+<h2 id="aide-chm">Ouvrir cette aide</h2>
+<ul>
+<li>Dans l'application : onglet <span class="onglet">Aide</span> ou touche <kbd>F1</kbd>. La zone de recherche en haut à gauche trouve un mot dans toutes les pages.</li>
+<li>En fichier Windows : bouton <span class="ui">Ouvrir l'aide Windows (.chm)</span> de l'onglet Aide, ou le fichier <code>AstroForge.chm</code> publié avec chaque version.</li>
+</ul>
+<div class="note"><b>Le fichier .chm affiche « Impossible d'afficher la page »</b>Windows bloque les fichiers d'aide téléchargés ou placés sur un lecteur réseau. Copiez <code>AstroForge.chm</code> sur un disque local, faites clic droit › <i>Propriétés</i>, cochez <i>Débloquer</i> en bas de l'onglet <i>Général</i>, puis <i>OK</i>. Le bouton de l'onglet Aide n'a pas ce problème : il copie le fichier dans le dossier des données avant de l'ouvrir.</div>
+
+<h2 id="verifier">Vérifier l'installation</h2>
+<p>En cas de doute (après une mise à jour, sur un nouvel ordinateur), lancez dans une invite de commandes :</p>
+<pre><code>AstroForge.exe --selftest</code></pre>
+<p>AstroForge exécute alors tous ses contrôles internes (lecture et écriture des formats, calibration, alignement, empilement, filtres, carte graphique, éphémérides solaires) et écrit le résultat dans <code>AstroForge_donnees\journal.log</code>.</p>
+
+<h2 id="android">Sur Android</h2>
+<p>La version Android est un fichier <code>.apk</code> publié dans les releases « AstroForge … Android ». Son installation et ses particularités sont décrites dans <a href="android.html">Version Android</a>.</p>

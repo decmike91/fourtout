@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onglet Finition — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Référence des onglets</div>
+<h1>Onglet Finition</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#utiliser">Utiliser un filtre</a></li><li><a href="#etirement">Étirement</a></li><li><a href="#fond">Fond</a></li><li><a href="#couleur">Couleur</a></li><li><a href="#detail">Détail</a></li><li><a href="#bruit">Bruit</a></li><li><a href="#etoiles">Étoiles et géométrie</a></li><li><a href="#tons">Tons</a></li><li><a href="#solaire">Filtres solaires</a></li><li><a href="#masques">Masques</a></li><li><a href="#geometrie">Géométrie</a></li><li><a href="#stats">Statistiques et historique</a></li><li><a href="#exporter">Exporter</a></li></ul></div>
+<p>L'onglet <span class="onglet">Finition</span> réunit les 35 filtres de traitement, les masques, la géométrie, les statistiques et l'export. Tous les filtres s'appliquent à l'image courante, avec un aperçu en direct, et peuvent être annulés (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</p>
+<figure><img src="images/finition_ghs.jpg" alt="Onglet Finition"><figcaption>Le filtre GHS avec aperçu en direct sur une nébuleuse.</figcaption></figure>
+
+<h2 id="utiliser">Utiliser un filtre</h2>
+<ol class="etapes">
+<li>Choisissez le filtre dans la liste <span class="ui">Filtres</span> (rangée par familles : Étirement, Fond, Couleur, Détail, Bruit, Étoiles, Géométrie, Tons, Solaire).</li>
+<li>Réglez les curseurs, ou tapez une valeur dans la case à droite. Avec <span class="ui">Aperçu en direct</span>, le résultat s'affiche sur la partie visible de l'image : zoomez à 100 % (<kbd>Ctrl</kbd>+<kbd>1</kbd>) sur une zone typique pour juger finement, l'aperçu est alors immédiat.</li>
+<li><span class="ui">Valeurs par défaut</span> remet le filtre à zéro ; la plupart des filtres sont neutres à leurs valeurs par défaut.</li>
+<li><span class="ui">Appliquer</span> modifie l'image (sur toute sa surface) et ajoute une étape à l'historique.</li>
+</ol>
+<p><b>Préréglages</b> : <span class="ui">Enregistrer</span> mémorise les réglages actuels du filtre sous un nom ; la liste <span class="ui">Préréglages</span> les rappelle ; <span class="ui">Supprimer</span> efface le préréglage choisi. Ils sont conservés d'une séance à l'autre, par filtre.</p>
+<div class="note"><b>Carte graphique</b>Les ondelettes, la déconvolution, le masque flou et les débruitages médian et bilatéral sont calculés sur la carte graphique quand elle est disponible : l'aperçu reste fluide même sur de grandes images.</div>
+
+<h2 id="etirement">Étirement</h2>
+<p>À faire une fois, sur une image linéaire (sortie d'empilement), après les corrections de fond et de couleur. Voir <a href="tuto_etirement.html">Étirer une image linéaire</a>.</p>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Étirement automatique (médiane/MAD)</td><td>Calcule seul l'étirement qui amène le fond du ciel au niveau voulu. <b>Point noir (σ)</b> : où couper le noir, en écarts-types sous le fond (−2,8 par défaut ; plus près de 0 = fond plus sombre). <b>Fond cible</b> : luminosité finale du fond (0,25 par défaut ; 0,12 à 0,2 pour un fond plus profond). <b>Canaux</b> : <i>Liés</i> (même courbe pour R, V, B : couleurs conservées) ou <i>Séparés</i> (chaque couleur étirée à part : neutralise aussi un fond coloré).</td></tr>
+<tr><td class="c">Niveaux</td><td><b>Noir</b>, <b>Gamma</b> (tons moyens, &gt; 1 éclaircit) et <b>Blanc</b>, comme dans un logiciel photo. Pour un réglage fin après étirement.</td></tr>
+<tr><td class="c">Étirement hyperbolique généralisé (GHS)</td><td>L'étirement le plus contrôlable, à appliquer en plusieurs petites passes. <b>Intensité D</b> : force de l'étirement. <b>Forme b</b> : comment il se concentre autour du point de symétrie (b élevé = étirement très localisé, idéal pour les faibles nébulosités ; b négatif = plus doux). <b>Point de symétrie</b> : niveau où l'étirement est le plus fort ; placez-le juste au-dessus du fond du ciel (lisez la valeur d'un pixel de fond). <b>Protection des ombres</b> et <b>des hautes lumières</b> : niveaux sous et au-dessus desquels l'étirement est atténué (protège le fond et le cœur des étoiles). <b>Application</b> : <i>Canaux</i> ou <i>Luminance (couleurs préservées)</i>.</td></tr>
+<tr><td class="c">Étirement arcsinh (couleurs préservées)</td><td><b>Intensité β</b> (10 à 300 en général) et <b>Point noir</b>. Étire la luminance en gardant le rapport entre couleurs : les étoiles gardent leur couleur au lieu de blanchir.</td></tr>
+<tr><td class="c">Courbe (contraste en S)</td><td><b>Contraste</b> (positif = S marqué) et <b>Tons moyens</b> (position du point d'inflexion).</td></tr>
+</table>
+
+<h2 id="fond">Fond</h2>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Suppression de gradient</td><td>Modélise le fond du ciel (pollution lumineuse, Lune, vignetage résiduel) et le retire. <b>Degré du polynôme</b> : 1 pour un gradient simple, 2 (par défaut) pour un gradient courbe, 3–4 pour des formes complexes ; <b>0 = cases</b> : modèle par cases de <b>Taille des cases</b> px, pour les gradients irréguliers (attention aux grandes nébuleuses, qui pourraient être prises pour du fond). <b>Méthode</b> : <i>Soustraire</i> (pollution lumineuse) ou <i>Diviser</i> (vignetage). À faire sur l'image linéaire.</td></tr>
+</table>
+
+<h2 id="couleur">Couleur</h2>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Neutralisation du fond</td><td>Rend le fond du ciel gris neutre. <b>Centile du fond</b> : quelle part des pixels les plus sombres est considérée comme du fond (5 % par défaut). <b>Force</b>.</td></tr>
+<tr><td class="c">Étalonnage des couleurs sur les étoiles</td><td>Sans réglage : ajuste les gains R, V, B pour que la moyenne des étoiles du champ soit blanche. Sur l'image linéaire, après la neutralisation du fond.</td></tr>
+<tr><td class="c">Balance des blancs (R/V/B)</td><td><b>Gain rouge</b>, <b>vert</b>, <b>bleu</b> : réglage manuel.</td></tr>
+<tr><td class="c">Saturation</td><td><b>Facteur</b> (1 = inchangé).</td></tr>
+<tr><td class="c">Vibrance</td><td><b>Intensité</b> : sature davantage les couleurs ternes que les couleurs déjà vives ; plus naturel que la saturation.</td></tr>
+<tr><td class="c">Suppression du vert (SCNR)</td><td><b>Force</b> : retire la dominante verte, fréquente avec les capteurs couleur et en bande étroite (palette SHO).</td></tr>
+<tr><td class="c">Teinte / saturation / luminosité</td><td>Réglages globaux (<b>teinte</b> en degrés, <b>saturation</b>, <b>luminosité</b>) puis, pour chacune des six familles de couleur (rouge, jaune, vert, cyan, bleu, magenta), un décalage de <b>teinte</b> et une <b>saturation</b>. Exemple : en SHO, décaler le vert vers le jaune pour obtenir les tons « Hubble » dorés.</td></tr>
+<tr><td class="c">Tonalité divisée</td><td>Teinte les <b>ombres</b> et les <b>hautes lumières</b> (R, V, B chacun), <b>Équilibre</b> entre les deux, <b>Force</b>. Pour colorer une image monochrome (Hα, Lune) avec subtilité.</td></tr>
+<tr><td class="c">Mappage de dégradé</td><td>Remplace les niveaux par un dégradé à trois couleurs (<b>Ombres</b>, <b>Milieux</b>, <b>Hauts</b>), mélangé selon l'<b>Intensité</b>. Colorise une image monochrome.</td></tr>
+</table>
+
+<h2 id="detail">Détail</h2>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Tons clairs / tons sombres</td><td><b>Tons sombres</b> (positif = déboucher), <b>Tons clairs</b> (négatif = récupérer), <b>Rayon du masque</b> : taille des zones considérées.</td></tr>
+<tr><td class="c">Contraste local (clarté)</td><td><b>Rayon</b> et <b>Gain</b> : renforce le contraste à l'échelle des structures (bras de galaxies, nébulosités).</td></tr>
+<tr><td class="c">Masque flou (netteté)</td><td><b>Rayon (σ)</b> et <b>Gain</b> : accentuation classique.</td></tr>
+<tr><td class="c">Ondelettes</td><td>Six couches de détails, de la plus fine (1, quelques pixels) à la plus grossière (6). Pour chaque couche, <b>Netteté</b> (1 = inchangé, 2 = détails doublés) et <b>Débruitage</b> (atténue le bruit de cette couche). Le filtre roi du planétaire et du solaire : voir <a href="tuto_ondelettes.html">Ondelettes et déconvolution</a>.</td></tr>
+<tr><td class="c">Déconvolution (Richardson-Lucy)</td><td><b>PSF (σ)</b> : flou à retirer, en pixels (1 à 2 en général) ; <b>Itérations</b> (0 = neutre ; 10 à 30). Trop d'itérations crée des anneaux sombres autour des étoiles et du limbe.</td></tr>
+</table>
+
+<h2 id="bruit">Bruit</h2>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Débruitage médian</td><td><b>Rayon</b> (1 à 3 px) et <b>Répétitions</b>. Efficace contre le bruit impulsionnel (pixels isolés).</td></tr>
+<tr><td class="c">Débruitage bilatéral (bords préservés)</td><td><b>Rayon spatial</b> et <b>Tolérance d'intensité</b> : lisse les zones uniformes sans adoucir les contours.</td></tr>
+<tr><td class="c">Débruitage de la chrominance</td><td><b>Force</b> et <b>Échelles</b> : retire le bruit coloré (taches rouges et vertes du fond) sans toucher aux détails de luminance.</td></tr>
+</table>
+
+<h2 id="etoiles">Étoiles et géométrie</h2>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Réduction d'étoiles</td><td><b>Force</b> et <b>Passes d'érosion</b> : diminue la taille des étoiles pour mettre en valeur la nébuleuse. Après l'étirement.</td></tr>
+<tr><td class="c">Négatif</td><td>Inverse les niveaux (utile en solaire et pour repérer les faibles extensions).</td></tr>
+</table>
+
+<h2 id="tons">Tons</h2>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Réglages de tonalité</td><td><b>Exposition (IL)</b>, <b>Contraste</b>, <b>Hautes lumières</b>, <b>Ombres</b>, <b>Blancs</b>, <b>Noirs</b> : les réglages d'un logiciel photo, sur une image étirée.</td></tr>
+<tr><td class="c">Clarté (contraste des tons moyens)</td><td><b>Intensité</b> (négatif = adoucit) et <b>Rayon</b>.</td></tr>
+<tr><td class="c">Texture (détails moyens)</td><td><b>Intensité</b> et <b>Échelle (px)</b> : accentue les détails de quelques pixels (granulation, spicules) sans toucher aux grands contrastes.</td></tr>
+<tr><td class="c">HDR : mappage de tons local</td><td><b>Compression</b> des grands écarts de luminosité, <b>Rayon</b> des zones, <b>Détails</b> conservés. Rend lisibles à la fois le cœur et les extensions (M42, couronne).</td></tr>
+</table>
+
+<h2 id="solaire">Filtres solaires</h2>
+<p>Ils utilisent le disque détecté dans l'onglet Solaire (ou le détectent eux-mêmes). Pendant une éclipse, seul le disque solaire est pris en compte.</p>
+<table>
+<tr><th>Filtre</th><th>Réglages</th></tr>
+<tr><td class="c">Palette solaire</td><td>Colorise une image monochrome. <b>Palette</b> : Hα (rouge), Hα (orangé), Ca-K (violet), Ca-H (bleu-violet), Lumière blanche (jaune), Lumière blanche (neutre), Continuum vert, Or, Scientifique (inferno), Scientifique (SDO 304), ou <i>Personnalisée</i> avec les trois curseurs <b>rouge</b>, <b>vert</b>, <b>bleu</b>. <b>Force</b> : mélange avec l'image grise. À faire en dernier.</td></tr>
+<tr><td class="c">Protubérances</td><td>Renforce tout ce qui est hors du limbe. <b>Gain</b> (1 = inchangé ; 4 à 10 en général), <b>Progression avec la hauteur</b> (renforce davantage loin du bord, pour les protubérances hautes et ténues), <b>Retrait du halo</b> (retire la lumière diffusée autour du disque avant d'amplifier).</td></tr>
+<tr><td class="c">Filaments et détails sombres</td><td><b>Intensité</b> et <b>Taille (px)</b> : renforce les structures sombres du disque (filaments, fibrilles).</td></tr>
+<tr><td class="c">HDR solaire</td><td>Rapproche la luminosité des protubérances de celle du disque, pour tout montrer sur une seule image. <b>Compression</b> et <b>Départ (rayons)</b> : distance au centre, en rayons, où la compression commence.</td></tr>
+<tr><td class="c">Disque noir (coronographe)</td><td>Remplace le disque par un disque uni, pour ne montrer que les protubérances. <b>Taille (rayons)</b>, <b>Adoucissement (px)</b> du bord, <b>Niveau</b> du disque (0 = noir).</td></tr>
+<tr><td class="c">Aplatissement du limbe</td><td><b>Force</b> : compense l'assombrissement centre-bord, pour que les détails du bord soient aussi visibles qu'au centre.</td></tr>
+</table>
+
+<h2 id="masques">Masques</h2>
+<p>La carte <span class="ui">Masque</span> limite l'action du filtre à une partie de l'image. L'aperçu en tient compte.</p>
+<table>
+<tr><th>Masque</th><th>Le filtre agit…</th></tr>
+<tr><td class="c">Aucun</td><td>partout.</td></tr>
+<tr><td class="c">Luminance</td><td>surtout sur les zones claires (nébuleuse, disque), peu sur le fond.</td></tr>
+<tr><td class="c">Luminance inversée</td><td>surtout sur les zones sombres (débruiter le fond sans toucher au sujet).</td></tr>
+<tr><td class="c">Étoiles</td><td>uniquement sur les étoiles.</td></tr>
+<tr><td class="c">Sans étoiles</td><td>partout sauf sur les étoiles (accentuer la nébuleuse sans grossir les étoiles).</td></tr>
+<tr><td class="c">Plage de luminance</td><td>sur les pixels entre <b>Bas</b> et <b>Haut</b>.</td></tr>
+</table>
+<p><b>Flou du masque</b> adoucit les transitions (masques de luminance) ; <b>Inverser</b> retourne le masque. Voir <a href="tuto_masques.html">Travailler avec les masques</a>.</p>
+
+<h2 id="geometrie">Géométrie</h2>
+<ul>
+<li><b>⟲ 90°</b>, <b>⟳ 90°</b>, <b>⇋</b> (miroir horizontal), <b>⇵</b> (miroir vertical).</li>
+<li><span class="ui">Recadrer…</span> : tracez un rectangle sur l'image, puis validez.</li>
+<li><span class="ui">Rotation (°)</span> + <span class="ui">Tourner</span> : rotation libre.</li>
+<li><span class="ui">Redimensionner ×</span> + <span class="ui">OK</span> : agrandir ou réduire ; <span class="ui">Binning 2×2</span> : réduit de moitié en additionnant les pixels (moins de bruit).</li>
+<li><span class="ui">Niveaux de gris</span> : convertit en monochrome.</li>
+<li><span class="ui">Dématricer</span> : transforme une image brute de capteur couleur (Bayer) en image couleur, avec la matrice choisie.</li>
+<li><span class="ui">Aligner R/V/B</span> : recale les trois couleurs entre elles (dispersion atmosphérique, réfracteur peu corrigé).</li>
+</ul>
+
+<h2 id="stats">Statistiques et historique</h2>
+<ul>
+<li><span class="ui">Statistiques</span> : minimum, maximum, moyenne, médiane, MAD (écart absolu médian) et σ robuste (1,4826 × MAD) de chaque canal.</li>
+<li><span class="ui">Étoiles (FWHM)</span> : nombre d'étoiles, FWHM, excentricité, fond, bruit et SNR de l'image (pour juger une mise au point ou comparer deux traitements).</li>
+<li><span class="ui">Historique</span> : la liste des étapes appliquées à l'image.</li>
+</ul>
+
+<h2 id="exporter">Exporter</h2>
+<p>Choisissez le format puis <span class="ui">Enregistrer…</span> : FITS ou XISF 32 bits flottants, TIFF 16 ou 32 bits, PNG 16 ou 8 bits, JPEG. Voir <a href="formats.html#ecriture">Formats d'enregistrement</a>.</p>
+<div class="nav"><a href="solaire.html">&larr; Onglet Solaire</a><a href="index.html">Sommaire</a><a href="outils.html">Onglet Outils &rarr;</a></div>
+</div></body></html>

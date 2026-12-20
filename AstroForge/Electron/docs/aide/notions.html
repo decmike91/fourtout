@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notions essentielles — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Bien démarrer</div>
+<h1>Notions essentielles</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#flottant">Images en 32 bits flottants</a></li><li><a href="#lineaire">Image linéaire et étirement</a></li><li><a href="#calibration">Calibration : darks, flats, offsets</a></li><li><a href="#bayer">Capteurs couleur et matrice de Bayer</a></li><li><a href="#empilement">Pourquoi empiler ?</a></li><li><a href="#ordre">L'ordre de traitement conseillé</a></li></ul></div>
+<p>Quelques idées suffisent pour bien utiliser AstroForge. Elles expliquent pourquoi les traitements se font dans un certain ordre.</p>
+
+<h2 id="flottant">Images en 32 bits flottants</h2>
+<p>Dans AstroForge, toute image est convertie en nombres décimaux entre 0 (noir) et 1 (blanc), en 32 bits flottants, quel que soit son format d'origine. Les calculs ne perdent donc pas de précision, même après des dizaines d'étapes, et les très faibles signaux d'un empilement de plusieurs heures restent exploitables. L'arrondi en 8 ou 16 bits n'a lieu qu'à l'enregistrement en JPEG, PNG ou TIFF.</p>
+
+<h2 id="lineaire">Image linéaire et étirement</h2>
+<p>Une image <b>linéaire</b> a des valeurs proportionnelles à la lumière reçue : c'est le cas des brutes et de la sortie de l'empilement. Le fond du ciel y vaut souvent 0,02 et une nébuleuse 0,03 : à l'écran tout paraît noir alors que l'information est là.</p>
+<p>L'<b>étirement</b> applique une courbe qui éclaircit fortement les basses lumières sans brûler les étoiles. Deux étirements existent :</p>
+<ul>
+<li>l'<b>étirement d'affichage</b> (case de la visionneuse), qui ne touche pas aux données et sert à voir ce que l'on fait ;</li>
+<li>l'<b>étirement définitif</b>, un filtre de l'onglet Finition (<a href="finition.html#etirement">Étirement automatique, Niveaux, GHS, arcsinh, Courbe</a>), qui modifie l'image.</li>
+</ul>
+<div class="resume"><b>Règle d'or</b>Les traitements « physiques » se font sur l'image <b>linéaire</b> : suppression du gradient, neutralisation du fond, étalonnage des couleurs, déconvolution. Les traitements « esthétiques » se font <b>après l'étirement</b> : saturation, contraste local, réduction d'étoiles, tonalité.</div>
+
+<h2 id="calibration">Calibration : darks, flats, offsets</h2>
+<table>
+<tr><th>Image</th><th>Comment la faire</th><th>Ce qu'elle corrige</th></tr>
+<tr><td class="c">Dark</td><td>Même pose, même gain, même température que les lumières, instrument bouché.</td><td>Le signal thermique et les pixels chauds.</td></tr>
+<tr><td class="c">Flat</td><td>Instrument éclairé uniformément (écran lumineux, ciel de l'aube, t-shirt blanc), <b>sans toucher la mise au point ni la rotation de la caméra</b>.</td><td>Le vignetage et les poussières (« donuts »).</td></tr>
+<tr><td class="c">Dark de flat</td><td>Même pose que les flats, instrument bouché.</td><td>Le signal thermique des flats.</td></tr>
+<tr><td class="c">Offset (bias)</td><td>La pose la plus courte possible, instrument bouché.</td><td>Le niveau électronique de base ; utile si les darks n'ont pas la même pose que les lumières.</td></tr>
+</table>
+<p>AstroForge fait la moyenne de chaque série (un <b>master</b>), puis calcule pour chaque lumière : <code>(lumière − dark) / flat normalisé</code>. Le dark est mis à l'échelle automatiquement pour retirer au mieux le bruit thermique, et les pixels chauds restants sont corrigés (correction cosmétique). Le même principe existe pour les vidéos planétaires et solaires : <a href="tuto_calibration_video.html">Calibrer une vidéo</a>.</p>
+
+<h2 id="bayer">Capteurs couleur et matrice de Bayer</h2>
+<p>Un capteur couleur (appareil photo, caméra « OSC ») porte devant ses pixels une mosaïque de filtres rouges, verts et bleus : la <b>matrice de Bayer</b> (RGGB, BGGR, GRBG ou GBRG). Le <b>dématriçage</b> reconstitue une image couleur. AstroForge calibre toujours <b>avant</b> de dématricer, car darks et flats concernent chaque photosite. La matrice est lue dans l'en-tête ; si les couleurs sont fausses (image verte ou magenta), choisissez-la à la main dans le réglage <span class="ui">Matrice de Bayer</span>.</p>
+
+<h2 id="empilement">Pourquoi empiler ?</h2>
+<p>Le bruit est aléatoire d'une image à l'autre, le signal ne l'est pas. En moyennant N images, le rapport signal sur bruit est multiplié par √N : 4 images le doublent, 16 le quadruplent, 100 le multiplient par 10. Les méthodes de rejet (sigma-clipping, winsorisé, médiane) écartent en plus les valeurs aberrantes : satellites, avions, rayons cosmiques.</p>
+<p>En planétaire, l'empilement sert aussi à <b>choisir</b> : la turbulence déforme chaque image différemment, et l'on ne garde que les meilleures (souvent 10 à 30 %), puis on les recale localement, zone par zone, avant de les additionner.</p>
+
+<h2 id="ordre">L'ordre de traitement conseillé</h2>
+<h3>Ciel profond</h3>
+<ol>
+<li>Calibration, alignement, empilement (<span class="onglet">Ciel profond</span>).</li>
+<li>Recadrage des bords mal couverts (<span class="onglet">Finition</span> › Géométrie).</li>
+<li>Suppression du gradient, neutralisation du fond, étalonnage des couleurs sur les étoiles.</li>
+<li>Déconvolution légère, débruitage si besoin (image encore linéaire).</li>
+<li>Étirement (GHS ou arcsinh).</li>
+<li>Saturation, contraste local, réduction d'étoiles, tonalité ; masques pour cibler.</li>
+<li>Enregistrement FITS (archive) puis JPEG ou PNG (publication).</li>
+</ol>
+<h3>Planétaire et solaire</h3>
+<ol>
+<li>Tri des images et empilement (<span class="onglet">Planétaire</span>), éventuellement avec calibration et seconde passe.</li>
+<li>Ondelettes ou déconvolution pour révéler les détails, débruitage léger.</li>
+<li>Alignement R/V/B (planètes), dérotation de plusieurs vidéos (Jupiter).</li>
+<li>Solaire : limbe, orientation, protubérances, palette, annotations, export annoté.</li>
+</ol>
+<div class="nav"><a href="formats.html">&larr; Formats de fichiers</a><a href="index.html">Sommaire</a><a href="ciel_profond.html">Onglet Ciel profond &rarr;</a></div>
+</div></body></html>

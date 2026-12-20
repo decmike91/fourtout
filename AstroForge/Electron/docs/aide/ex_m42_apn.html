@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exemple 1 — M42 avec un appareil photo (RAW) — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Exemples de traitement complets</div>
+<h1>Exemple 1 — M42 avec un appareil photo (RAW)</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#empilement">1. Empilement</a></li><li><a href="#lineaire">2. Corrections sur l'image linéaire</a></li><li><a href="#etirement">3. Étirement</a></li><li><a href="#hdr">4. Récupérer le cœur : HDR</a></li><li><a href="#finition">5. Finition</a></li></ul></div>
+<p><span class="niveau">Débutant à intermédiaire</span><span class="duree">45 minutes</span></p>
+<div class="resume"><b>La situation</b>Un hybride Canon (fichiers CR3) sur une lunette 72/420 en monture équatoriale. 80 poses de 60 s à 800 ISO, 30 darks, 30 flats (écran lumineux), 30 offsets. La nébuleuse d'Orion a un cœur très brillant (le Trapèze) et des extensions très faibles : c'est un cas d'école pour l'étirement et le HDR.</div>
+
+<h2 id="empilement">1. Empilement</h2>
+<ol class="etapes">
+<li><span class="onglet">Ciel profond</span> › <span class="ui">Importer une session (dossier)…</span> sur le dossier de la soirée. Les RAW sont triés d'après le nom des sous-dossiers (les RAW n'ont pas d'IMAGETYP).</li>
+<li><span class="ui">Matrice de Bayer</span> : <i>automatique</i> (lue dans le RAW). <span class="ui">Sortie</span> : <i>RVB</i>.</li>
+<li><span class="ui">Analyser les brutes</span> : trois poses sont signalées « étoiles allongées » (vent). Laissez <span class="ui">Rejeter les images aberrantes</span> coché.</li>
+<li><span class="ui">Méthode</span> <i>Sigma-clipping</i>, <span class="ui">Kappa</span> 2,5, <span class="ui">Pondération</span> <i>Mixte</i>, <span class="ui">Normalisation</span> <i>Additive + échelle</i>, <span class="ui">Drizzle</span> <i>Aucun</i> (une lunette de 420 mm et des pixels de 4,3 µm donnent 2,1"/px : bien échantillonné).</li>
+<li><span class="ui">Empiler</span>. Résultat : « M42 (77 images) ». Enregistrez-le en FITS : <code>M42_empilement.fits</code>.</li>
+</ol>
+
+<h2 id="lineaire">2. Corrections sur l'image linéaire</h2>
+<ol class="etapes">
+<li><span class="onglet">Finition</span> › Géométrie › <span class="ui">Recadrer…</span> : retirez les bords mal couverts (quelques dizaines de pixels).</li>
+<li><i>Suppression de gradient</i>, <span class="ui">Degré</span> 2, <span class="ui">Méthode</span> <i>Soustraire</i> : la pollution lumineuse en bas de l'image disparaît. Vérifiez avec l'étirement d'affichage que la nébuleuse n'a pas été entamée (sinon, degré 1).</li>
+<li><i>Neutralisation du fond</i>, force 1, puis <i>Étalonnage des couleurs sur les étoiles</i>.</li>
+<li><i>Déconvolution</i> légère : <span class="ui">PSF</span> 1,3, <span class="ui">Itérations</span> 10, avec le masque <i>Luminance</i> (le fond bruité n'est pas touché).</li>
+<li><i>Débruitage de la chrominance</i>, force 0,5, avec le masque <i>Luminance inversée</i>.</li>
+</ol>
+
+<h2 id="etirement">3. Étirement</h2>
+<ol class="etapes">
+<li><i>Étirement arcsinh</i>, <span class="ui">Intensité β</span> 40 : les étoiles gardent leur couleur.</li>
+<li><i>GHS</i>, <span class="ui">Point de symétrie</span> juste au-dessus du fond (lisez-le), <span class="ui">Intensité D</span> 3, <span class="ui">Forme b</span> 4, <span class="ui">Protection des hautes lumières</span> 0,85, <span class="ui">Application</span> <i>Luminance</i>. Une seconde passe plus douce (D 1,5).</li>
+<li>Décochez l'étirement d'affichage.</li>
+</ol>
+
+<h2 id="hdr">4. Récupérer le cœur : HDR</h2>
+<p>Après l'étirement, le Trapèze est brûlé. <i>HDR : mappage de tons local</i>, <span class="ui">Compression</span> 0,6, <span class="ui">Rayon</span> 60, <span class="ui">Détails</span> 1,3 : le cœur redevient lisible sans assombrir les extensions. (Variante : empilez aussi des poses courtes de 5 s et combinez-les avec un masque <i>Plage de luminance</i>.)</p>
+
+<h2 id="finition">5. Finition</h2>
+<ol class="etapes">
+<li><i>Contraste local (clarté)</i>, <span class="ui">Rayon</span> 40, <span class="ui">Gain</span> 0,4, masque <i>Sans étoiles</i>.</li>
+<li><i>Vibrance</i> 1,3, puis <i>Saturation</i> 1,1 avec le masque <i>Plage de luminance</i> (0,2–0,8).</li>
+<li><i>Réduction d'étoiles</i>, force 0,4, une passe : la nébuleuse ressort.</li>
+<li><i>Niveaux</i> : noir légèrement remonté pour un fond vers 0,1.</li>
+<li>Enregistrez en FITS (archive) puis en JPEG (publication).</li>
+</ol>
+<div class="astuce"><b>Et l'astrométrie ?</b>Avant l'étirement, <a href="tuto_astrometrie.html">résolvez l'image</a> et annotez-la : M42, M43 et NGC 1977 sont reconnus et nommés.</div>
+<div class="nav"><a href="tuto_scripts.html">&larr; Tutoriel 14 — Écrire un script</a><a href="index.html">Sommaire</a><a href="ex_bande_etroite_hoo.html">Exemple 2 — Nébuleuse en bande étroite (duo-bande, HOO) &rarr;</a></div>
+</div></body></html>

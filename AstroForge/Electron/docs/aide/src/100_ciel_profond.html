@@ -1,0 +1,72 @@
+<!-- titre: Onglet Ciel profond | section: Référence des onglets | motscles: empilement, stacking, session, lumières, darks, flats, offsets, bias, darks de flat, sigma-clipping, winsorisé, drizzle, pixfrac, normalisation, pondération, FWHM, SNR, duo-bande, Ha, OIII, alignement, triangles -->
+<p>L'onglet <span class="onglet">Ciel profond</span> transforme une série de poses (les « brutes ») en une seule image propre : calibration, dématriçage, analyse de qualité, alignement sur les étoiles et empilement avec rejet des pixels aberrants.</p>
+<figure><img src="images/ciel_profond_analyse.jpg" alt="Analyse des brutes"><figcaption>Une session triée automatiquement, et le tableau d'analyse des brutes.</figcaption></figure>
+
+<h2 id="session">Importer une session</h2>
+<p><span class="ui">Importer une session (dossier)…</span> parcourt un dossier et tous ses sous-dossiers, puis classe chaque fichier :</p>
+<ul>
+<li>d'après l'en-tête FITS (<code>IMAGETYP</code> ou <code>FRAME</code> : Light, Dark, Flat, Bias, Dark Flat…) ;</li>
+<li>à défaut, d'après le nom du fichier ou du dossier (<i>light, dark, flat, bias, offset, darkflat, flatdark</i>…).</li>
+</ul>
+<p>Les lumières sont regroupées par objet, filtre et temps de pose. S'il y a plusieurs groupes (par exemple M42 en Ha et M42 en OIII), une liste <span class="ui">Groupe</span> apparaît : chaque choix remplit les listes ci-dessous avec les lumières du groupe et les darks, flats et darks de flat qui leur correspondent (même pose pour les darks, pose des flats pour les darks de flat). Le journal résume ce qui a été trouvé.</p>
+<div class="astuce"><b>Rangez vos fichiers</b>Un dossier par soirée avec des sous-dossiers <code>lights</code>, <code>darks</code>, <code>flats</code>, <code>darkflats</code>, <code>bias</code> est reconnu sans en-tête. Les logiciels d'acquisition (N.I.N.A., ASIAIR, SharpCap, APT) écrivent de toute façon IMAGETYP.</div>
+
+<h2 id="listes">Listes de fichiers</h2>
+<p>Cinq listes : <span class="ui">Images de lumière (brutes)</span>, <span class="ui">Darks</span>, <span class="ui">Flats</span>, <span class="ui">Darks de flat</span>, <span class="ui">Offsets (bias)</span>. Chacune a un bouton <span class="ui">Ajouter…</span> (plusieurs fichiers à la fois, ajoutés à ceux déjà présents) et <span class="ui">Vider</span>. Le nombre de fichiers s'affiche à côté du titre. Seules les lumières sont obligatoires ; toutes les autres séries sont facultatives et peuvent être combinées librement.</p>
+
+<h2 id="options">Options</h2>
+<dl class="params">
+<dt>Matrice de Bayer</dt><dd><i>automatique (en-tête)</i> lit <code>BAYERPAT</code> ou la matrice du RAW ; <i>aucune (mono)</i> pour une caméra monochrome ; RGGB, BGGR, GRBG, GBRG pour imposer une matrice si l'en-tête est absent ou faux.</dd>
+<dt>Sortie</dt><dd><i>RVB</i> : image couleur normale. <i>Ha (duo-bande)</i> et <i>OIII (duo-bande)</i> : avec un filtre duo-bande (L-eXtreme, L-eNhance, ALP-T…) sur une caméra couleur, extrait directement des photosites la couche Ha (pixels rouges) ou OIII (pixels verts et bleus), en pleine résolution de photosite. Faites deux empilements, un par sortie, puis composez-les en HOO dans <span class="onglet">Outils</span> : voir l'exemple <a href="ex_bande_etroite_hoo.html">Nébuleuse en bande étroite</a>.</dd>
+<dt>Alignement</dt><dd><i>Étoiles (triangles)</i> : reconnaissance de triangles d'étoiles, qui gère translation, rotation, changement d'échelle et retournement au méridien ; à utiliser presque toujours. <i>Translation (corrélation de phase)</i> : pour des champs pauvres en étoiles ou très flous, quand seul un décalage existe. <i>Aucun</i> : images déjà alignées.</dd>
+<dt>Interpolation</dt><dd>Méthode de rééchantillonnage lors de l'alignement. <i>lanczos</i> (par défaut) garde le plus de finesse ; <i>bicubique</i> est un bon compromis ; <i>bilinéaire</i> est plus doux et évite tout artefact autour des étoiles très brillantes.</dd>
+<dt>Normalisation</dt><dd>Égalise le fond et l'échelle des images avant de les combiner, pour que le rejet compare des choses comparables quand le ciel change pendant la nuit (Lune, pollution, nuages fins). <i>Additive + échelle</i> (par défaut) convient presque toujours ; <i>Additive</i> si seul le fond varie ; <i>Multiplicative</i> pour des flats ou une transparence variable ; <i>Aucune</i> pour des images déjà normalisées.</dd>
+<dt>Méthode</dt><dd>Façon de combiner les pixels :
+<table>
+<tr><th>Méthode</th><th>Usage</th></tr>
+<tr><td class="c">Moyenne</td><td>Le moins de bruit, mais garde satellites et avions. Pour de très petites séries propres.</td></tr>
+<tr><td class="c">Médiane</td><td>Rejette naturellement les défauts ; un peu plus bruitée. Pour 3 à 10 images.</td></tr>
+<tr><td class="c">Sigma-clipping</td><td>Écarte les pixels à plus de <i>Kappa</i> écarts-types de la médiane, puis fait la moyenne. Le meilleur choix au-delà de 10 images.</td></tr>
+<tr><td class="c">Winsorisé</td><td>Comme le sigma-clipping, mais ramène les valeurs extrêmes à la limite au lieu de les retirer : plus stable sur 10 à 20 images.</td></tr>
+<tr><td class="c">Min/Max</td><td>Retire la plus forte et la plus faible valeur de chaque pixel, puis moyenne.</td></tr>
+<tr><td class="c">Pourcentile</td><td>Ne garde, pour chaque pixel, que les valeurs proches de la médiane (de −20 % à +10 %), puis moyenne : efficace contre les traînées brillantes sur de petites séries.</td></tr>
+</table></dd>
+<dt>Kappa (σ)</dt><dd>Seuil du sigma-clipping et du winsorisé. 2,5 par défaut ; 2 rejette plus (traînées tenaces), 3 rejette moins (bruit plus faible).</dd>
+<dt>Pondération</dt><dd>Donne plus de poids aux meilleures images. <i>SNR</i> favorise les images peu bruitées ; <i>FWHM</i> les images aux étoiles fines ; <i>Mixte</i> (par défaut) combine les deux ; <i>Aucune</i> pèse toutes les images également.</dd>
+<dt>Échelle du dark</dt><dd><i>automatique (optimisée)</i> : le dark est multiplié par le facteur qui retire le mieux le bruit thermique, ce qui compense un petit écart de température ou de pose. <i>1 (aucune)</i> : le dark est soustrait tel quel (darks parfaitement appariés).</dd>
+<dt>Drizzle</dt><dd><i>×1,5</i>, <i>×2</i> ou <i>×3</i> produit une image plus grande que les brutes, en exploitant les petits décalages entre poses. Utile si les étoiles sont sous-échantillonnées (moins de 2 pixels de FWHM) et qu'il y a au moins 20 à 30 images bien tramées (dithering). Sinon, laissez <i>Aucun</i>.</dd>
+<dt>Pixfrac</dt><dd>Taille de la « goutte » du drizzle (0,1 à 1). 0,7 par défaut ; plus petit = plus fin mais plus bruité et parfois troué.</dd>
+<dt>Rejeter les images aberrantes</dt><dd>Écarte automatiquement les images dont la FWHM, le nombre d'étoiles, le fond ou l'allongement des étoiles s'écartent fortement de la série (nuage, buée, mise au point, vent, suivi). Décochée, les images sont seulement signalées dans le journal.</dd>
+</dl>
+
+<h2 id="analyser">Analyser les brutes</h2>
+<p><span class="ui">Analyser les brutes</span> mesure chaque lumière sans l'empiler et affiche un tableau :</p>
+<table>
+<tr><th>Colonne</th><th>Signification</th></tr>
+<tr><td class="c">Étoiles</td><td>Nombre d'étoiles détectées (300 au plus). Une chute signale un nuage ou de la buée.</td></tr>
+<tr><td class="c">FWHM</td><td>Diamètre des étoiles à mi-hauteur, en pixels. Plus petit = plus net.</td></tr>
+<tr><td class="c">Exc.</td><td>Excentricité : 0 pour des étoiles rondes, au-delà de 0,6 elles sont nettement allongées (suivi, vent).</td></tr>
+<tr><td class="c">Fond</td><td>Niveau du ciel. Une hausse signale la Lune, l'aube ou un nuage éclairé.</td></tr>
+<tr><td class="c">Bruit, SNR</td><td>Bruit du fond et rapport signal sur bruit des étoiles.</td></tr>
+<tr><td class="c">Rejet</td><td>Raison pour laquelle l'image serait écartée : <i>FWHM élevée</i>, <i>peu d'étoiles</i>, <i>fond élevé</i>, <i>étoiles allongées</i>, <i>aucune étoile</i>.</td></tr>
+</table>
+<p>Retirez au besoin les images douteuses de la liste avant d'empiler, ou laissez faire la case <span class="ui">Rejeter les images aberrantes</span>.</p>
+
+<h2 id="empiler">Empiler</h2>
+<p><span class="ui">Empiler</span> enchaîne :</p>
+<ol>
+<li>création des masters (offset, dark, dark de flat, flat) ;</li>
+<li>calibration de chaque lumière (avec correction cosmétique des pixels chauds), puis dématriçage ou extraction duo-bande ;</li>
+<li>analyse et choix de la <b>référence</b> : l'image la plus nette, aux étoiles les plus rondes, avec le meilleur SNR ;</li>
+<li>alignement de toutes les images sur la référence ;</li>
+<li>normalisation, pondération et combinaison (ou drizzle).</li>
+</ol>
+<p>Le résultat s'ouvre comme une nouvelle image nommée d'après l'objet, avec un en-tête complet (<code>NCOMBINE</code>, pose totale, dates). Il est <b>linéaire</b> : activez l'étirement d'affichage pour le voir, puis passez à la <a href="finition.html">Finition</a>. <span class="ui">Résultats du dernier empilement</span> rouvre le tableau des mesures. Le bouton <span class="ui">Annuler</span> de la barre d'état interrompt l'opération.</p>
+<div class="note"><b>Mémoire et disque</b>Les images alignées sont stockées temporairement sur disque, dans le dossier des données : AstroForge peut empiler bien plus d'images que la mémoire n'en contiendrait. Prévoyez l'espace libre correspondant (taille d'une image en 32 bits × nombre d'images).</div>
+
+<h2 id="voir-aussi">Voir aussi</h2>
+<ul>
+<li><a href="tuto_session_ciel_profond.html">Tutoriel : calibrer et empiler une session</a></li>
+<li><a href="ex_m42_apn.html">Exemple : M42 avec un appareil photo</a>, <a href="ex_bande_etroite_hoo.html">nébuleuse en bande étroite</a>, <a href="ex_galaxie_lrgb.html">galaxie en LRGB</a></li>
+<li><a href="outils.html#direct">Empilement en direct</a> pour empiler pendant l'acquisition</li>
+</ul>

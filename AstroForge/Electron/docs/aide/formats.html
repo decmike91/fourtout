@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formats de fichiers — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Bien démarrer</div>
+<h1>Formats de fichiers</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#lecture">Formats lus</a></li><li><a href="#ecriture">Formats d'enregistrement</a></li><li><a href="#entete">Informations lues dans l'en-tête et le nom des fichiers</a></li></ul></div>
+<h2 id="lecture">Formats lus</h2>
+<table>
+<tr><th>Type</th><th>Extensions</th><th>Remarques</th></tr>
+<tr><td class="c">FITS</td><td>.fits .fit .fts</td><td>8, 16, 32 bits entiers et 32/64 bits flottants, mono ou couleur. L'en-tête est conservé (DATE-OBS, EXPTIME, BAYERPAT, IMAGETYP, FILTER, OBJECT, WCS…).</td></tr>
+<tr><td class="c">XISF</td><td>.xisf</td><td>Format de PixInsight (entiers 8/16/32 bits, flottants 32/64 bits), non compressé ou compressé zlib, mono ou couleur.</td></tr>
+<tr><td class="c">TIFF</td><td>.tif .tiff</td><td>8, 16 et 32 bits (entiers ou flottants), non compressé, LZW, Deflate ou PackBits.</td></tr>
+<tr><td class="c">PNG, JPEG, BMP, WebP</td><td>.png .jpg .jpeg .bmp .webp</td><td>PNG 8 et 16 bits ; les autres en 8 bits.</td></tr>
+<tr><td class="c">RAW d'appareil photo</td><td>.cr2 .cr3 .crw .nef .nrw .arw .srf .sr2 .dng .raf .orf .rw2 .pef .srw .3fr .iiq .erf .kdc .dcr .mrw .mef .mos .x3f .rwl .raw</td><td>Décodés par LibRaw. Les données <b>brutes du capteur</b> sont lues (sans balance des blancs ni courbe de l'appareil), avec leur matrice de Bayer : la calibration par darks et flats se fait donc avant le dématriçage, comme il se doit. La date de prise de vue et le temps de pose sont repris.</td></tr>
+<tr><td class="c">Vidéo SER</td><td>.ser</td><td>Format des caméras planétaires (FireCapture, SharpCap…), mono, Bayer ou RVB, 8 ou 16 bits, avec horodatage de chaque image s'il existe.</td></tr>
+<tr><td class="c">Vidéo AVI</td><td>.avi</td><td>Non compressée (Y800, Bayer, RVB, YUY2), MJPEG et H.264.</td></tr>
+<tr><td class="c">Vidéo MP4 / MOV</td><td>.mp4 .mov .m4v</td><td>H.264 et H.265 (selon le décodeur vidéo du système). La vidéo est décodée puis convertie en un SER temporaire.</td></tr>
+</table>
+
+<h2 id="ecriture">Formats d'enregistrement</h2>
+<table>
+<tr><th>Format</th><th>Quand l'utiliser</th></tr>
+<tr><td class="c">FITS 32 bits flottants</td><td>Format de travail par défaut : aucune perte, l'en-tête et l'astrométrie (WCS) sont écrits. Pour reprendre le traitement plus tard ou dans un autre logiciel d'astronomie.</td></tr>
+<tr><td class="c">XISF 32 bits flottants</td><td>Pour continuer dans PixInsight.</td></tr>
+<tr><td class="c">TIFF 16 bits / 32 bits flottants</td><td>Pour un logiciel de retouche photo (Photoshop, Affinity, GIMP). Le 16 bits suffit si l'image est déjà étirée.</td></tr>
+<tr><td class="c">PNG 16 bits</td><td>Comme le TIFF 16 bits, en plus compact ; c'est aussi le format conseillé pour WinJUPOS.</td></tr>
+<tr><td class="c">PNG 8 bits, JPEG</td><td>Pour publier sur un forum ou un réseau social, une fois le traitement terminé.</td></tr>
+</table>
+<div class="attention"><b>Image linéaire et formats 8/16 bits</b>Une image qui sort de l'empilement est <i>linéaire</i> : enregistrée telle quelle en JPEG ou PNG, elle paraîtra presque noire. Étirez-la d'abord (<a href="tuto_etirement.html">tutoriel Étirement</a>). L'étirement d'affichage de la visionneuse n'est pas enregistré, sauf dans l'export annoté solaire avec la case <span class="ui">Appliquer l'étirement d'affichage</span>.</div>
+
+<h2 id="entete">Informations lues dans l'en-tête et le nom des fichiers</h2>
+<ul>
+<li><b>Date et heure</b> : <code>DATE-OBS</code> (FITS), date de prise de vue (RAW), horodatage SER, ou un nom de fichier au format WinJUPOS (<code>2026-12-04-0315_4-…</code>). Pour les FITS, le milieu de la pose est retenu (DATE-OBS + la moitié d'EXPTIME). Sinon, saisissez la date dans le champ prévu (onglet Solaire, dérotation). Elles servent aux éphémérides solaires, à la dérotation, au nommage et à la courbe de lumière.</li>
+<li><b>Type d'image</b> : <code>IMAGETYP</code> (Light, Dark, Flat, Bias, Dark Flat) ou les mots <i>light, dark, flat, bias, offset, darkflat</i> dans le nom ou le dossier, pour le tri automatique d'une session.</li>
+<li><b>Matrice de Bayer</b> : <code>BAYERPAT</code> ou l'en-tête SER ; sinon, choisissez-la dans le réglage <span class="ui">Matrice de Bayer</span>.</li>
+<li><b>Centre du champ</b> : <code>RA</code>/<code>DEC</code> ou <code>OBJCTRA</code>/<code>OBJCTDEC</code>, repris par <span class="ui">Lire l'en-tête</span> en astrométrie.</li>
+</ul>
+<div class="nav"><a href="interface.html">&larr; L'interface et la visionneuse</a><a href="index.html">Sommaire</a><a href="notions.html">Notions essentielles &rarr;</a></div>
+</div></body></html>

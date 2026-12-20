@@ -1,0 +1,35 @@
+<!-- titre: Tutoriel 3 — Étirer une image linéaire | section: Tutoriels | motscles: étirement, GHS, arcsinh, autostretch, histogramme, point de symétrie, fond du ciel -->
+<p><span class="niveau">Intermédiaire</span><span class="duree">15 minutes</span></p>
+<p>But : transformer un empilement linéaire en image visible, en gardant un fond neutre, les faibles extensions et des étoiles non brûlées.</p>
+
+<h2 id="avant">1. Avant d'étirer</h2>
+<p>Faites d'abord, sur l'image linéaire : <a href="finition.html#fond">Suppression de gradient</a>, <a href="finition.html#couleur">Neutralisation du fond</a> et <a href="finition.html#couleur">Étalonnage des couleurs sur les étoiles</a>. Après l'étirement, ces corrections sont beaucoup plus difficiles.</p>
+
+<h2 id="auto">2. Méthode rapide : étirement automatique</h2>
+<ol class="etapes">
+<li><span class="onglet">Finition</span> › <i>Étirement automatique (médiane/MAD)</i>.</li>
+<li><span class="ui">Canaux</span> : <i>Liés</i> si les couleurs sont déjà équilibrées ; <i>Séparés</i> si le fond reste coloré.</li>
+<li>Baissez le <span class="ui">Fond cible</span> à 0,15–0,2 pour un ciel plus sombre, ou montez-le pour révéler les extensions.</li>
+<li><span class="ui">Appliquer</span>, puis <b>décochez l'étirement d'affichage</b> : vous voyez maintenant l'image réelle.</li>
+</ol>
+
+<h2 id="ghs">3. Méthode fine : GHS en plusieurs passes</h2>
+<figure><img src="images/finition_ghs.jpg" alt="GHS"><figcaption>Une passe de GHS : intensité 4, forme 3, point de symétrie juste au-dessus du fond.</figcaption></figure>
+<ol class="etapes">
+<li>Lisez la valeur d'un pixel de fond du ciel avec la souris (par exemple 0,07).</li>
+<li>Choisissez <i>Étirement hyperbolique généralisé (GHS)</i>. Réglez <span class="ui">Point de symétrie</span> un peu au-dessus de cette valeur (0,08 à 0,12).</li>
+<li>Montez <span class="ui">Intensité D</span> vers 3 à 5 et <span class="ui">Forme b</span> vers 2 à 6 : plus b est grand, plus l'étirement se concentre sur les faibles nébulosités autour du point de symétrie.</li>
+<li>Laissez <span class="ui">Protection des ombres</span> à 0, et baissez <span class="ui">Protection des hautes lumières</span> (0,8–0,9) si le cœur de la nébuleuse ou les étoiles saturent.</li>
+<li>Choisissez <span class="ui">Application</span> : <i>Luminance (couleurs préservées)</i> pour garder la couleur des étoiles.</li>
+<li><span class="ui">Appliquer</span>. Relisez la valeur du fond (elle a monté), replacez le point de symétrie juste au-dessus et refaites une passe plus douce (D = 1 à 2). Deux à quatre passes suffisent.</li>
+</ol>
+
+<h2 id="arcsinh">4. Variante : arcsinh</h2>
+<p><i>Étirement arcsinh</i> avec une <span class="ui">Intensité β</span> de 20 à 100 étire fortement en préservant le rapport des couleurs : les étoiles restent colorées au lieu de devenir blanches. Une passe d'arcsinh suivie d'une passe douce de GHS donne souvent un excellent résultat.</p>
+
+<h2 id="finir">5. Finir les niveaux</h2>
+<ul>
+<li><i>Niveaux</i> : remontez légèrement le <span class="ui">Noir</span> pour un fond plus profond, sans couper (l'histogramme ne doit pas « toucher » le bord gauche).</li>
+<li><i>Courbe (contraste en S)</i> : un peu de contraste dans les tons moyens.</li>
+<li>Gardez un fond autour de 0,1 à 0,15 : plus sombre, les faibles extensions disparaissent sur la plupart des écrans.</li>
+</ul>

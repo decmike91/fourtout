@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onglet Solaire — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<body><div class="page">
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Référence des onglets</div>
+<h1>Onglet Solaire</h1>
+<div class="toc"><b>Sur cette page</b><ul><li><a href="#disque">Disque et éphémérides</a></li><li><a href="#eclipse">Éclipses : limbe du Soleil et limbe de la Lune</a></li><li><a href="#orientation">Orientation et recadrage</a></li><li><a href="#traitement">Traitement solaire</a></li><li><a href="#annotations">Annotations et données</a></li><li><a href="#mesures">Mesures</a></li><li><a href="#export">Export annoté</a></li><li><a href="#timelapse">Timelapse (MP4)</a></li><li><a href="#mosaique">Mosaïque solaire</a></li><li><a href="#lots">Traitement par lots et recettes</a></li><li><a href="#session">Session</a></li><li><a href="#voir-aussi">Voir aussi</a></li></ul></div>
+<p>L'onglet <span class="onglet">Solaire</span> réunit tout ce qui est propre au Soleil, une fois la vidéo empilée dans l'onglet <a href="planetaire.html">Planétaire</a> (sujet <i>Soleil ou Lune (champ entier)</i>) : détection du disque, éphémérides, orientation, traitements spécialisés, annotations scientifiques, mesures, export annoté, timelapse, mosaïque, traitement par lots et sessions.</p>
+<figure><img src="images/solaire.jpg" alt="Onglet Solaire"><figcaption>Disque détecté, éphémérides calculées pour la date de la vidéo, grille de Stonyhurst, Terre à l'échelle et barre d'échelle.</figcaption></figure>
+<div class="attention"><b>Sécurité</b>N'observez et ne filmez jamais le Soleil sans un filtre solaire adapté, placé devant l'instrument (filtre pleine ouverture, prisme de Herschel, filtre Hα dédié). Ne laissez jamais un instrument pointé vers le Soleil sans surveillance.</div>
+
+<h2 id="disque">Disque et éphémérides</h2>
+<ul>
+<li><span class="ui">Détecter le limbe</span> trouve le bord du disque, même s'il n'en apparaît qu'un arc (image partielle, gros plan, mosaïque incomplète). Le centre et le rayon s'affichent, avec l'échelle en km par pixel et, si l'arc est incomplet, la part visible du bord. Le disque est retrouvé automatiquement après une rotation ou un recadrage.</li>
+<li><span class="ui">Empiler une vidéo…</span> ouvre l'onglet Planétaire.</li>
+<li><span class="ui">Date et heure (UT)</span> : reprise de la vidéo, de <code>DATE-OBS</code> ou du nom WinJUPOS ; saisissez-la si elle manque. <b>Temps universel</b> : en France, retirez 1 h en hiver et 2 h en été à l'heure légale.</li>
+<li>Avec la date, les éphémérides s'affichent : <b>P</b> (angle de position de l'axe de rotation, compté depuis le nord céleste vers l'est), <b>B0</b> (latitude héliographique du centre du disque), <b>L0</b> (longitude de Carrington du méridien central), le numéro de <b>rotation de Carrington</b> et le <b>demi-diamètre</b> apparent.</li>
+</ul>
+
+<h2 id="eclipse">Éclipses : limbe du Soleil et limbe de la Lune</h2>
+<figure><img src="images/eclipse.jpg" alt="Éclipse partielle"><figcaption>Éclipse partielle : le limbe solaire et le limbe lunaire (pointillés) sont séparés ; magnitude et obscuration sont affichées.</figcaption></figure>
+<p>Pendant une éclipse, le bord de la Lune dessine sur le disque un second arc très contrasté qui tromperait une détection ordinaire. AstroForge distingue les deux bords par le sens du contraste : au limbe solaire, la lumière croît vers l'intérieur du disque ; au limbe lunaire, elle croît vers l'extérieur de la Lune. Le cercle du Soleil est ajusté sur les seuls points du premier type, puis le cercle de la Lune sur les autres.</p>
+<ul>
+<li>Le panneau affiche le <span class="ui">Limbe lunaire</span> (centre et rayon) et l'<span class="ui">Éclipse</span> : type (<i>partielle</i>, <i>annulaire</i>, <i>totale</i>), <b>magnitude</b> (part du diamètre solaire couverte) et <b>obscuration</b> (part de la surface couverte).</li>
+<li>La Lune est tracée en pointillés bleus avec ces valeurs, à l'écran et dans l'export annoté.</li>
+<li>Tous les traitements (disque noir, HDR, protubérances, aplatissement du limbe), l'orientation, la grille et les mesures utilisent uniquement le disque solaire.</li>
+</ul>
+<p>Voir l'exemple <a href="ex_eclipse.html">Suivre une éclipse partielle</a>.</p>
+
+<h2 id="orientation">Orientation et recadrage</h2>
+<p>Pour la grille, les régions NOAA et les mesures, AstroForge doit savoir où est le <b>nord solaire</b> dans l'image. Il est donné par l'angle <span class="ui">Nord solaire (°)</span>, compté dans le sens antihoraire depuis le haut de l'image, et par la case <span class="ui">Image en miroir (est et ouest inversés)</span> (renvoi coudé, nombre impair de miroirs).</p>
+<dl class="params">
+<dt>Nord céleste en haut</dt><dd>Si la caméra était orientée nord céleste en haut (ou décalée d'un angle connu, saisi dans <span class="ui">Rotation de la caméra (°)</span>), ce bouton règle le nord solaire sur P (+ rotation de la caméra).</dd>
+<dt>Orientation automatique (NOAA)</dt><dd>Télécharge au besoin les régions actives du jour et cherche l'angle et le sens (miroir ou non) qui superposent au mieux les taches de l'image aux positions publiées par la NOAA. Fonctionne sur une image tournée de n'importe quel angle ou inversée. Il faut au moins deux ou trois régions avec taches visibles. Le résultat (angle, miroir, nombre de régions reconnues) s'affiche.</dd>
+<dt>Redresser (nord solaire en haut)</dt><dd>Tourne l'image (et la retourne si elle est en miroir) pour mettre le nord solaire en haut et l'est à gauche, présentation standard des images solaires.</dd>
+<dt>Rotation fine (°)</dt><dd>Tourne l'image de l'angle indiqué autour du centre du disque (corrections de quelques dixièmes de degré).</dd>
+<dt>Recadrer sur le disque</dt><dd>Recadre l'image en carré centré sur le Soleil, avec une <span class="ui">Marge (%)</span> autour du disque (12 % par défaut, à augmenter pour garder les grandes protubérances).</dd>
+</dl>
+<p>Voir le tutoriel <a href="tuto_orientation_solaire.html">Orienter une image solaire</a>.</p>
+
+<h2 id="traitement">Traitement solaire</h2>
+<p>Les boutons ouvrent directement le filtre correspondant dans l'onglet <a href="finition.html">Finition</a>, avec aperçu en direct, masques et préréglages : <span class="ui">Ondelettes</span>, <span class="ui">Déconvolution</span>, <span class="ui">Gradient</span>, <span class="ui">Aplatir le limbe</span>, <span class="ui">Tonalité</span>, <span class="ui">Clarté</span>, <span class="ui">Texture</span>, <span class="ui">Protubérances</span>, <span class="ui">Filaments</span>, <span class="ui">Disque noir</span>, <span class="ui">HDR solaire</span>, <span class="ui">Mappage de tons</span>, <span class="ui">Palette</span>, <span class="ui">Négatif</span>. Leurs réglages sont détaillés dans <a href="finition.html#solaire">Filtres solaires</a>.</p>
+<h3>Disque + protubérances</h3>
+<p>Combine deux empilements : l'image courante, exposée pour le disque, et une pose longue choisie dans la liste, exposée pour les protubérances. Le disque de la première est conservé, les protubérances de la seconde sont placées autour, après recalage sur le limbe. Voir <a href="tuto_protuberances_hdr.html">Protubérances et HDR</a>.</p>
+<h3>HDR : fusion d'expositions</h3>
+<p>Cochez plusieurs empilements de poses différentes du même instant, puis <span class="ui">Fusionner les images cochées</span> : chaque zone est prise dans l'exposition où elle est la mieux exposée (fusion de Mertens), sans réglage.</p>
+
+<h2 id="annotations">Annotations et données</h2>
+<dl class="params">
+<dt>Grille de Stonyhurst</dt><dd>Méridiens et parallèles héliographiques tous les 10°, 15° ou 30°, <i>complète</i> ou réduite à l'<i>équateur et méridien central</i>. Elle tient compte de B0 : l'équateur est courbé quand la Terre est au-dessus ou en dessous du plan équatorial solaire. Les pôles N et S sont indiqués.</dd>
+<dt>Régions NOAA</dt><dd><span class="ui">Régions NOAA…</span> télécharge le rapport quotidien des régions actives (<i>Solar Region Summary</i>) correspondant à la date : archives depuis 1996, rapport du jour pour une image récente. Chaque région est encadrée et étiquetée avec son numéro, sa classe de McIntosh et sa classe magnétique ; les positions publiées sont ramenées à l'heure de l'image en tenant compte de la rotation différentielle. <span class="ui">Rapport SRS (fichier)…</span> ouvre un rapport enregistré (fichier texte), sans Internet. <span class="ui">Tableau</span> affiche les régions (numéro, position, longitude actuelle, surface en MSH, classe, nombre de taches, classe magnétique) et le nombre de Wolf ; il s'enregistre en CSV ou JSON.</dd>
+<dt>Taches détectées</dt><dd><span class="ui">Détecter les taches</span> repère les taches sombres du disque (lumière blanche, Ca-K), les regroupe et calcule un <b>nombre de Wolf</b> R = 10 × groupes + taches. Les taches sont entourées en rouge.</dd>
+<dt>Terre à l'échelle, Barre d'échelle</dt><dd>Un disque bleu de la taille de la Terre à côté du Soleil, et une barre de longueur ronde (en km) adaptée au grossissement.</dd>
+<dt>Légende</dt><dd>Ajoutée à l'export : date et heure UT, longueur d'onde, observateur, lieu, instrument, conditions, P, B0, L0 et rotation de Carrington, nombre de Wolf. Les champs <span class="ui">Observateur</span>, <span class="ui">Lieu</span>, <span class="ui">Instrument</span>, <span class="ui">Longueur d'onde</span> et <span class="ui">Conditions (seeing)</span> sont mémorisés.</dd>
+</dl>
+
+<h2 id="mesures">Mesures</h2>
+<figure><img src="images/solaire_mesures.jpg" alt="Mesures solaires"><figcaption>Une mesure de filament (ellipse en pointillés) et une mesure de distance, avec leurs résultats.</figcaption></figure>
+<p>Cliquez un bouton, puis les points demandés sur l'image (un message guide chaque clic ; <kbd>Échap</kbd> annule). Les résultats s'affichent dans la carte et dans le journal, et les tracés restent sur l'image jusqu'à <span class="ui">Effacer</span>. Les mesures tiennent compte de la sphéricité du Soleil grâce à l'orientation et à B0 : réglez l'orientation avant de mesurer.</p>
+<table>
+<tr><th>Mesure</th><th>Clics</th><th>Résultat</th></tr>
+<tr><td class="c">Distance</td><td>2 points</td><td>Distance apparente en km et en diamètres terrestres, et distance réelle le long de la surface solaire (degrés héliographiques et km).</td></tr>
+<tr><td class="c">Surface (ellipse)</td><td>Centre, puis bord de l'ellipse</td><td>Surface en millionièmes d'hémisphère (MSH, l'unité de la NOAA) et en km², corrigée de l'effet de perspective (escorzo) selon la distance au centre du disque.</td></tr>
+<tr><td class="c">Hauteur au-dessus du limbe</td><td>Sommet de la protubérance</td><td>Hauteur au-dessus du bord en km et en diamètres terrestres.</td></tr>
+<tr><td class="c">Filament (longueur, largeur)</td><td>Une extrémité, l'autre extrémité, puis un bord du filament</td><td>Longueur mesurée le long du filament sur la sphère (degrés, km, Terres), longueur apparente, largeur et allongement. Une ellipse orientée est tracée autour du filament. Près du limbe, la longueur réelle dépasse nettement la longueur apparente.</td></tr>
+<tr><td class="c">Position</td><td>1 point</td><td>Latitude et longitude héliographiques (N/S, E/O) et μ, cosinus de l'angle au centre du disque.</td></tr>
+</table>
+<p>Voir le tutoriel <a href="tuto_mesures_solaires.html">Mesurer sur le Soleil</a>.</p>
+
+<h2 id="export">Export annoté</h2>
+<figure><img src="images/solaire_export.jpg" alt="Export annoté"><figcaption>La carte Export annoté.</figcaption></figure>
+<p>Enregistre l'image avec ses annotations, comme à l'écran, en <span class="ui">Format</span> PNG ou JPEG, avec un <span class="ui">Agrandissement</span> de ×1 à ×4 (traits et textes restent fins). Le nom proposé est <code>AAAAMMJJ_HHMM_a.png</code> d'après la date. Options :</p>
+<ul>
+<li><span class="ui">Aussi une version sans annotations</span> (<code>AAAAMMJJ_HHMM.png</code>) ;</li>
+<li><span class="ui">Aussi une version en niveaux de gris</span> (<code>…_gris_a</code> et <code>…_gris</code>), pratique pour les bases de données d'observation ;</li>
+<li><span class="ui">Appliquer l'étirement d'affichage</span>, si l'image n'a pas encore été étirée.</li>
+</ul>
+
+<h2 id="timelapse">Timelapse (MP4)</h2>
+<p>Fabrique une vidéo MP4 (H.264) à partir d'images ouvertes cochées puis de fichiers, dans l'ordre de la liste (nommez les fichiers par date, comme le fait le traitement par lots, pour qu'ils se suivent) : évolution d'une protubérance, rotation du Soleil sur plusieurs jours, progression d'une éclipse.</p>
+<ul>
+<li><span class="ui">Centrer le Soleil</span> recale chaque image sur le limbe (ou, faute de limbe, par corrélation), ce qui supprime la dérive de la monture.</li>
+<li><span class="ui">Date et heure sur chaque image</span> incruste l'instant UT.</li>
+<li>Les niveaux sont étirés automatiquement, de la même façon pour toutes les images, d'après la première.</li>
+<li><span class="ui">Images par seconde</span> (10 par défaut) et <span class="ui">Taille max (px)</span> (1280 par défaut).</li>
+</ul>
+
+<h2 id="mosaique">Mosaïque solaire</h2>
+<p>Assemble plusieurs panneaux (images ouvertes cochées ou fichiers) d'un Soleil trop grand pour le capteur. Les panneaux sont recalés sur les détails de la chromosphère par corrélation, leurs niveaux sont égalisés et les raccords fondus sur <span class="ui">Fondu (px)</span> (48 par défaut). Prévoyez 20 à 30 % de recouvrement entre panneaux.</p>
+
+<h2 id="lots">Traitement par lots et recettes</h2>
+<figure><img src="images/solaire_lots.jpg" alt="Traitement par lots"><figcaption>La carte Traitement par lots.</figcaption></figure>
+<p>Traite d'un coup toutes les vidéos d'une séance (une toutes les cinq minutes, par exemple) :</p>
+<ol>
+<li>chaque vidéo est empilée avec les réglages actuels de l'onglet Planétaire (y compris calibration et seconde passe) ;</li>
+<li>la <b>recette</b> choisie lui est appliquée : la suite d'étapes enregistrée sur une image modèle avec <span class="ui">Enregistrer la recette de l'image</span> (filtres, rotations, recadrages, opérations solaires) ;</li>
+<li>si <span class="ui">Recentrer et recadrer sur le disque</span> est coché, l'image est centrée sur le Soleil, à la <span class="ui">Taille fixe (px)</span> indiquée (0 = 2,3 fois le rayon) : toutes les images du lot ont alors exactement la même taille, prêtes pour un timelapse ;</li>
+<li>l'image est enregistrée dans le dossier choisi, nommée d'après sa date (<code>AAAAMMJJ_HHMM</code>), au <span class="ui">Format</span> choisi.</li>
+</ol>
+<p><span class="ui">Reprendre (ignorer ce qui est déjà fait)</span> permet de relancer un lot interrompu sans refaire les vidéos traitées. <span class="ui">Garder aussi l'empilement brut</span> enregistre en plus l'empilement avant recette (TIFF 32 bits). <span class="ui">Appliquer à l'image</span> rejoue une recette sur l'image courante.</p>
+
+<h2 id="session">Session</h2>
+<p><span class="ui">Enregistrer la session…</span> crée un fichier <code>.afsession</code> contenant l'empilement en pleine précision, toutes les étapes de traitement, l'orientation, la date, les régions NOAA et les réglages d'annotation. <span class="ui">Ouvrir une session…</span> reprend exactement là où vous en étiez, sans la vidéo d'origine et sans Internet.</p>
+
+<h2 id="voir-aussi">Voir aussi</h2>
+<ul>
+<li>Tutoriels : <a href="tuto_orientation_solaire.html">orientation</a>, <a href="tuto_mesures_solaires.html">mesures</a>, <a href="tuto_protuberances_hdr.html">protubérances et HDR</a>, <a href="tuto_recettes_lots.html">recettes et lots</a>.</li>
+<li>Exemples : <a href="ex_soleil_ha.html">Soleil en Hα</a>, <a href="ex_soleil_lumiere_blanche.html">lumière blanche et taches</a>, <a href="ex_eclipse.html">éclipse</a>, <a href="ex_journee_solaire.html">une journée de vidéos en timelapse</a>.</li>
+</ul>
+<div class="nav"><a href="planetaire.html">&larr; Onglet Planétaire</a><a href="index.html">Sommaire</a><a href="finition.html">Onglet Finition &rarr;</a></div>
+</div></body></html>

@@ -1,4 +1,4 @@
-# AstroForge 3.3.0 — application Electron pour Windows
+# AstroForge 3.4.0 — application Electron pour Windows
 
 AstroForge traite les images astronomiques : ciel profond, planétaire, solaire, astrométrie, finition. Depuis la version 3, il est **entièrement écrit en JavaScript dans Electron**, comme Vecto Plans : un seul programme `AstroForge.exe`, sans Python ni autre programme lancé à côté. Il est livré en **dossier portable zippé**, sans installateur, et se met à jour depuis l'application avec un **petit fichier .zip**.
 
@@ -22,6 +22,8 @@ Il est compilé et publié par GitHub Actions sur une machine Windows, dans le d
 SmartScreen : *Informations complémentaires* → *Exécuter quand même* (le programme n'est pas signé).
 
 ## Utilisation
+
+**Aide complète** : onglet **Aide** (ou F1, qui ouvre la page de l'onglet actif) et fichier **AstroForge.chm** fourni avec chaque version (bouton « Ouvrir l'aide Windows (.chm) » de l'onglet Aide). Elle décrit chaque onglet et chaque filtre, avec 14 tutoriels et 12 exemples de traitement complets. Les pages sources sont dans `docs/aide/src` ; `node docs/construire_aide.js` régénère les pages, la recherche et le `.chm` (compilateur `chmcmd`, paquet fp-utils) ; `node test/captures_aide.js` refait les captures d'écran.
 
 - **Ciel profond** : « Importer une session (dossier) » trie lumières, darks, flats, darks de flat et offsets ; « Analyser les brutes » mesure chaque image ; « Empiler » calibre, aligne et combine. Le résultat s'ouvre comme une nouvelle image.
 - **Fichiers RAW** d'appareils photo (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF…) : décodés par LibRaw (inclus, en WebAssembly). Pour les capteurs à matrice de Bayer, ce sont les données brutes du capteur (non dématricées) : calibration puis dématriçage comme pour les FITS de caméras couleur. Pose, ISO, date et appareil sont repris dans l'en-tête.

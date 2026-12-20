@@ -1,0 +1,39 @@
+<!-- titre: Tutoriel 14 — Écrire un script | section: Tutoriels | motscles: script, JavaScript, automatisation, programmation, API, print, setImage -->
+<p><span class="niveau">Avancé</span><span class="duree">20 minutes</span></p>
+<p>But : utiliser l'onglet <span class="onglet">Outils</span> › <span class="ui">Script JavaScript</span> pour un calcul que l'interface ne propose pas. Le script s'exécute dans le moteur de calcul, avec l'image courante et les modules d'AstroForge.</p>
+
+<h2 id="bases">1. Les bases</h2>
+<p>L'image courante est dans <code>image</code> : <code>image.w</code>, <code>image.h</code>, <code>image.c</code> (1 ou 3 canaux) et <code>image.ch</code>, un tableau de canaux (<code>Float32Array</code> de <code>w × h</code> valeurs entre 0 et 1, ligne par ligne). <code>print()</code> écrit dans la sortie, <code>setImage(img)</code> remplace l'image courante.</p>
+<pre><code>// Statistiques de chaque canal
+const s = af.image.stats(image);
+print('médiane', s.map(c => c.median.toFixed(5)));
+print('bruit (σ)', s.map(c => c.sigma.toFixed(5)));</code></pre>
+
+<h2 id="pixels">2. Modifier les pixels</h2>
+<pre><code>// Assombrir le fond : soustraire la médiane de chaque canal
+const out = af.image.clone(image);
+const s = af.image.stats(image);
+out.ch.forEach((a, k) => {
+  const m = s[k].median;
+  for (let i = 0; i &lt; a.length; i++) a[i] = Math.max(0, (a[i] - m) / (1 - m));
+});
+setImage(out);</code></pre>
+<p>L'étape s'ajoute à l'historique sous le nom « Script » et s'annule avec <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>
+
+<h2 id="modules">3. Utiliser les modules</h2>
+<pre><code>// Compter les étoiles et donner la FWHM médiane
+const d = af.stars.detect(image, { maxStars: 500 });
+const f = d.stars.map(s => s.fwhm).sort((a, b) => a - b);
+print(d.stars.length, 'étoiles, FWHM médiane', f[f.length >> 1].toFixed(2), 'px');</code></pre>
+<pre><code>// Lire des fichiers et en faire la moyenne
+const files = ['C:/Astro/a.fits', 'C:/Astro/b.fits'];
+const imgs = [];
+for (const p of files) imgs.push(await af.io.load(p));
+const m = af.image.clone(imgs[0]);
+m.ch.forEach((a, k) => { for (let i = 0; i &lt; a.length; i++) a[i] = imgs.reduce((s, im) => s + im.ch[k][i], 0) / imgs.length; });
+setImage(m);</code></pre>
+
+<h2 id="liste">4. Ce qui est disponible</h2>
+<p><code>af.image</code> (création, copie, statistiques, rééchantillonnage), <code>af.io</code> (<code>load</code>, <code>save</code>), <code>af.stretch</code>, <code>af.filters</code> (flou gaussien, médiane…), <code>af.color</code>, <code>af.finishing</code> (les 35 filtres de l'onglet Finition), <code>af.stack</code>, <code>af.stars</code>, <code>af.match</code>, <code>af.calib</code>, <code>af.debayer</code>, <code>af.planetary</code>, <code>af.tools</code>, <code>af.astrometry</code>, <code>af.session</code>, <code>af.deepsky</code>, ainsi que <code>Math</code>, <code>JSON</code>, <code>Date</code> et les tableaux typés.</p>
+<div class="attention"><b>Prudence</b>Un script peut lire et écrire des fichiers. N'exécutez que des scripts que vous comprenez. Un script trop long est interrompu au bout de 10 minutes.</div>
+<p>Enregistrez vos scripts dans des fichiers <code>.js</code> et rechargez-les avec <span class="ui">Charger…</span>.</p>

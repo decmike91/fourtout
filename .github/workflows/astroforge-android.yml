@@ -145,6 +145,8 @@ jobs:
 
             Même moteur de calcul que la version Windows (ciel profond, planétaire avec dérotation, finition, outils, RAW, AVI/MP4, astrométrie), dans une interface adaptée au téléphone et à la tablette (zoom à deux doigts, tiroir latéral).
 
+            Nouveautés 3.4 : aide complète en français dans l'onglet Aide (référence, 14 tutoriels, 12 exemples de traitement complets, recherche).
+
             Nouveautés 3.3 : calibration darks/flats des vidéos, seconde passe de référence de l'empilement, limbes du Soleil et de la Lune distingués pendant une éclipse, outil filament (longueur et largeur).
 
             **Installation :** téléchargez **AstroForge-${{ steps.ver.outputs.version }}-android.apk** sur l'appareil, ouvrez-le et autorisez l'installation depuis cette source si Android le demande (Android 7 ou plus récent). Les mises à jour s'installent par-dessus, réglages conservés.

@@ -1,0 +1,29 @@
+<!-- titre: Tutoriel 4 — Travailler avec les masques | section: Tutoriels | motscles: masque, luminance, étoiles, sans étoiles, plage, débruitage du fond, saturation -->
+<p><span class="niveau">Intermédiaire</span><span class="duree">15 minutes</span></p>
+<p>But : appliquer un filtre seulement là où il est utile. Trois cas classiques.</p>
+
+<h2 id="fond">1. Débruiter le fond sans adoucir le sujet</h2>
+<ol class="etapes">
+<li><span class="onglet">Finition</span>, filtre <i>Débruitage bilatéral</i> (ou <i>Débruitage de la chrominance</i>).</li>
+<li>Ouvrez la carte <span class="ui">Masque</span>, choisissez <i>Luminance inversée</i> : le filtre agit fort sur le fond sombre, peu sur la nébuleuse.</li>
+<li>Réglez <span class="ui">Flou du masque</span> vers 4 à 8 pour des transitions invisibles.</li>
+<li>Ajustez le filtre en regardant à 100 % une zone de fond puis une zone de nébuleuse, et appliquez.</li>
+</ol>
+
+<h2 id="nebuleuse">2. Accentuer la nébuleuse sans grossir les étoiles</h2>
+<ol class="etapes">
+<li>Filtre <i>Contraste local (clarté)</i> ou <i>Ondelettes</i>.</li>
+<li>Masque <i>Sans étoiles</i> : les étoiles et leur voisinage sont protégés.</li>
+<li>Montez le gain : la nébuleuse gagne en relief, les étoiles ne prennent pas de halo sombre.</li>
+</ol>
+
+<h2 id="plage">3. Saturer seulement les tons moyens</h2>
+<ol class="etapes">
+<li>Filtre <i>Saturation</i> ou <i>Vibrance</i>.</li>
+<li>Masque <i>Plage de luminance</i>, <span class="ui">Bas</span> 0,25, <span class="ui">Haut</span> 0,75 : le fond (bruit coloré) et les zones brûlées ne sont pas saturés.</li>
+<li>Appliquez.</li>
+</ol>
+
+<h2 id="etoiles">4. Le masque Étoiles</h2>
+<p>À l'inverse, le masque <i>Étoiles</i> limite un filtre aux étoiles : par exemple <i>Saturation</i> pour leur rendre leur couleur, ou <i>Tons clairs / tons sombres</i> pour adoucir leur cœur.</p>
+<div class="astuce"><b>Voir le masque</b>Réglez le filtre de façon exagérée : l'aperçu montre immédiatement où il agit. Revenez ensuite à des valeurs raisonnables. <span class="ui">Inverser</span> retourne n'importe quel masque.</div>

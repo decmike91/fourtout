@@ -89,6 +89,8 @@ const attendre = async (f, ms = 60000) => { const t = Date.now(); for (;;) { con
     ok(lim && (lim.disc || /limbe/.test(lim.err || '')), 'détection du limbe dans le worker');
     await win.screenshot({ path: path.join(OUT, 'a7_solaire.png') });
     for (const t of ['tools', 'config', 'update', 'help']) { await win.click(`.onglet[data-tab=${t}]`); await win.waitForTimeout(300); await win.screenshot({ path: path.join(OUT, `a6_${t}.png`) }); }
+    { let n2 = 0; for (let i = 0; i < 50 && !n2; i++) { n2 = await win.locator('#p-help .aide-sommaire a').count(); if (!n2) await win.waitForTimeout(200); }
+      if (n2 < 30) throw new Error('ÉCHEC : sommaire de l\'aide non chargé'); console.log('  ✓ aide : sommaire chargé (' + n2 + ' pages)'); }
     ok(/astroforge-android/.test(await win.textContent('#p-update')), 'onglet Mise à jour (APK)');
     ok(errors.length === 0, 'aucune erreur dans la console' + (errors.length ? ' : ' + errors.join(' | ') : ''));
   } finally { await app.close().catch(() => {}); }

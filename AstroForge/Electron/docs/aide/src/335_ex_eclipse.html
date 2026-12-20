@@ -1,0 +1,28 @@
+<!-- titre: Exemple 8 — Suivre une éclipse partielle | section: Exemples de traitement complets | motscles: éclipse, partielle, annulaire, totale, Lune, limbe lunaire, magnitude, obscuration, timelapse, 12 août 2026 -->
+<p><span class="niveau">Intermédiaire</span><span class="duree">1 heure</span></p>
+<div class="resume"><b>La situation</b>L'éclipse du 12 août 2026, partielle depuis la France. Une lunette avec un filtre pleine ouverture (lumière blanche) ou une lunette Hα, une courte vidéo toutes les 3 minutes pendant toute l'éclipse, nommées par l'heure de capture.</div>
+<figure><img src="images/eclipse.jpg" alt="Éclipse partielle"><figcaption>Limbe solaire et limbe lunaire séparés, magnitude et obscuration calculées.</figcaption></figure>
+<div class="attention"><b>Sécurité</b>Le filtre reste devant l'instrument et le chercheur est bouché pendant toute l'éclipse, y compris au maximum. Une éclipse partielle n'est jamais sans danger pour les yeux.</div>
+
+<h2 id="une">1. Traiter une image</h2>
+<ol class="etapes">
+<li>Empilez une vidéo (<span class="onglet">Planétaire</span>, champ entier, 30 %, multipoint).</li>
+<li><span class="onglet">Solaire</span> › <span class="ui">Détecter le limbe</span>. AstroForge reconnaît les deux bords : le disque solaire est ajusté sur le bord clair vers l'intérieur, la Lune sur le bord où la lumière croît vers l'extérieur. Le panneau affiche le <span class="ui">Limbe lunaire</span> et l'<span class="ui">Éclipse</span> : <i>partielle — magnitude 0,818, obscuration 77,6 %</i>.</li>
+<li>La Lune est tracée en pointillés avec ses valeurs ; la grille, l'orientation et les mesures restent rapportées au Soleil.</li>
+<li>Traitez le Soleil comme d'habitude (ondelettes, aplatissement du limbe, palette) : les traitements solaires ignorent le disque lunaire.</li>
+</ol>
+<div class="note"><b>Magnitude et obscuration</b>La <b>magnitude</b> est la fraction du diamètre solaire couverte par la Lune ; l'<b>obscuration</b>, la fraction de la surface. Une magnitude de 0,82 cache environ 78 % de la surface. Une éclipse est <i>annulaire</i> quand la Lune, plus petite, est entièrement sur le disque, <i>totale</i> quand elle le couvre entièrement.</div>
+
+<h2 id="serie">2. Toute la série</h2>
+<ol class="etapes">
+<li>Traitez une image modèle (ondelettes, palette), puis <span class="ui">Enregistrer la recette de l'image</span>.</li>
+<li><span class="ui">Traitement par lots</span> : ajoutez toutes les vidéos, choisissez la recette, cochez <span class="ui">Recentrer et recadrer sur le disque</span> avec une <span class="ui">Taille fixe</span> (par exemple 1 200 px), format PNG 16 bits. Les images sont nommées par leur heure UT.</li>
+<li>Ouvrez quelques images du lot et détectez le limbe pour relever la magnitude au fil de l'éclipse : le maximum se lit sur l'image où elle est la plus grande.</li>
+</ol>
+
+<h2 id="timelapse">3. Timelapse</h2>
+<ol class="etapes">
+<li><span class="ui">Timelapse (MP4)</span> : ajoutez les images du lot (dans l'ordre de leurs noms, donc chronologique).</li>
+<li><span class="ui">Centrer le Soleil</span> coché (recalage sur le limbe solaire), <span class="ui">Date et heure sur chaque image</span> coché, 6 images par seconde.</li>
+<li><span class="ui">Créer le timelapse…</span> : la Lune traverse le disque en une vingtaine de secondes.</li>
+</ol>

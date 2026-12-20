@@ -1,0 +1,74 @@
+<!-- titre: Onglet Planétaire | section: Référence des onglets | motscles: vidéo, SER, AVI, MP4, lucky imaging, sélection, qualité, netteté, multipoint, points d'alignement, AS!3, Autostakkert, seconde passe, calibration vidéo, dark, flat, dérotation, WinJUPOS, GIF, Jupiter, Saturne, Mars, Lune, Soleil -->
+<p>L'onglet <span class="onglet">Planétaire</span> empile les vidéos de planètes, de la Lune et du Soleil par la technique de l'« imagerie chanceuse » : il mesure la netteté de chaque image, garde les meilleures, les recale finement et les additionne. Il sert aussi à calibrer les vidéos, à dérotater Jupiter et à fabriquer des animations GIF.</p>
+<figure><img src="images/planetaire.jpg" alt="Onglet Planétaire"><figcaption>Une vidéo SER de Jupiter ouverte et son graphique de qualité : en orange les images qui seront retenues.</figcaption></figure>
+
+<h2 id="video">Vidéo ou images</h2>
+<p><span class="ui">Ouvrir une vidéo SER ou des images…</span> accepte un fichier <b>SER</b>, <b>AVI</b>, <b>MP4/MOV</b> ou une <b>série d'images</b> (FITS, TIFF, PNG… sélectionnées ensemble).  Pour une série d'images, sélectionnez-les toutes en une fois dans la fenêtre d'ouverture. Le nom, le nombre d'images et la taille s'affichent ; le curseur <span class="ui">Image</span> parcourt la vidéo.</p>
+<p>Si le nom du fichier évoque le Soleil (<i>sun, sol, soleil, ha, halpha, cak</i>), le sujet <i>Soleil ou Lune (champ entier)</i> est choisi automatiquement.</p>
+
+<h2 id="qualite">Qualité des images</h2>
+<figure><img src="images/planetaire.jpg" alt="Graphique de qualité" style="max-width:420px"><figcaption>Chaque barre est une image, dans l'ordre de la vidéo ; sa hauteur est sa netteté relative.</figcaption></figure>
+<ul>
+<li><span class="ui">Analyser la qualité</span> mesure la netteté de chaque image et dessine le graphique. Les barres orange sont celles qui seront retenues avec le pourcentage choisi ; la ligne pointillée marque le seuil ; le trait bleu vertical indique l'image affichée.</li>
+<li><b>Exclure un passage</b> (nuage, coup de vent, mise au point) : glissez sur le graphique d'un bout à l'autre du passage. Les barres exclues deviennent rouge sombre. Glisser à nouveau sur une plage entièrement exclue la réinclut ; <span class="ui">Tout réinclure</span> remet tout.</li>
+<li><b>Voir une image</b> : cliquez sur sa barre, elle s'affiche dans l'aperçu.</li>
+<li><span class="ui">Exporter l'image affichée…</span> enregistre l'image courante de la vidéo en TIFF ou PNG 16 bits (pour une image brute de référence, un test ou un comparatif).</li>
+</ul>
+<p>L'analyse est réutilisée par l'empilement suivant : la netteté n'est pas recalculée.</p>
+
+<h2 id="empilement">Empilement</h2>
+<figure><img src="images/planetaire_options.jpg" alt="Options d'empilement"><figcaption>Les options de la carte Empilement.</figcaption></figure>
+<dl class="params">
+<dt>Sujet</dt><dd><i>Planète (disque centré)</i> : le disque est repéré et suivi image par image, la zone de travail est un carré autour de lui. <i>Soleil ou Lune (champ entier)</i> : toute l'image est utilisée (disque solaire entier, champ lunaire, surface), et la netteté est mesurée sur la partie centrale.</dd>
+<dt>Taille du résultat</dt><dd>En champ entier : <i>Agrandir (rien de perdu)</i> ajoute une marge pour garder tout ce qui a été filmé malgré la dérive (les bords moins couverts sont pondérés) ; <i>Recadrer (zone commune)</i> ne garde que la zone vue par toutes les images retenues.</dd>
+<dt>Haute résolution ×2</dt><dd>Agrandit chaque image ×2 avant l'alignement. Avec beaucoup d'images et un échantillonnage serré, cela restitue un peu plus de détails (principe du drizzle). Le calcul est quatre fois plus long.</dd>
+<dt>Matrice de Bayer</dt><dd><i>automatique</i> (en-tête SER) ou une matrice imposée pour une caméra couleur ; <i>Aucune</i> pour une caméra monochrome.</dd>
+<dt>Images retenues (%)</dt><dd>Part des meilleures images à empiler. 10 à 25 % pour une planète par turbulence moyenne, 30 à 50 % pour le Soleil et la Lune ou par très bon ciel. Moins d'images = plus net mais plus bruité.</dd>
+<dt>Alignement</dt><dd><i>Global (disque entier)</i> : un seul décalage par image ; rapide, suffisant pour de petites planètes. <i>Multi-points local (AS!)</i> : l'image est découpée en points d'alignement recalés séparément, ce qui corrige les déformations locales de la turbulence ; indispensable pour la Lune, le Soleil et les grandes planètes.</dd>
+<dt>Taille des points d'alignement (px)</dt><dd>Côté des zones du multipoint. 32 à 48 pour une planète, 48 à 96 pour le Soleil et la Lune. Plus petit suit mieux la turbulence mais se trompe sur les zones sans détails.</dd>
+<dt>Méthode</dt><dd><i>Moyenne</i> (par défaut), <i>Sigma-clipping</i> (rejette les pixels aberrants : poussières mobiles, satellites) ou <i>Médiane</i>.</dd>
+<dt>Taille de la zone (0 = auto)</dt><dd>Côté du carré de travail autour de la planète. En automatique, il vaut environ 1,4 fois le diamètre du disque. Augmentez-le pour garder des satellites proches.</dd>
+<dt>Seconde passe de référence</dt><dd>Après un premier empilement, recommence l'alignement en prenant ce résultat comme référence. Le premier empilement est plus net et bien moins bruité que n'importe quelle image seule : le recalage des points d'alignement est plus juste, surtout par turbulence forte ou sur des vidéos bruitées. Le temps de calcul double.</dd>
+<dt>Dérotation des trames</dt><dd>Pour Jupiter, Saturne, Mars ou Vénus : chaque image est dérotée vers l'instant moyen de la vidéo, ce qui autorise des captures plus longues sans flou de rotation (au-delà de 1 à 2 minutes pour Jupiter). Les instants viennent de l'horodatage SER ; pour un AVI, ils sont estimés d'après la date du fichier.</dd>
+</dl>
+<p><span class="ui">Empiler la vidéo</span> lance le calcul. Le résultat s'ouvre comme une nouvelle image avec l'instant médian de la capture, qui sert ensuite aux éphémérides solaires, à la dérotation et au nom WinJUPOS.</p>
+<div class="note"><b>Comment se fait l'empilement</b>Les images retenues sont classées par netteté ; la référence de départ est la moyenne des meilleures d'entre elles, recalées entre elles. Chaque image est ensuite recalée sur cette référence (globalement, puis point par point en multipoint) puis toutes sont combinées ; en champ entier, les bords vus par moins d'images sont normalisés selon leur couverture.</div>
+
+<h2 id="calibration">Calibration darks / flats</h2>
+<figure><img src="images/planetaire_calibration.jpg" alt="Calibration des vidéos"><figcaption>La carte Calibration darks / flats.</figcaption></figure>
+<p>Comme en ciel profond, les vidéos peuvent être corrigées du signal thermique, des pixels chauds, du vignetage et des poussières. C'est surtout utile en solaire (poussières sur le capteur, anneaux de Newton, vignetage d'un Hα) et pour la Lune.</p>
+<ul>
+<li>Trois emplacements : <span class="ui">Dark</span>, <span class="ui">Flat</span>, <span class="ui">Dark de flat</span>. <span class="ui">Fichier…</span> choisit un master déjà fait (FITS, TIFF…) ; <span class="ui">Créer…</span> le fabrique en moyennant une vidéo ou une série d'images, puis l'enregistre en FITS 32 bits ; <span class="ui">×</span> vide l'emplacement.</li>
+<li>Créez le dark de flat <b>avant</b> le flat : il est alors retiré du flat dès sa création.</li>
+<li><span class="ui">Appliquer la calibration</span> active la correction pour l'aperçu, l'analyse de qualité, l'empilement et les lots solaires. Les emplacements sont mémorisés d'une séance à l'autre.</li>
+<li><span class="ui">Revoir la vidéo calibrée</span> rouvre la vidéo pour vérifier le résultat image par image.</li>
+</ul>
+<p>La correction <code>(image − dark) / flat</code> est faite sur les données brutes, avant le dématriçage ; pour une caméra couleur, le flat est normalisé séparément pour chaque couleur de la matrice. Un master dont la taille ne correspond pas à la vidéo est refusé avec un message clair. Voir le tutoriel <a href="tuto_calibration_video.html">Calibrer une vidéo</a>.</p>
+
+<h2 id="apres">Après empilement</h2>
+<ul>
+<li><span class="ui">Ondelettes…</span> ouvre directement le filtre Ondelettes dans l'onglet Finition.</li>
+<li><span class="ui">Aligner R/V/B</span> recale les trois couleurs entre elles pour corriger la dispersion atmosphérique (franges rouge et bleue de part et d'autre d'une planète basse).</li>
+<li><b>Nom WinJUPOS</b> : <span class="ui">Observateur</span>, <span class="ui">Filtre</span> et <span class="ui">Format</span>, puis <span class="ui">Enregistrer au nom WinJUPOS…</span> crée un fichier nommé <code>AAAA-MM-JJ-HHMM_D-Observateur-Filtre.png</code> (D = dixième de minute), lu directement par WinJUPOS pour la mesure et la dérotation.</li>
+</ul>
+
+<h2 id="derotation">Dérotation d'images (WinJUPOS)</h2>
+<figure><img src="images/planetaire_derotation.jpg" alt="Dérotation"><figcaption>La carte Dérotation d'images.</figcaption></figure>
+<p>Ramène plusieurs images prises à des instants différents au même instant, en tenant compte de la rotation de la planète, puis les empile (ou les garde séparées). Usages : additionner plusieurs empilements successifs de Jupiter pour réduire le bruit, ou aligner des couches R, V, B filmées l'une après l'autre avec une caméra monochrome.</p>
+<ol>
+<li>Cochez des images ouvertes et/ou ajoutez des fichiers, puis <span class="ui">Lire les instants</span> : l'instant de chaque image (empilement planétaire, <code>DATE-OBS</code> ou nom WinJUPOS) s'affiche et peut être corrigé.</li>
+<li><span class="ui">Planète</span> : Jupiter (Systèmes I, II ou III), Saturne, Mars, Vénus (nuages, 4 j), ou <i>Période personnalisée</i> avec la <span class="ui">Période (h)</span>.</li>
+<li><span class="ui">Latitude du centre De (°)</span> : inclinaison de l'axe vers la Terre (éphémérides) ; <span class="ui">Angle du pôle P (°)</span> : <i>auto</i> (déterminé sur l'image) ou une valeur ; <span class="ui">Compensation du limbe</span> : 0,5 par défaut, à augmenter si le bord du disque est flou après dérotation.</li>
+<li><span class="ui">Instant de référence (UT)</span> : vide pour l'instant moyen, ou une date précise.</li>
+<li><span class="ui">Résultat</span> : <i>Empilement</i> ou <i>Images séparées</i> ; <span class="ui">Images en miroir</span> si l'est est à droite (renvoi coudé).</li>
+<li><span class="ui">Dérotater</span>.</li>
+</ol>
+
+<h2 id="gif">Animation GIF</h2>
+<p>Crée une animation à partir des images ouvertes cochées ou de fichiers : rotation de Jupiter, évolution d'une protubérance, passage d'un satellite. <span class="ui">Délai (1/100 s)</span> règle la vitesse (20 = 5 images par seconde), <span class="ui">Taille max (px)</span> le plus grand côté. Pour le Soleil, préférez le <a href="solaire.html#timelapse">timelapse MP4</a>, de bien meilleure qualité.</p>
+
+<h2 id="voir-aussi">Voir aussi</h2>
+<ul>
+<li><a href="tuto_video_qualite.html">Tutoriel : trier une vidéo</a>, <a href="tuto_calibration_video.html">calibrer une vidéo</a>, <a href="tuto_ondelettes.html">ondelettes et déconvolution</a>, <a href="tuto_derotation.html">dérotation de Jupiter</a></li>
+<li><a href="ex_jupiter.html">Exemple : Jupiter de A à Z</a>, <a href="ex_lune.html">la Lune en mosaïque</a>, <a href="ex_soleil_ha.html">le Soleil en Hα</a></li>
+</ul>

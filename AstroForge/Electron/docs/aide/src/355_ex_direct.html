@@ -1,0 +1,25 @@
+<!-- titre: Exemple 12 — Une soirée en empilement en direct | section: Exemples de traitement complets | motscles: empilement en direct, live stacking, EAA, soirée publique, club, observation assistée, dossier surveillé -->
+<p><span class="niveau">Débutant</span><span class="duree">Toute la soirée</span></p>
+<div class="resume"><b>La situation</b>Une soirée publique au club : une lunette, une caméra couleur, un logiciel d'acquisition qui enregistre une pose de 15 s toutes les 16 s dans <code>C:\Capture\M27</code>. On veut montrer sur grand écran la nébuleuse de l'Haltère qui apparaît au fil des minutes.</div>
+
+<h2 id="avant">1. Avant la soirée</h2>
+<ul>
+<li>Préparez une vingtaine de darks à la même pose et au même gain (un dossier <code>C:\Capture\darks15s</code>), et éventuellement des flats.</li>
+<li>Configurez le logiciel d'acquisition pour enregistrer en FITS dans un dossier par objet.</li>
+</ul>
+
+<h2 id="lancer">2. Lancer</h2>
+<ol class="etapes">
+<li><span class="onglet">Outils</span> › <span class="ui">Empilement en direct</span> › <span class="ui">Choisir le dossier…</span> : <code>C:\Capture\M27</code>.</li>
+<li>Ajoutez les darks dans <span class="ui">Darks (facultatif)</span>.</li>
+<li><span class="ui">Inclure les images déjà présentes</span> : cochez-la si des poses ont déjà été prises.</li>
+<li><span class="ui">Démarrer</span>. L'image « Empilement en direct » se met à jour à chaque pose ; le journal note les images empilées ou rejetées (nuage, avion, secousse).</li>
+<li>Cochez l'<span class="ui">Étirement d'affichage</span> et passez en plein écran (<kbd>F11</kbd>) pour le public.</li>
+</ol>
+
+<h2 id="objet">3. Changer d'objet</h2>
+<p><span class="ui">Arrêter</span>, enregistrez l'empilement (FITS), changez de dossier dans le logiciel d'acquisition, puis <span class="ui">Choisir le dossier…</span> et <span class="ui">Démarrer</span> à nouveau.</p>
+
+<h2 id="apres">4. Après la soirée</h2>
+<p>Les empilements du direct sont de bons souvenirs, mais pour une image soignée, reprenez les poses dans l'onglet <span class="onglet">Ciel profond</span> (rejet sigma-clipping, flats, pondération) puis traitez-les comme dans l'<a href="ex_m42_apn.html">exemple 1</a>.</p>
+<div class="note"><b>Android</b>L'empilement en direct n'existe que sur Windows.</div>
