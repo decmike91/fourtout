@@ -8,7 +8,7 @@ const Viewer = (() => {
   const off = document.createElement('canvas'), offCtx = off.getContext('2d');
   const S = {
     doc: null, zoom: null, cx: 0, cy: 0, stf: true, filter: null, token: 0, last: null,
-    annotations: [], marks: [], mode: null, onPick: null, onCrop: null, crop: null, showAnnot: true
+    annotations: [], marks: [], vectors: null, mode: null, onPick: null, onCrop: null, crop: null, showAnnot: true
   };
   let W = 0, H = 0, dpr = 1, timer = null;
 
@@ -85,6 +85,7 @@ const Viewer = (() => {
       octx.beginPath(); octx.arc(x, y, r, 0, 2 * Math.PI); octx.stroke();
       if (a.label) octx.fillText(a.label, x + r + 3 * dpr, y - r / 2);
     }
+    if (S.vectors && S.showAnnot) drawVectors(octx, S.vectors, (x, y) => toScreen(x, y), k, dpr);
     for (const m of S.marks) {
       const [x, y] = toScreen(m.x, m.y), r = 9 * dpr;
       octx.strokeStyle = m.color || '#f0a04b'; octx.fillStyle = m.color || '#f0a04b';
@@ -101,6 +102,7 @@ const Viewer = (() => {
       const c = cropRect(); octx.fillStyle = '#ffbf73'; octx.fillText(`${c.w} × ${c.h}`, Math.min(x0, x1) + 4, Math.min(y0, y1) - 6);
     }
   }
+  function cropRectUnused() {}
   function cropRect() {
     const c = S.crop, d = S.doc;
     const x0 = Math.max(0, Math.round(Math.min(c.x0, c.x1))), y0 = Math.max(0, Math.round(Math.min(c.y0, c.y1)));
@@ -203,8 +205,45 @@ const Viewer = (() => {
     refresh(0);
   }
   window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && S.mode) setMode(null); });
-  return { S, show, refresh, fit, zoomBy, zoom100, setMode, overlay, region: () => S.doc ? region() : null, isFull: () => S.zoom == null };
+  return { S, drawVectors, show, refresh, fit, zoomBy, zoom100, setMode, overlay, region: () => S.doc ? region() : null, isFull: () => S.zoom == null };
 })();
+
+/* dessin de tracés vectoriels définis en coordonnées image (annotations solaires, mesures) ;
+   map(x, y) → coordonnées du canevas ; k = échelle image → canevas ; ui = taille d'un « pixel d'interface » */
+function drawVectors(g, V, map, k, ui = 1) {
+  g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const L of V.lines || []) {
+    if (!L.pts || L.pts.length < 2) continue;
+    g.strokeStyle = L.color || '#7fd1ff'; g.globalAlpha = L.alpha != null ? L.alpha : 1; g.lineWidth = (L.width || 1) * ui; g.setLineDash(L.dash ? L.dash.map(d => d * ui) : []);
+    g.beginPath(); L.pts.forEach((p, i) => { const [x, y] = map(p[0], p[1]); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); if (L.closed) g.closePath(); g.stroke();
+  }
+  g.setLineDash([]); g.globalAlpha = 1;
+  for (const C of V.circles || []) {
+    const [x, y] = map(C.x, C.y), r = C.px ? C.px * ui : C.r * k;
+    g.beginPath(); g.arc(x, y, Math.max(0.5, r), 0, 2 * Math.PI);
+    if (C.fill) { g.fillStyle = C.fill; g.fill(); }
+    if (C.color) { g.strokeStyle = C.color; g.lineWidth = (C.width || 1) * ui; g.setLineDash(C.dash ? C.dash.map(d => d * ui) : []); g.stroke(); g.setLineDash([]); }
+  }
+  for (const E of V.ellipses || []) {
+    const [x, y] = map(E.x, E.y); g.beginPath(); g.ellipse(x, y, Math.max(0.5, E.a * k), Math.max(0.5, E.b * k), 0, 0, 2 * Math.PI);
+    g.strokeStyle = E.color || '#ffd166'; g.lineWidth = (E.width || 1) * ui; g.setLineDash(E.dash ? E.dash.map(d => d * ui) : []); g.stroke(); g.setLineDash([]);
+  }
+  for (const R of V.rects || []) {
+    const [x, y] = map(R.x, R.y); g.strokeStyle = R.color || '#ffd166'; g.lineWidth = (R.width || 1) * ui; g.strokeRect(x - R.w * k / 2, y - R.h * k / 2, R.w * k, R.h * k);
+  }
+  for (const T of V.texts || []) {
+    const [x0, y0] = T.screen ? [T.x * ui, T.y * ui] : map(T.x, T.y);
+    const size = (T.size || 12) * ui;
+    g.font = `${T.bold ? '600 ' : ''}${size}px "Segoe UI", system-ui, sans-serif`; g.textAlign = T.align || 'left'; g.textBaseline = T.baseline || 'alphabetic';
+    const lines = String(T.text).split('\n');
+    lines.forEach((line, i) => {
+      const y = y0 + i * size * 1.25;
+      if (T.halo !== false) { g.lineWidth = 3 * ui; g.strokeStyle = 'rgba(0,0,0,0.75)'; g.strokeText(line, x0 + (T.dx || 0) * ui, y + (T.dy || 0) * ui); }
+      g.fillStyle = T.color || '#ffffff'; g.fillText(line, x0 + (T.dx || 0) * ui, y + (T.dy || 0) * ui);
+    });
+  }
+  g.restore();
+}
 
 function fmtRA(deg) { let h = ((deg % 360) + 360) % 360 / 15; const H = Math.floor(h); h = (h - H) * 60; const M = Math.floor(h); const s = (h - M) * 60; return `${H}h${String(M).padStart(2, '0')}m${s.toFixed(1).padStart(4, '0')}s`; }
 function fmtDec(deg) { const sg = deg < 0 ? '−' : '+'; let d = Math.abs(deg); const D = Math.floor(d); d = (d - D) * 60; const M = Math.floor(d); const s = (d - M) * 60; return `${sg}${D}°${String(M).padStart(2, '0')}′${s.toFixed(0).padStart(2, '0')}″`; }

@@ -82,6 +82,12 @@ const attendre = async (f, ms = 60000) => { const t = Date.now(); for (;;) { con
     if (!okv) console.log('    état :', await win.textContent('#etat'), '| toast :', await win.textContent('#toast'), '| panneau :', (await win.textContent('#p-planet')).slice(0, 200));
     ok(okv, 'vidéo MP4 décodée dans le worker (25 images)');
     await win.screenshot({ path: path.join(OUT, 'a5_planetaire.png') });
+    // onglet Solaire sur téléphone
+    await win.click('.onglet[data-tab=solar]'); await win.waitForTimeout(500);
+    ok(/Stonyhurst/.test(await win.textContent('#p-solar')), 'onglet Solaire');
+    const lim = await win.evaluate(async () => { const s = await af.engine('solarDetect', { doc: State.cur.id }).catch(e => ({ err: e.message })); return s; });
+    ok(lim && (lim.disc || /limbe/.test(lim.err || '')), 'détection du limbe dans le worker');
+    await win.screenshot({ path: path.join(OUT, 'a7_solaire.png') });
     for (const t of ['tools', 'config', 'update', 'help']) { await win.click(`.onglet[data-tab=${t}]`); await win.waitForTimeout(300); await win.screenshot({ path: path.join(OUT, `a6_${t}.png`) }); }
     ok(/astroforge-android/.test(await win.textContent('#p-update')), 'onglet Mise à jour (APK)');
     ok(errors.length === 0, 'aucune erreur dans la console' + (errors.length ? ' : ' + errors.join(' | ') : ''));

@@ -119,8 +119,61 @@ async function fixtures(dir) {
         ok(b.gpu != null && b.maxDiff < 1e-4, `déconvolution GPU identique au processeur (écart ${b.maxDiff && b.maxDiff.toExponential(1)})`);
       }
     }
+    // Soleil : limbe, éphémérides, régions NOAA (rapport fourni), orientation automatique, annotations, export, timelapse, session, lot
+    {
+      const Img = require('../src/core/image'), IO = require('../src/core/io'), Sun = require('../src/core/sunephem'), Sol = require('../src/core/solar');
+      const date = new Date('2025-01-01T10:00:00Z'), eph = Sun.ephemeris(date), angle = 37, mirror = true;
+      const srsText = ':Issued: 2025 Jan 01 0030 UTC\nI.  Regions with Sunspots.  Locations Valid at 31/2400Z\nNmbr Location  Lo  Area  Z   LL   NN Mag Type\n3932 S15W46   153  0010 Axx  02   02 Alpha\n3936 N13W09   146  0360 Fkc  16   20 Beta-Gamma-Delta\n3938 N19E28   105  0140 Cso  05   06 Beta\n3939 S17E50   084  0130 Cai  08   09 Beta-Gamma\nIA. H-alpha Plages without Spots.\n';
+      const srs = Sol.parseSRS(srsText), disc = { cx: 300, cy: 250, r: 200 };
+      const regs = Sol.regionsAt(srs, date, Sun.makeView(disc, { angle, mirror, B0: eph.B0 })).filter(r => r.x != null);
+      const make = (shift = 0) => { const im = Img.create(600, 500, 1);
+        for (let y = 0; y < 500; y++) for (let x = 0; x < 600; x++) { const d = Math.hypot(x - 300 - shift, y - 250); let v = d <= 200 ? 0.8 * (0.4 + 0.6 * Math.sqrt(1 - (d / 200) ** 2)) : 0.02;
+          if (d <= 200) for (const r of regs) { const e = Math.hypot(x - r.x - shift, y - r.y), sz = 4 + Math.sqrt(r.area) / 4; if (e < sz) v *= 0.25 + 0.75 * (e / sz) ** 2; } im.ch[0][y * 600 + x] = v; }
+        return im; };
+      const sunP = path.join(FIX, 'soleil.fits'); await IO.save(sunP, make(), { header: { 'DATE-OBS': '2025-01-01T10:00:00', OBJECT: 'Soleil' } });
+      const info = await win.evaluate(async (p) => { const i = await window.af.engine('open', { path: p }); added(i); return i; }, sunP);
+      await win.click('.onglet[data-tab=solar]');
+      ok(await attendre(async () => /26|P/.test(await win.textContent('#p-solar')) && (await win.evaluate(() => SolarUI.state() && SolarUI.state().ephem)), 10000), 'onglet Solaire : date lue dans l\'en-tête, éphémérides calculées');
+      await win.click('#p-solar button.principal');
+      ok(await attendre(async () => { const s2 = await win.evaluate(() => SolarUI.state()); return s2 && s2.disc && Math.abs(s2.disc.r - 200) < 1.5; }, 15000), 'limbe détecté (r ≈ 200 px)');
+      const nr = await win.evaluate(async ([id, t]) => window.af.engine('solarNoaa', { doc: id, text: t }), [info.id, srsText]);
+      ok(nr.regions.length === 4 && nr.wolf === 77, 'régions NOAA chargées (Wolf 77)');
+      await win.evaluate(() => SolarUI.activate());
+      await win.getByText(/Orientation automatique \(NOAA\)|Automatic orientation \(NOAA\)/).first().click();
+      ok(await attendre(async () => { const s2 = await win.evaluate(() => SolarUI.state()); return s2 && Math.abs(((s2.angle - angle + 540) % 360) - 180) < 2 && s2.mirror === true; }, 30000), 'orientation automatique : nord solaire à 37°, miroir');
+      ok(await attendre(async () => win.evaluate(() => Viewer.S.vectors && Viewer.S.vectors.lines.length > 15 && Viewer.S.vectors.rects.length === 4), 10000), 'grille de Stonyhurst et 4 régions dessinées');
+      await win.waitForTimeout(500);
+      await win.screenshot({ path: path.join(OUT, '05_solaire.png') });
+      const m = await win.evaluate((id) => window.af.engine('solarMeasure', { doc: id, kind: 'distance', pts: [[300, 250], [400, 250]] }), info.id);
+      ok(Math.abs(m.planeKm - 347850) < 2000, `mesure : ${Math.round(m.planeKm)} km`);
+      const exp = path.join(FIX, '20250101_1000_a.png');
+      await win.evaluate((p) => SolarUI.exportAnnotated(p), exp);
+      ok(await attendre(() => fs.existsSync(exp) && fs.existsSync(path.join(FIX, '20250101_1000.png')), 20000), 'export annoté (avec et sans annotations)');
+      // timelapse : trois images décalées
+      const ids = [];
+      for (const sh of [0, 6, 12]) { const pth = path.join(FIX, `soleil_${sh}.fits`); await IO.save(pth, make(sh), { header: { 'DATE-OBS': `2025-01-01T10:0${sh / 6}:00` } }); ids.push((await win.evaluate(async (p) => { const i = await window.af.engine('open', { path: p }); added(i); return i; }, pth)).id); }
+      const mp4 = path.join(FIX, 'timelapse.mp4');
+      await win.evaluate(([p, i]) => SolarUI.timelapse(p, i), [mp4, ids]);
+      ok(await attendre(() => fs.existsSync(mp4) && fs.statSync(mp4).size > 2000, 30000), `timelapse MP4 (${fs.existsSync(mp4) ? fs.statSync(mp4).size : 0} octets)`);
+      // filtre solaire, session, recette
+      await win.evaluate(async (id) => { await window.af.engine('applyFilter', { doc: id, filter: 'solar_prominences', params: { gain: 5 } }); await window.af.engine('solarOp', { doc: id, op: 'crop', params: { margin: 0.1 } }); }, info.id);
+      const sess = path.join(FIX, 'test.afsession');
+      await win.evaluate(([id, p]) => window.af.engine('saveSession', { doc: id, path: p, ui: { grid: true } }), [info.id, sess]);
+      const re = await win.evaluate((p) => window.af.engine('openSession', { path: p }), sess);
+      ok(re.doc.w === Math.round(2 * 200 * 1.1) || Math.abs(re.doc.w - 440) <= 2, `session rouverte : 2 étapes rejouées (${re.doc.w}×${re.doc.h})`);
+      const ops = await win.evaluate((id) => window.af.engine('recipe', { doc: id }), info.id);
+      ok(ops.length === 2 && ops[0].id === 'solar_prominences' && ops[1].op === 'crop', 'recette de l\'image : protubérances → recadrage');
+      // lot : une vidéo SER solaire empilée puis traitée avec la recette
+      const Ser = require('../src/core/ser'); const frames = [0, 1, 2, 3, 4, 5].map(i => make(i % 3));
+      const serP = path.join(FIX, 'soleil_video.ser'); Ser.writeSer(serP, frames, {});
+      const outDir = path.join(FIX, 'lot');
+      const b = await win.evaluate(([p, o2, ops2]) => window.af.engine('batch', { paths: [p], stack: { target: 'Soleil ou Lune (champ entier)', keepPercent: 50 }, ops: ops2, outDir: o2, format: 'png16', center: true }), [serP, outDir, ops]);
+      ok(b.done.length === 1 && fs.existsSync(b.done[0]), 'traitement par lots : vidéo empilée, recette appliquée, image enregistrée');
+      const b2 = await win.evaluate(([p, o2]) => window.af.engine('batch', { paths: [p], stack: { target: 'Soleil ou Lune (champ entier)' }, ops: [], outDir: o2, format: 'png16', resume: true }), [serP, outDir]);
+      ok(b2.skipped.length === 1, 'lot repris : vidéo déjà traitée ignorée');
+    }
     // autres onglets
-    for (const t of ['planet', 'tools', 'config', 'update', 'help']) {
+    for (const t of ['planet', 'solar', 'tools', 'config', 'update', 'help']) {
       await win.click(`.onglet[data-tab=${t}]`); await win.waitForTimeout(400);
       await win.screenshot({ path: path.join(OUT, `04_${t}.png`) });
     }

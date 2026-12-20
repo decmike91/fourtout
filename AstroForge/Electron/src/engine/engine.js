@@ -24,6 +24,8 @@ const Debayer = require('../core/debayer');
 const { SerReader } = require('../core/ser');
 const Accel = require('../core/accel');
 const Der = require('../core/derotation');
+const Sol = require('../core/solar');
+const Sun = require('../core/sunephem');
 IO.Raw.init().catch(() => {});
 
 function createEngine(post) {
@@ -70,7 +72,7 @@ function createEngine(post) {
   /* ---------- documents ---------- */
   function addDoc(img, name, extra = {}) {
     const id = nextDoc++;
-    const doc = { id, img, name: name || ('Image ' + id), path: extra.path || null, history: [], redo: [], wcs: extra.wcs || null, version: 1, cache: {} };
+    const doc = { id, img, base: img, ops: [], solar: extra.solar || {}, name: name || ('Image ' + id), path: extra.path || null, history: [], redo: [], wcs: extra.wcs || null, version: 1, cache: {} };
     if (!doc.wcs && img.meta && img.meta.header) doc.wcs = Astro.fromHeader(img.meta.header, img.h, img.meta.flipped !== false);
     docs.set(id, doc);
     return info(doc);
@@ -83,8 +85,11 @@ function createEngine(post) {
       canUndo: doc.history.length > 0, canRedo: doc.redo.length > 0, version: doc.version,
       wcs: doc.wcs ? { scale: Astro.pixelScale(doc.wcs), rotation: Astro.rotationDeg(doc.wcs), center: Astro.pixToSky(doc.wcs, doc.img.w / 2, doc.img.h / 2) } : null };
   }
-  function setImage(doc, img, label) {
-    doc.history.push({ img: doc.img, label, wcs: doc.wcs });
+  /* nouvelle version de l'image ; op = opération rejouable (recettes, lots, sessions) ; solar = état solaire modifié */
+  function setImage(doc, img, label, op = null, solar = null) {
+    doc.history.push({ img: doc.img, label, wcs: doc.wcs, ops: doc.ops, solar: doc.solar });
+    doc.ops = op ? doc.ops.concat([op]) : doc.ops.concat([{ kind: 'opaque', label }]);
+    if (solar) doc.solar = Object.assign({}, doc.solar, solar);
     // historique borné : 12 niveaux et environ 1,5 Go
     const bytes = (im) => im.ch.reduce((a, c) => a + c.byteLength, 0);
     while (doc.history.length > 12 || (doc.history.length > 1 && doc.history.reduce((a, x) => a + bytes(x.img), 0) > 1.5e9)) doc.history.shift();
@@ -131,6 +136,70 @@ function createEngine(post) {
     });
   }
 
+
+  /* ---------- Soleil : état par document ---------- */
+  function solarDisc(d) {
+    if (!d.solar.disc) { d.solar = Object.assign({}, d.solar, { disc: Sol.limbFit(d.img) }); log(`Limbe : centre ${d.solar.disc.cx.toFixed(1)}, ${d.solar.disc.cy.toFixed(1)} — rayon ${d.solar.disc.r.toFixed(1)} px${d.solar.disc.arc < 0.9 ? ` (arc visible ${(d.solar.disc.arc * 100).toFixed(0)} %)` : ''}`); }
+    return d.solar.disc;
+  }
+  function solarDate(d) {
+    if (d.solar.date) return new Date(d.solar.date);
+    const t = timeOf(d.img, d.name, d.time);
+    return t || null;
+  }
+  function solarState(d) {
+    const date = solarDate(d), eph = date ? Sun.ephemeris(date) : null;
+    return { disc: d.solar.disc || null, date: date ? date.toISOString() : null, angle: d.solar.angle || 0, mirror: !!d.solar.mirror, ephem: eph,
+      regions: d.solar.srs ? d.solar.srs.regions.length : 0, srsIssued: d.solar.srs && d.solar.srs.issued ? d.solar.srs.issued.toISOString() : null };
+  }
+  function solarView(d) { const disc = solarDisc(d), date = solarDate(d), eph = date ? Sun.ephemeris(date) : { B0: 0, P: 0 }; return { disc, date, eph, view: Sun.makeView(disc, { angle: d.solar.angle || 0, mirror: !!d.solar.mirror, B0: eph.B0 }) }; }
+  /* rejoue une liste d'opérations sur une image (recettes, lots, sessions) */
+  async function replay(img, ops, solarInit = {}) {
+    const tmp = { id: -1, img, base: img, ops: [], solar: Object.assign({}, solarInit), history: [], redo: [], cache: {}, name: '' };
+    for (const op of ops || []) {
+      if (op.kind === 'filter') { const P = Object.assign({}, op.params || {}); if (Fin.BY_ID[op.id] && Fin.BY_ID[op.id].group === 'Solaire') P._disc = solarDisc(tmp); tmp.img = await Accel.applyFilter(op.id, tmp.img, P, op.mask, { log }); }
+      else if (op.kind === 'geometry') { const r = geometryOp(tmp.img, op.op, op.args || {}); tmp.img = r[0]; tmp.solar.disc = null; }
+      else if (op.kind === 'solar') await solarOp(tmp, op.op, op.params || {}, false);
+    }
+    return tmp;
+  }
+  /* opérations solaires rejouables (orientation, recadrage) */
+  async function solarOp(d, op, p, record = true) {
+    let img, label, solar;
+    if (op === 'orient') {
+      const angle = p.angle != null ? p.angle : (d.solar.angle || 0), mirror = p.mirror != null ? p.mirror : !!d.solar.mirror;
+      const r = Sol.orient(d.img, solarDisc(d), { angle, mirror });
+      img = r.image; label = 'Redressement (nord solaire en haut)'; solar = { disc: r.disc, angle: 0, mirror: false };
+    } else if (op === 'crop') {
+      const r = Sol.cropDisc(d.img, solarDisc(d), { margin: p.margin != null ? p.margin : 0.15, size: p.size || 0 });
+      img = r.image; label = 'Recadrage sur le disque'; solar = { disc: r.disc };
+    } else if (op === 'fineRotate') {
+      const disc = solarDisc(d), r = Sol.orient(d.img, disc, { angle: p.deg || 0 });
+      img = r.image; label = `Rotation fine ${p.deg}°`; solar = { disc: r.disc, angle: ((d.solar.angle || 0) - (p.deg || 0) + 360) % 360 };
+    } else throw new Error('opération solaire inconnue : ' + op);
+    if (!record) { d.img = img; d.solar = Object.assign({}, d.solar, solar); return null; }
+    return setImage(d, img, label, { kind: 'solar', op, params: p }, solar);
+  }
+  let lastQuality = null, timelapse = null;
+  function geometryOp(im, op, args = {}) {
+    const ops = {
+      crop: () => [Img.crop(im, args.x0, args.y0, args.w, args.h), 'Recadrage'],
+      rot90: () => [Img.rot90(im, true), 'Rotation 90° horaire'],
+      rot270: () => [Img.rot90(im, false), 'Rotation 90° antihoraire'],
+      rotate: () => [Img.rotate(im, args.deg || 0), `Rotation ${args.deg}°`],
+      flipH: () => [Img.flipH(im), 'Retournement horizontal'],
+      flipV: () => [Img.flipV(im), 'Retournement vertical'],
+      resize: () => [Img.resize(im, im.w * args.scale, im.h * args.scale, args.method || 'lanczos'), `Redimensionnement ×${args.scale}`],
+      bin2: () => [Img.bin(im, 2), 'Binning 2×2'],
+      mono: () => [Img.toMono(im), 'Conversion en niveaux de gris'],
+      debayer: () => [Debayer.debayer(im, args.pattern || (im.meta && im.meta.bayer) || 'RGGB'), 'Dématriçage'],
+      alignRGB: () => [Planet.alignRGB(im).image, 'Alignement R/V/B']
+    };
+    if (!ops[op]) throw new Error('opération inconnue : ' + op);
+    if (!ops[op]) throw new Error('opération inconnue : ' + op);
+    return ops[op]();
+  }
+
   /* ---------- commandes ---------- */
   const H = {
     ping: () => 'pong',
@@ -155,7 +224,7 @@ function createEngine(post) {
     stats: ({ doc }) => { const d = getDoc(doc); return Img.stats(proxy(d, 2000)); },
     starsInfo: ({ doc }) => { const d = getDoc(doc); const q = require('../core/quality').analyze(d.img); return { stars: q.stars, fwhm: q.fwhm, ecc: q.ecc, snr: q.snr, background: q.background, noise: q.noise }; },
     filters: () => ({ filters: Fin.FILTERS, choices: Fin.CHOICES, masks: C.MASK_TYPES }),
-    options: () => ({ deepAlign: Deep.ALIGN_MODES, outputs: Deep.OUTPUTS, methods: Stack.METHODS, weights: require('../core/quality').WEIGHT_MODES,
+    options: () => ({ targets: Planet.TARGETS, sizeModes: Planet.SIZE_MODES, solarPalettes: Object.keys(Sol.PALETTES), deepAlign: Deep.ALIGN_MODES, outputs: Deep.OUTPUTS, methods: Stack.METHODS, weights: require('../core/quality').WEIGHT_MODES,
       planetAlign: Planet.ALIGN_MODES, palettes: Object.keys(Tools.PALETTES), palChannels: Object.fromEntries(Object.entries(Tools.PALETTES).map(([k, v]) => [k, [...new Set(Object.values(v).flat().map(x => x[0]))]])), bayer: ['auto', 'Aucune', ...Debayer.PATTERNS], normalize: ['Aucune', 'Additive', 'Multiplicative', 'Additive + échelle'] }),
     /* aperçu d'un filtre : sur la région visible à pleine résolution si elle est petite, sinon sur l'image réduite */
     filterPreview: async ({ doc, filter, params, mask, region, maxW = 1600, maxH = 1200, mode = 'linéaire' }) => {
@@ -163,36 +232,26 @@ function createEngine(post) {
       let src, scale = 1, x0 = 0, y0 = 0;
       if (region && region.w * region.h <= 2.2e6) { x0 = Math.max(0, Math.floor(region.x0)); y0 = Math.max(0, Math.floor(region.y0)); src = Img.crop(d.img, x0, y0, region.w, region.h); }
       else { src = proxy(d, Math.max(maxW, maxH)); scale = src.w / d.img.w; }
-      const out = await Accel.applyFilter(filter, src, params, mask, { log });
+      const P2 = Object.assign({}, params || {});
+      if (Fin.BY_ID[filter] && Fin.BY_ID[filter].group === 'Solaire') { const dd = solarDisc(d), k = src.w / (region && src !== d.cache.proxy ? src.w : d.img.w); P2._disc = region && src !== d.cache.proxy ? { cx: dd.cx - x0, cy: dd.cy - y0, r: dd.r } : { cx: dd.cx * k, cy: dd.cy * k, r: dd.r * k }; }
+      const out = await Accel.applyFilter(filter, src, P2, mask, { log });
       const P = mode === 'auto' ? displayParams(d, d.img, 'auto') : null;
       const r = render(d, out, { maxW, maxH, mode: 'linéaire', paramsFrom: P });
       return Object.assign(r, { region: region && src !== d.cache.proxy ? { x0, y0, w: src.w, h: src.h } : null, proxyScale: scale });
     },
     applyFilter: async ({ doc, filter, params, mask }) => {
       const d = getDoc(doc);
-      return setImage(d, await Accel.applyFilter(filter, d.img, params, mask, { log }), Fin.BY_ID[filter].label);
+      const P = Object.assign({}, params || {}); if (Fin.BY_ID[filter].group === 'Solaire') P._disc = solarDisc(d);
+      return setImage(d, await Accel.applyFilter(filter, d.img, P, mask, { log }), Fin.BY_ID[filter].label, { kind: 'filter', id: filter, params: params || {}, mask: mask || null });
     },
-    undo: ({ doc }) => { const d = getDoc(doc); const h = d.history.pop(); if (!h) return info(d); d.redo.push({ img: d.img, label: h.label, wcs: d.wcs }); d.img = h.img; d.wcs = h.wcs; d.version++; d.cache = {}; return info(d); },
-    redo: ({ doc }) => { const d = getDoc(doc); const h = d.redo.pop(); if (!h) return info(d); d.history.push({ img: d.img, label: h.label, wcs: d.wcs }); d.img = h.img; d.wcs = h.wcs; d.version++; d.cache = {}; return info(d); },
+    undo: ({ doc }) => { const d = getDoc(doc); const h = d.history.pop(); if (!h) return info(d); d.redo.push({ img: d.img, label: h.label, wcs: d.wcs, ops: d.ops, solar: d.solar }); d.img = h.img; d.wcs = h.wcs; d.ops = h.ops || []; d.solar = h.solar || {}; d.version++; d.cache = {}; return info(d); },
+    redo: ({ doc }) => { const d = getDoc(doc); const h = d.redo.pop(); if (!h) return info(d); d.history.push({ img: d.img, label: h.label, wcs: d.wcs, ops: d.ops, solar: d.solar }); d.img = h.img; d.wcs = h.wcs; d.ops = h.ops || []; d.solar = h.solar || {}; d.version++; d.cache = {}; return info(d); },
     history: ({ doc }) => getDoc(doc).history.map(h => h.label),
     geometry: ({ doc, op, args = {} }) => {
-      const d = getDoc(doc), im = d.img;
-      const ops = {
-        crop: () => [Img.crop(im, args.x0, args.y0, args.w, args.h), 'Recadrage'],
-        rot90: () => [Img.rot90(im, true), 'Rotation 90° horaire'],
-        rot270: () => [Img.rot90(im, false), 'Rotation 90° antihoraire'],
-        rotate: () => [Img.rotate(im, args.deg || 0), `Rotation ${args.deg}°`],
-        flipH: () => [Img.flipH(im), 'Retournement horizontal'],
-        flipV: () => [Img.flipV(im), 'Retournement vertical'],
-        resize: () => [Img.resize(im, im.w * args.scale, im.h * args.scale, args.method || 'lanczos'), `Redimensionnement ×${args.scale}`],
-        bin2: () => [Img.bin(im, 2), 'Binning 2×2'],
-        mono: () => [Img.toMono(im), 'Conversion en niveaux de gris'],
-        debayer: () => [Debayer.debayer(im, args.pattern || (im.meta && im.meta.bayer) || 'RGGB'), 'Dématriçage'],
-        alignRGB: () => [Planet.alignRGB(im).image, 'Alignement R/V/B']
-      };
-      if (!ops[op]) throw new Error('opération inconnue : ' + op);
-      const [img, label] = ops[op]();
-      return setImage(d, img, label);
+      const d = getDoc(doc);
+      const [img, label] = geometryOp(d.img, op, args);
+      const sd = d.solar && d.solar.disc ? Object.assign({}, d.solar, { disc: null }) : null;   // le disque sera re-détecté
+      return setImage(d, img, label, { kind: 'geometry', op, args }, sd);
     },
     async save({ doc, path: p, format, withWcs = true }) {
       const d = getDoc(doc);
@@ -239,8 +298,9 @@ function createEngine(post) {
       cancelFlag = false;
       if (video) { video.close(); video = null; }
       opts.convert = convert;
+      if (opts.useQuality && lastQuality && lastQuality.key === paths.join('|') + '|' + opts.target) opts.quality = lastQuality.rows;
       const r = await Planet.run(paths, opts, { progress: progress('planétaire'), log, cancelled });
-      const d = addDoc(r.image, path.basename(paths[0]).replace(/\.[^.]+$/, '') + ' (empilement)');
+      const d = addDoc(r.image, path.basename(paths[0]).replace(/\.[^.]+$/, '') + ' (empilement)', { solar: r.time ? { date: new Date(r.time).toISOString() } : {} });
       docs.get(d.id).time = r.time;
       return { doc: d, rows: r.rows, kept: r.kept, time: r.time };
     },
@@ -373,6 +433,185 @@ function createEngine(post) {
       return { output: out.join('\n'), doc: docInfo };
     },
     newFromFile: async ({ path: p }) => H.open({ path: p }),
+    /* ---------- Soleil ---------- */
+    solarState: ({ doc }) => solarState(getDoc(doc)),
+    solarDetect: ({ doc }) => { const d = getDoc(doc); d.solar = Object.assign({}, d.solar, { disc: null }); solarDisc(d); return solarState(d); },
+    solarSet: ({ doc, date, angle, mirror, disc }) => {
+      const d = getDoc(doc), s2 = Object.assign({}, d.solar);
+      if (date !== undefined) s2.date = date || null;
+      if (angle !== undefined) s2.angle = ((Number(angle) % 360) + 360) % 360;
+      if (mirror !== undefined) s2.mirror = !!mirror;
+      if (disc !== undefined) s2.disc = disc;
+      d.solar = s2; return solarState(d);
+    },
+    /* angle du nord solaire quand le nord céleste est en haut de l'image (P), plus la rotation de la caméra */
+    solarCelestialNorth: ({ doc, camera = 0 }) => { const d = getDoc(doc), t = solarDate(d); if (!t) throw new Error("date et heure UT de l'observation inconnues"); const e = Sun.ephemeris(t); d.solar = Object.assign({}, d.solar, { angle: ((e.P + camera) % 360 + 360) % 360 }); return solarState(d); },
+    solarOp: async ({ doc, op, params = {} }) => solarOp(getDoc(doc), op, params),
+    /* éléments d'annotation dans le repère de l'image */
+    solarGeometry: ({ doc, grid = { step: 15, style: 'complet' }, regions = true }) => {
+      const d = getDoc(doc), { disc, date, eph, view } = solarView(d);
+      const out = { disc, ephem: date ? eph : null, date: date ? date.toISOString() : null, angle: d.solar.angle || 0, mirror: !!d.solar.mirror, kmPerPx: Sun.kmPerPixel(disc), earthPx: Sun.earthRadiusPx(disc) };
+      if (grid) out.grid = Sun.stonyhurstGrid(view, grid);
+      if (regions && d.solar.srs && date) {
+        out.regions = Sol.regionsAt(d.solar.srs, date, view).filter(r => r.visible && r.x != null);
+        out.plages = d.solar.srs.plages.map(pl => { const lon = pl.lon + Sun.diffRotation(pl.lat) * (date - d.solar.srs.valid) / 86400000, q = view.helioToImage(pl.lat, lon); return q ? Object.assign({}, pl, { x: q.x, y: q.y, number: Sol.fullNumber(pl.num, d.solar.srs.valid) }) : null; }).filter(Boolean);
+        out.wolf = Sol.wolfFromRegions(out.regions);
+      }
+      return out;
+    },
+    async solarNoaa({ doc, text = null }) {
+      const d = getDoc(doc), date = solarDate(d);
+      if (!date) throw new Error("date et heure UT de l'observation inconnues : renseignez-les d'abord");
+      if (date < new Date(Date.UTC(1996, 0, 1))) throw new Error('les rapports NOAA (SRS) commencent en 1996');
+      let srsText = text;
+      if (!srsText) {
+        let lastErr = null;
+        for (const url of Sol.srsUrls(date)) {
+          try { const r = await request('fetchText', { url }); if (/Solar Region Summary/i.test(r)) { const sp = Sol.parseSRS(r); if (url.includes('swpc.noaa.gov/text') && sp.valid && Math.abs(sp.valid - date) > 2 * 86400000) { lastErr = new Error('pas de rapport NOAA pour cette date (seul le rapport du jour est disponible)'); continue; } srsText = r; break; } }
+          catch (e) { lastErr = e; }
+        }
+        if (!srsText) throw lastErr || new Error('rapport NOAA introuvable');
+      }
+      const srs = Sol.parseSRS(srsText);
+      d.solar = Object.assign({}, d.solar, { srs, srsText });
+      log(`Rapport NOAA du ${srs.issued ? srs.issued.toISOString().slice(0, 10) : '?'} : ${srs.regions.length} régions avec taches, ${srs.plages.length} plages`);
+      return { issued: srs.issued, regions: srs.regions.map(r => Object.assign({}, r, { number: Sol.fullNumber(r.num, srs.valid) })), plages: srs.plages.length, wolf: Sol.wolfFromRegions(srs.regions) };
+    },
+    solarAutoOrient: ({ doc }) => {
+      const d = getDoc(doc), date = solarDate(d);
+      if (!d.solar.srs) throw new Error("téléchargez d'abord les régions NOAA");
+      const r = Sol.autoOrient(d.img, solarDisc(d), Sun.ephemeris(date), d.solar.srs, date);
+      d.solar = Object.assign({}, d.solar, { angle: r.angle, mirror: r.mirror });
+      log(`Orientation automatique : nord solaire à ${r.angle}°${r.mirror ? ', image en miroir' : ''} — ${r.matched}/${r.regions} régions retrouvées (${r.spotsFound} groupes de taches détectés)`);
+      return Object.assign(r, { state: solarState(d) });
+    },
+    solarSpots: ({ doc, k = 4 }) => { const d = getDoc(doc), r = Sol.sunspots(d.img, solarDisc(d), { k }); log(`Taches : ${r.spots.length} en ${r.groups.length} groupes — R = ${r.wolf}`); return r; },
+    solarMeasure: ({ doc, kind, pts }) => {
+      const d = getDoc(doc), { disc, view } = solarView(d);
+      if (kind === 'distance') return Sun.distance(view, disc, pts[0], pts[1]);
+      if (kind === 'height') return { km: Sun.heightAboveLimb(disc, pts[0][0], pts[0][1]), earths: Sun.heightAboveLimb(disc, pts[0][0], pts[0][1]) / (2 * Sun.R_EARTH_KM) };
+      if (kind === 'area') { const [c, e] = pts, a = Math.abs(e[0] - c[0]), b = Math.abs(e[1] - c[1]); return Sun.areaEllipse(view, disc, c[0], c[1], Math.max(1, a), Math.max(1, b)); }
+      if (kind === 'point') return view.imageToHelio(pts[0][0], pts[0][1]);
+      throw new Error('mesure inconnue');
+    },
+    async solarComposite({ doc, promDoc }) { const d = getDoc(doc), p2 = getDoc(promDoc), r = Sol.compositeDiscProminences(d.img, p2.img); return addDoc(r.image, d.name + ' + protubérances', { solar: { disc: r.disc, date: d.solar.date, angle: d.solar.angle, mirror: d.solar.mirror } }); },
+    async solarFusion({ docs: ids }) { const imgs = ids.map(id => getDoc(id).img); return addDoc(Sol.exposureFusion(imgs), `Fusion d'expositions (${ids.length})`); },
+    async solarMosaic({ paths = [], docs: ids = [], feather = 48 }) {
+      const imgs = ids.map(id => getDoc(id).img); for (const p of paths) imgs.push(await IO.load(p));
+      if (imgs.length < 2) throw new Error('au moins deux panneaux');
+      const r = Sol.mosaicCorr(imgs, { feather });
+      log(`Mosaïque : ${imgs.length} panneaux → ${r.image.w}×${r.image.h} px`);
+      return addDoc(r.image, `Mosaïque solaire (${imgs.length} panneaux)`);
+    },
+    /* qualité de chaque image d'une vidéo (graphique, exclusions) */
+    async videoQuality({ paths, bayer = 'auto', target }) {
+      cancelFlag = false;
+      const src = await Planet.openSource(paths, { bayer, convert, log });
+      try {
+        const rows = await Planet.analyze(src, { progress: progress('qualité'), cancelled, field: target === Planet.TARGETS[1] });
+        lastQuality = { key: paths.join('|') + '|' + target, rows };
+        return rows.map(r => ({ index: r.index, quality: r.quality }));
+      } finally { src.close(); }
+    },
+    videoFrameExport: async ({ index, path: p, format = 'tiff16' }) => { if (!video) throw new Error('aucune vidéo ouverte'); const f = await video.frame(index); await IO.save(p, f, { format }); return { path: p }; },
+    /* ---------- recettes, sessions ---------- */
+    recipe: ({ doc }) => getDoc(doc).ops.filter(o => o.kind !== 'opaque'),
+    async applyRecipe({ doc, ops }) {
+      const d = getDoc(doc), r = await replay(d.img, ops, d.solar);
+      return setImage(d, r.img, `Recette (${ops.length} étapes)`, null, r.solar);
+    },
+    async saveSession({ doc, path: p, ui = {} }) {
+      const d = getDoc(doc), base = d.base;
+      const head = { format: 'AstroForge session', version: 1, name: d.name, w: base.w, h: base.h, c: base.c, header: (base.meta && base.meta.header) || {}, time: d.time || null,
+        ops: d.ops.filter(o => o.kind !== 'opaque'), opaque: d.ops.some(o => o.kind === 'opaque'), solar: Object.assign({}, d.solar, { srs: undefined }), ui };
+      if (head.opaque) {   // étapes non rejouables : l'image courante devient la base
+        head.w = d.img.w; head.h = d.img.h; head.c = d.img.c; head.ops = []; head.header = (d.img.meta && d.img.meta.header) || {};
+      }
+      const src = head.opaque ? d.img : base, json = Buffer.from(JSON.stringify(head), 'utf8');
+      const fd = fs.openSync(p, 'w');
+      try {
+        const pre = Buffer.alloc(16); pre.write('AFSESSION1\n', 0, 'latin1'); pre.writeUInt32LE(json.length, 12);
+        fs.writeSync(fd, pre); fs.writeSync(fd, json);
+        for (const ch of src.ch) fs.writeSync(fd, Buffer.from(ch.buffer, ch.byteOffset, ch.byteLength));
+      } finally { fs.closeSync(fd); }
+      log(`Session enregistrée : ${path.basename(p)} (${head.ops.length} étapes rejouables)`);
+      return { path: p, ops: head.ops.length };
+    },
+    async openSession({ path: p }) {
+      const buf = fs.readFileSync(p);
+      if (buf.toString('latin1', 0, 11) !== 'AFSESSION1\n') throw new Error("ce fichier n'est pas une session AstroForge");
+      const n = buf.readUInt32LE(12), head = JSON.parse(buf.toString('utf8', 16, 16 + n));
+      const img = Img.create(head.w, head.h, head.c), N = head.w * head.h;
+      for (let k = 0; k < head.c; k++) { const o = 16 + n + k * N * 4, ab = buf.buffer.slice(buf.byteOffset + o, buf.byteOffset + o + N * 4); img.ch[k] = new Float32Array(ab); }
+      img.meta = { header: head.header || {} };
+      const info0 = addDoc(img, head.name || path.basename(p), { solar: head.solar || {} });
+      const d = docs.get(info0.id); d.time = head.time;
+      if (head.solar && head.solar.srsText) d.solar.srs = Sol.parseSRS(head.solar.srsText);
+      for (const op of head.ops || []) {
+        if (op.kind === 'filter') { const P = Object.assign({}, op.params || {}); if (Fin.BY_ID[op.id] && Fin.BY_ID[op.id].group === 'Solaire') P._disc = solarDisc(d); setImage(d, await Accel.applyFilter(op.id, d.img, P, op.mask, { log }), Fin.BY_ID[op.id].label, op); }
+        else if (op.kind === 'geometry') { const [im2, label] = geometryOp(d.img, op.op, op.args || {}); setImage(d, im2, label, op, { disc: null }); }
+        else if (op.kind === 'solar') await solarOp(d, op.op, op.params || {});
+      }
+      if (head.solar) d.solar = Object.assign({}, d.solar, { date: head.solar.date, angle: head.solar.angle, mirror: head.solar.mirror });
+      log(`Session ouverte : ${head.ops.length} étapes rejouées`);
+      return { doc: info(d), ui: head.ui || {} };
+    },
+    /* ---------- timelapse : images 8 bits recentrées, une à une ---------- */
+    async timelapseStart({ paths = [], docs: ids = [], center = true, size = 0, maxSize = 1920, stretch = 'auto' }) {
+      const items = ids.map(id => ({ doc: id, name: getDoc(id).name })).concat(paths.map(p => ({ path: p, name: path.basename(p) })));
+      if (items.length < 2) throw new Error('il faut au moins deux images');
+      const load = async (it) => it.doc ? getDoc(it.doc).img : await IO.load(it.path);
+      const ref = await load(items[0]);
+      let refDisc = null; try { refDisc = Sol.limbFit(ref); if (refDisc.arc < 0.2) refDisc = null; } catch (e) { refDisc = null; }
+      const W = size || ref.w, H = size || ref.h, k = Math.min(1, maxSize / Math.max(W, H));
+      timelapse = { items, load, ref, refDisc, center, W, H, k, stretch, params: null };
+      return { count: items.length, w: Math.round(W * k) & ~1, h: Math.round(H * k) & ~1 };
+    },
+    async timelapseFrame({ index }) {
+      const T = timelapse; if (!T) throw new Error('timelapse non démarré');
+      const it = T.items[index], img = await T.load(it);
+      let dx = 0, dy = 0, method = '';
+      if (T.center) {
+        if (T.refDisc) { try { const dd = Sol.limbFit(img); dx = T.W / 2 - dd.cx; dy = T.H / 2 - dd.cy; method = 'limbe'; } catch (e) { method = 'aucun'; } }
+        else if (index > 0) { const r = Sol.registerSolar(T.ref, img); dx = r.dx + (T.W - img.w) / 2; dy = r.dy + (T.H - img.h) / 2; method = r.method; }
+      } else { dx = (T.W - img.w) / 2; dy = (T.H - img.h) / 2; }
+      let fr = Img.warp(img, [1, 0, dx, 0, 1, dy], { w: T.W, h: T.H, method: 'bicubique', fill: 0 });
+      const w = Math.round(T.W * T.k) & ~1, h = Math.round(T.H * T.k) & ~1;
+      if (w !== fr.w || h !== fr.h) fr = Img.resize(fr, w, h);
+      if (T.stretch === 'auto') { if (!T.params) T.params = fr.c === 1 ? [S.autoParams(fr.ch[0])] : fr.ch.map(a => S.autoParams(a)); fr = Img.map(fr, (v, c) => S.applyParams(v, T.params[Math.min(c, T.params.length - 1)])); }
+      const t = timeOf(img, it.name, it.doc ? getDoc(it.doc).time : null);
+      return { rgba: Img.toRGBA8(Img.clampInPlace(fr)), w, h, time: t ? t.toISOString() : null, name: it.name, method };
+    },
+    /* ---------- traitement par lots (vidéos solaires ou planétaires) ---------- */
+    async batch({ paths, stack = {}, ops = [], outDir, format = 'png16', naming = 'date', resume = true, raw = false, center = false, cropSize = 0 }) {
+      cancelFlag = false;
+      const done = [], failed = [], skipped = [];
+      const ext = { fits: '.fits', xisf: '.xisf', tiff16: '.tif', tiff32: '.tif', png16: '.png', png8: '.png', jpeg: '.jpg' }[format] || '.png';
+      fs.mkdirSync(outDir, { recursive: true });
+      for (let i = 0; i < paths.length; i++) {
+        if (cancelFlag) { log('Lot annulé'); break; }
+        const p = paths[i], stem = path.basename(p).replace(/\.[^.]+$/, '');
+        post({ type: 'progress', job: 'lot', d: i, t: paths.length, label: `Lot ${i + 1}/${paths.length} : ${stem}` });
+        const marker = path.join(outDir, '.' + stem + '.fait');
+        if (resume && fs.existsSync(marker)) { skipped.push(p); continue; }
+        try {
+          const o = Object.assign({}, stack, { convert });
+          const r = /\.(ser|avi|mp4|mov|m4v|mkv|webm)$/i.test(p) ? await Planet.run([p], o, { progress: () => {}, log: () => {}, cancelled }) : { image: await IO.load(p), time: null };
+          const t = r.time || timeOf(r.image, path.basename(p));
+          const name = naming === 'date' && t ? `${t.toISOString().slice(0, 10).replace(/-/g, '')}_${t.toISOString().slice(11, 16).replace(':', '')}` : String(i + 1).padStart(4, '0') + '_' + stem;
+          if (raw) await IO.save(path.join(outDir, name + '_raw.tif'), r.image, { format: 'tiff32' });
+          const proc = await replay(r.image, ops, { date: t ? t.toISOString() : null });
+          let out = proc.img;
+          if (center || cropSize) { try { const disc = Sol.limbFit(out), c = Sol.cropDisc(out, disc, { size: cropSize || Math.round(disc.r * 2.3) }); out = c.image; } catch (e) { log(`${stem} : limbe non trouvé, image non recentrée`); } }
+          let target = path.join(outDir, name + ext), n = 2; while (fs.existsSync(target)) target = path.join(outDir, `${name}_${n++}${ext}`);
+          await IO.save(target, out, { format, header: (out.meta && out.meta.header) || {} });
+          fs.writeFileSync(marker, new Date().toISOString());
+          done.push(target); log(`Lot : ${path.basename(target)}`);
+        } catch (e) { if (/annulé/.test(e.message)) break; failed.push({ path: p, error: e.message }); log(`Lot : échec pour ${stem} — ${e.message}`); }
+      }
+      post({ type: 'progress', job: 'lot', d: paths.length, t: paths.length, label: 'Lot terminé' });
+      return { done, failed, skipped };
+    },
     /* ---------- dérotation ---------- */
     derotItems: async ({ docs: ids = [], paths = [] }) => {
       const out = [];

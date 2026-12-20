@@ -30,6 +30,12 @@ worker.onmessage = (e) => {
   const m = e.data;
   if (m && m.type === 'boot') { bootResolve(); return; }
   if (m && m.id != null && calls.has(m.id)) { const c = calls.get(m.id); calls.delete(m.id); m.ok ? c.resolve(m.result) : c.reject(new Error(m.error)); return; }
+  if (m && m.type === 'net') {   // téléchargement demandé par le moteur (rapports NOAA)
+    const get = NATIVE ? CapacitorHttp.get({ url: m.url, responseType: 'text' }).then(r => { if (r.status !== 200) throw new Error('HTTP ' + r.status); return String(r.data); })
+      : fetch(m.url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+    get.then(text => worker.postMessage({ type: 'netResult', nid: m.nid, text }), e => worker.postMessage({ type: 'netResult', nid: m.nid, error: e.message }));
+    return;
+  }
   if (m && m.type === 'log') log(m.text);
   emit('engine-event', m);
 };
@@ -97,7 +103,7 @@ window.af = {
   ready: async () => { log(`AstroForge ${VERSION} prêt (Android)`); checkLaunch(); return true; },
   pending: async () => [],
   open: async (o = {}) => {
-    const accept = o.kind === 'csv' ? '.csv,.txt,text/*' : o.kind === 'js' ? '.js,text/*' : o.kind === 'zip' ? '.zip' : '*/*';
+    const accept = o.kind === 'csv' ? '.csv,.txt,text/*' : o.kind === 'js' ? '.js,text/*' : o.kind === 'zip' ? '.zip' : o.kind === 'srs' ? '.txt,text/*' : '*/*';
     const files = await pick({ multi: o.multi || o.folder, accept });
     if (!files.length) return null;
     const paths = await send({ type: 'import', files });
@@ -109,6 +115,7 @@ window.af = {
   readBytes: (p) => send({ type: 'export', path: p }),
   readText: (p) => send({ type: 'readText', path: p }),
   writeText: async (p, t) => { await send({ type: 'writeFile', path: p, data: t }); await exportFile(p); return true; },
+  writeBytes: async (p, b) => { await send({ type: 'writeFile', path: p, data: b }); await exportFile(p); return true; },
   exists: async () => true,
   openPath: async () => { emit('engine-event', { type: 'log', text: 'Fichiers enregistrés dans Documents/AstroForge' }); return ''; },
   showItem: async (p) => { await exportFile(p, { share: true }); return true; },

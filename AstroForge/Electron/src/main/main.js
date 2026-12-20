@@ -122,6 +122,11 @@ async function onEngineMessage(m) {
 /* décodage / encodage par Electron (JPEG, BMP, WebP, GIF) — échange en BGRA */
 let videoCancel = false;
 async function external(kind, p) {
+  if (kind === 'fetchText') {
+    const r = await net.fetch(p.url, { headers: { 'User-Agent': 'AstroForge' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status} (${p.url.replace(/^https:\/\/([^/]+).*/, '$1')})`);
+    return await r.text();
+  }
   if (kind === 'video') {
     videoCancel = false;
     return Video.convertToSer(p.path, p.out, { log, isCancelled: () => videoCancel,
@@ -210,7 +215,9 @@ h('dlg:open', async (o = {}) => {
   const filters = o.kind === 'video' ? [{ name: 'Vidéos (SER, AVI, MP4, MOV) ou images', extensions: ['ser', 'avi', 'mp4', 'mov', 'm4v', 'fits', 'fit', 'tif', 'tiff', 'png', 'jpg', ...RAW_EXT] }, { name: 'Tous', extensions: ['*'] }]
     : o.kind === 'csv' ? [{ name: 'CSV', extensions: ['csv', 'txt', 'tsv'] }]
     : o.kind === 'zip' ? [{ name: 'Zip', extensions: ['zip'] }]
-    : o.kind === 'js' ? [{ name: 'Script JavaScript', extensions: ['js'] }] : IMG_FILTERS;
+    : o.kind === 'js' ? [{ name: 'Script JavaScript', extensions: ['js'] }]
+    : o.kind === 'session' ? [{ name: 'Session AstroForge', extensions: ['afsession'] }]
+    : o.kind === 'srs' ? [{ name: 'Rapport NOAA (SRS)', extensions: ['txt'] }] : IMG_FILTERS;
   const d = await dialog.showOpenDialog(win, { title: o.title || 'Ouvrir', defaultPath: CONFIG.lastDir || undefined, filters,
     properties: o.folder ? ['openDirectory'] : (o.multi ? ['openFile', 'multiSelections'] : ['openFile']) });
   if (d.canceled || !d.filePaths.length) return null;
@@ -226,6 +233,7 @@ h('dlg:save', async (o = {}) => {
 });
 h('fs:readText', (p) => fs.readFileSync(p, 'utf8'));
 h('fs:writeText', (p, t) => { fs.writeFileSync(p, t); return true; });
+h('fs:writeBytes', (p, b) => { fs.writeFileSync(p, Buffer.from(b)); return true; });
 h('fs:exists', (p) => fs.existsSync(p));
 h('shell:open', (p) => shell.openPath(p));
 h('shell:show', (p) => { shell.showItemInFolder(p); return true; });

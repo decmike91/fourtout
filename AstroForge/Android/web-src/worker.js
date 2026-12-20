@@ -75,6 +75,10 @@ async function convertVideo({ path: file, out }) {
   finally { try { dec.close(); } catch (x) { /* ignoré */ } src.close(); }
 }
 
+/* téléchargements : faits par la page (requêtes natives d'Android, sans restriction CORS) */
+const netPending = new Map(); let netId = 1;
+function netText(url) { const id = netId++; return new Promise((resolve, reject) => { netPending.set(id, { resolve, reject }); post({ type: 'net', nid: id, url }); }); }
+
 /* ---------- carte graphique dans le worker : port local vers le cœur WebGPU ---------- */
 function localGpuPort() {
   const listeners = [];
@@ -99,7 +103,8 @@ async function initGpu(enabled) {
 /* ---------- moteur ---------- */
 const engine = createEngine((m) => {
   if (m && m.type === 'request') {
-    const job = m.kind === 'decode' ? decodeImage(m.payload.path) : m.kind === 'encode' ? encodeImage(m.payload) : m.kind === 'video' ? convertVideo(m.payload) : Promise.reject(new Error('requête inconnue'));
+    const job = m.kind === 'decode' ? decodeImage(m.payload.path) : m.kind === 'encode' ? encodeImage(m.payload) : m.kind === 'video' ? convertVideo(m.payload)
+      : m.kind === 'fetchText' ? netText(m.payload.url) : Promise.reject(new Error('requête inconnue'));
     job.then((result) => engine.handle({ type: 'response', rid: m.rid, result }), (e) => engine.handle({ type: 'response', rid: m.rid, error: e.message }));
     return;
   }
@@ -117,6 +122,7 @@ const ready = (async () => {
 self.onmessage = async (e) => {
   const m = e.data || {};
   try {
+    if (m.type === 'netResult') { const p = netPending.get(m.nid); if (p) { netPending.delete(m.nid); m.error ? p.reject(new Error(m.error)) : p.resolve(m.text); } return; }
     if (m.type === 'import') {             // fichiers choisis par l'utilisateur
       await ready;
       const dir = '/import/' + (++importN);

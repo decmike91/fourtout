@@ -74,6 +74,18 @@ function modal(title, body, buttons = []) {
   $('#modal').hidden = false;
 }
 function closeModal() { $('#modal').hidden = true; }
+/* saisie d'un texte (Electron n'a pas window.prompt) */
+function askText(title, value = '') {
+  return new Promise((resolve) => {
+    const inp = el('input', { value, style: 'width:100%' });
+    let done = false;
+    modal(title, el('div', {}, inp), [{ label: 'OK', primary: true, click: () => { done = true; resolve(inp.value.trim() || null); } }]);
+    setTimeout(() => inp.focus(), 50);
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { done = true; closeModal(); resolve(inp.value.trim() || null); } });
+    const obs = new MutationObserver(() => { if ($('#modal').hidden) { obs.disconnect(); if (!done) resolve(null); } });
+    obs.observe($('#modal'), { attributes: true });
+  });
+}
 
 /* tableau triable : cols = [{ key, label, d (décimales) | fn }] */
 function table(cols, rows, { rowClass } = {}) {

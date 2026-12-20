@@ -12,6 +12,7 @@ function upsertDoc(info) {
   if (i >= 0) State.docs[i] = info; else State.docs.push(info);
   renderDocs();
   Planet.refreshGifDocs();
+  if (typeof SolarUI !== 'undefined') SolarUI.fillDocLists();
 }
 function renderDocs() {
   const box = $('#docs'); box.innerHTML = '';
@@ -31,6 +32,7 @@ function select(id, keepView = false) {
   Finish.stopPreview();
   Viewer.show(State.cur, keepView);
   renderDocs(); renderInfo(); histogram();
+  if (typeof SolarUI !== 'undefined') SolarUI.onDoc();
 }
 /* image modifiée (filtre, géométrie, annuler…) */
 function changed(info) {
@@ -40,6 +42,7 @@ function changed(info) {
   State.cur = info;
   Viewer.show(info, keep);
   renderDocs(); renderInfo(); histogram();
+  if (typeof SolarUI !== 'undefined') SolarUI.onDoc();
 }
 function added(info) { if (!info) return; upsertDoc(info); select(info.id); logLine(`${info.name} — ${info.w}×${info.h}${info.c === 3 ? ' RVB' : ''}`); }
 
@@ -111,6 +114,7 @@ function switchTab(t) {
   for (const p of $$('.panneau')) p.classList.toggle('actif', p.id === 'p-' + t);
   for (const p of $$('.plein')) p.classList.toggle('actif', p.id === 'p-' + t);
   if (t !== 'finish') Finish.stopPreview(); else Finish.resume();
+  if (t === 'solar') SolarUI.activate(); else SolarUI.deactivate();
   if (t === 'update') Update.render();
 }
 
@@ -197,7 +201,28 @@ const Planet = (() => {
       o.name = el('div', { class: 'doux' }, '—'),
       o.canvas = el('canvas', { class: 'cadre-video', width: 340, height: 240 }),
       el('div', { class: 'ligne' }, el('span', {}, T('Image')), o.slider = el('input', { type: 'range', min: 0, max: 0, value: 0, oninput: frame }), o.idx = el('span', { class: 'doux' }, '')));
+    // qualité : graphique (ordre des images), exclusion d'une plage par glisser, lecture d'une image par clic
+    o.excl = new Set(); o.qrows = null;
+    o.qcanvas = el('canvas', { class: 'cadre-video', width: 340, height: 120, style: 'cursor:crosshair;touch-action:none;margin-top:6px' });
+    const qual = el('div', { class: 'carte' }, el('h3', {}, T('Qualité des images')),
+      el('div', { class: 'ligne' }, el('button', { onclick: analyzeQuality }, T('Analyser la qualité')), el('button', { class: 'mini', onclick: () => { o.excl.clear(); drawQuality(); } }, T('Tout réinclure')),
+        el('button', { class: 'mini', onclick: exportFrame }, T('Exporter l\'image affichée…'))),
+      o.qcanvas, o.qinfo = el('div', { class: 'doux' }, LANG === 'en' ? 'Drag on the graph to exclude (or re-include) a range of frames, e.g. a cloud; click a bar to view that frame.' : "Glissez sur le graphique pour exclure (ou réinclure) une plage d'images, par exemple un nuage ; un clic affiche l'image."));
+    let qdrag = null;
+    const qIndex = (ev) => { const r = o.qcanvas.getBoundingClientRect(); return Math.max(0, Math.min(count - 1, Math.floor((ev.clientX - r.left) / r.width * count))); };
+    o.qcanvas.addEventListener('pointerdown', (ev) => { if (!o.qrows) return; o.qcanvas.setPointerCapture(ev.pointerId); qdrag = { a: qIndex(ev), b: qIndex(ev) }; drawQuality(qdrag); });
+    o.qcanvas.addEventListener('pointermove', (ev) => { if (qdrag) { qdrag.b = qIndex(ev); drawQuality(qdrag); } });
+    o.qcanvas.addEventListener('pointerup', () => {
+      if (!qdrag) return; const a = Math.min(qdrag.a, qdrag.b), b = Math.max(qdrag.a, qdrag.b); qdrag = null;
+      if (a === b) { o.slider.value = a; frame(); drawQuality(); return; }
+      const allOut = Array.from({ length: b - a + 1 }, (_, i) => a + i).every(i => o.excl.has(i));
+      for (let i = a; i <= b; i++) allOut ? o.excl.delete(i) : o.excl.add(i);
+      drawQuality();
+    });
     const opts = el('div', { class: 'carte' }, el('h3', {}, T('Empilement')),
+      field('Sujet', o.target = dropdown(OPTS.targets.map(t => [t, t]), OPTS.targets[0])),
+      field('Taille du résultat', o.sizeMode = dropdown(OPTS.sizeModes.map(t => [t, t]), OPTS.sizeModes[0])),
+      o.up2 = check('Haute résolution ×2 (images agrandies avant alignement)', false),
       field('Matrice de Bayer', o.bayer = dropdown(OPTS.bayer.map(b => [b, b === 'auto' ? (LANG === 'en' ? 'automatic' : 'automatique') : b]), 'auto')),
       field('Images retenues (%)', o.keep = number(25, { min: 1, max: 100, step: 1 })),
       field('Alignement', o.align = dropdown(OPTS.planetAlign, OPTS.planetAlign[1])),
@@ -239,7 +264,7 @@ const Planet = (() => {
       field('Résultat', o.drMode = dropdown([['Moyenne', T('Empilement')], ['Séparées', T('Images séparées')]], 'Moyenne')),
       o.drMirror = check('Images en miroir (est à droite)', false),
       el('div', { class: 'ligne' }, el('button', { class: 'principal', onclick: derotRun }, T('Dérotater'))));
-    P.append(src, opts, after, der, gif);
+    P.append(src, qual, opts, after, der, gif);
     refreshGifDocs();
   }
   function refreshGifDocs() {
@@ -280,7 +305,8 @@ const Planet = (() => {
     if (!p) return;
     const r = await job(T('Ouvrir'), () => E('videoOpen', { paths: p, bayer: o.bayer ? o.bayer.value : 'auto' }));
     if (!r) return;
-    paths = p; count = r.count;
+    paths = p; count = r.count; o.qrows = null; o.excl.clear(); drawQuality();
+    if (/\.(ser|avi|mp4|mov)$/i.test(p[0]) && /sun|sol|soleil|ha|halpha|cak/i.test(base(p[0]))) o.target.value = OPTS.targets[1];
     o.name.textContent = `${base(r.name)} — ${r.count} ${LANG === 'en' ? 'frames' : 'images'}, ${r.w}×${r.h}${r.c === 3 ? ' RVB' : ''}`;
     o.slider.max = r.count - 1; o.slider.value = 0; frame();
   }
@@ -290,7 +316,8 @@ const Planet = (() => {
     if (fBusy) { fNext = true; return; }
     fBusy = true;
     try {
-      const i = Number(o.slider.value); o.idx.textContent = `${i + 1} / ${count}`;
+      const i = Number(o.slider.value); o.idx.textContent = `${i + 1} / ${count}${o.excl && o.excl.has(i) ? (LANG === 'en' ? ' (excluded)' : ' (exclue)') : ''}`;
+      if (o.qrows) drawQuality();
       const r = await E('videoFrame', { index: i, maxW: 680, maxH: 480 });
       o.canvas.width = r.w; o.canvas.height = r.h;
       o.canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(r.rgba), r.w, r.h), 0, 0);
@@ -299,13 +326,46 @@ const Planet = (() => {
   }
   async function run() {
     if (!paths) { toast(LANG === 'en' ? 'Open a video first.' : "Ouvrez d'abord une vidéo."); return; }
-    const opts = { keepPercent: Number(o.keep.value), align: o.align.value, apSize: Number(o.ap.value), method: o.method.value, bayer: o.bayer.value, size: Number(o.size.value) || undefined,
-      derotate: o.drPlanet.value !== 'Aucune' ? { planet: o.drPlanet.value, P: 'auto', De: Number(o.drDe ? o.drDe.value : 0) } : null };
+    const opts = getOpts();
     const r = await job(T('Empiler la vidéo'), () => E('planetary', { paths, opts }), { cancel: true });
     paths = null; o.name.textContent = '—'; o.canvas.getContext('2d').clearRect(0, 0, o.canvas.width, o.canvas.height);
     if (!r) return;
     added(r.doc);
     if (r.time) logLine(`${LANG === 'en' ? 'Mid-capture time' : 'Instant médian'} : ${new Date(r.time).toISOString()}`);
+  }
+  function getOpts() {
+    return { keepPercent: Number(o.keep.value), align: o.align.value, apSize: Number(o.ap.value), method: o.method.value, bayer: o.bayer.value, size: Number(o.size.value) || undefined,
+      target: o.target.value, sizeMode: o.sizeMode.value, upscale: o.up2.input.checked ? 2 : 1, exclude: [...o.excl], useQuality: !!o.qrows,
+      derotate: o.drPlanet.value !== 'Aucune' ? { planet: o.drPlanet.value, P: 'auto', De: Number(o.drDe ? o.drDe.value : 0) } : null };
+  }
+  async function analyzeQuality() {
+    if (!paths) { toast(LANG === 'en' ? 'Open a video first.' : "Ouvrez d'abord une vidéo."); return; }
+    const rows = await job(T('Analyser la qualité'), () => E('videoQuality', { paths, bayer: o.bayer.value, target: o.target.value }), { cancel: true });
+    if (!rows) return; o.qrows = rows; o.excl.clear(); drawQuality();
+  }
+  function drawQuality(sel) {
+    const c = o.qcanvas, g = c.getContext('2d'), W = c.width = c.clientWidth * devicePixelRatio || 340, H = c.height = 120 * devicePixelRatio;
+    g.fillStyle = '#05070d'; g.fillRect(0, 0, W, H);
+    if (!o.qrows) return;
+    const n = o.qrows.length, keepN = Math.round((n - o.excl.size) * Number(o.keep.value) / 100);
+    const sorted = o.qrows.filter(r => !o.excl.has(r.index)).map(r => r.quality).sort((a, b) => b - a), cut = sorted[Math.max(0, keepN - 1)] || 0;
+    const bw = W / n;
+    for (const r of o.qrows) {
+      const x = r.index * bw, h = r.quality * (H - 6);
+      g.fillStyle = o.excl.has(r.index) ? '#5a2a2a' : r.quality >= cut ? '#f0a04b' : '#3b4a6b';
+      g.fillRect(x, H - h, Math.max(1, bw - (bw > 3 ? 1 : 0)), h);
+    }
+    g.strokeStyle = '#ffbf73'; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(0, H - cut * (H - 6)); g.lineTo(W, H - cut * (H - 6)); g.stroke(); g.setLineDash([]);
+    if (sel) { g.fillStyle = 'rgba(255,123,123,.25)'; const a = Math.min(sel.a, sel.b), b = Math.max(sel.a, sel.b); g.fillRect(a * bw, 0, (b - a + 1) * bw, H); }
+    const cur = Number(o.slider.value); g.strokeStyle = '#7fd1ff'; g.beginPath(); g.moveTo((cur + 0.5) * bw, 0); g.lineTo((cur + 0.5) * bw, H); g.stroke();
+    o.qinfo.textContent = `${n} ${LANG === 'en' ? 'frames' : 'images'} — ${o.excl.size} ${LANG === 'en' ? 'excluded' : 'exclues'} — ${keepN} ${LANG === 'en' ? 'kept (orange)' : 'retenues (orange)'}`;
+  }
+  async function exportFrame() {
+    if (!paths) return;
+    const i = Number(o.slider.value), p = await af.saveAs({ name: `image_${String(i + 1).padStart(5, '0')}.tif`, filters: [{ name: 'TIFF 16 bits', extensions: ['tif'] }, { name: 'PNG 16 bits', extensions: ['png'] }] });
+    if (!p) return;
+    const r = await job(T('Exporter'), () => E('videoFrameExport', { index: i, path: p, format: /\.png$/i.test(p) ? 'png16' : 'tiff16' }));
+    if (r && af.afterSave) await af.afterSave(p);
   }
   async function winjupos() {
     if (!needDoc()) return;
@@ -322,7 +382,7 @@ const Planet = (() => {
     const r = await job(T('Animation GIF'), () => E('animation', { docs: ids, paths: files, delay: Number(o.delay.value), maxSize: Number(o.gsize.value), out }));
     if (r) { logLine(`GIF : ${r.frames} images ${r.w}×${r.h} → ${out}`); if (af.afterSave) await af.afterSave(out); af.showItem(out); }
   }
-  return { build, openVideo, refreshGifDocs };
+  return { build, openVideo, refreshGifDocs, getOpts, drawQuality: () => drawQuality() };
 })();
 
 /* ======================= FINITION ======================= */
@@ -335,7 +395,11 @@ const Finish = (() => {
     const groups = {};
     for (const f of FILTERS.filters) { if (!groups[f.group]) { groups[f.group] = el('optgroup', { label: f.group }); sel.append(groups[f.group]); } groups[f.group].append(el('option', { value: f.id }, f.label)); }
     o.sel = sel;
-    const fcard = el('div', { class: 'carte' }, el('h3', {}, T('Filtres')), sel, o.params = el('div', { style: 'margin-top:6px' }),
+    o.presets = el('select', { onchange: () => { const pr = ((CONFIG.presets || {})[cur.id] || {})[o.presets.value]; if (pr) applyParams(pr); } });
+    const presetRow = el('div', { class: 'ligne petit' }, el('span', { class: 'doux' }, T('Préréglages')), o.presets,
+      el('button', { class: 'mini', onclick: async () => { const n = await askText(T('Nom du préréglage'), cur.label); if (!n) return; const all = Object.assign({}, CONFIG.presets || {}); all[cur.id] = Object.assign({}, all[cur.id] || {}, { [n]: Object.assign({}, params) }); CONFIG = await af.setConfig({ presets: all }); fillPresets(n); } }, T('Enregistrer')),
+      el('button', { class: 'mini', onclick: async () => { const n = o.presets.value; if (!n) return; const all = Object.assign({}, CONFIG.presets || {}); if (all[cur.id]) { delete all[cur.id][n]; CONFIG = await af.setConfig({ presets: all }); } fillPresets(); } }, T('Supprimer')));
+    const fcard = el('div', { class: 'carte' }, el('h3', {}, T('Filtres')), sel, presetRow, o.params = el('div', { style: 'margin-top:6px' }),
       el('div', { class: 'ligne' }, o.live = check('Aperçu en direct', true, v => { live = v; v ? preview() : stopPreview(); }), el('span', { class: 'flex' }),
         el('button', { onclick: () => choose(cur.id) }, T('Valeurs par défaut')), el('button', { class: 'principal', onclick: apply }, T('Appliquer'))));
     const mcard = el('details', { class: 'carte' }, el('summary', {}, T('Masque')),
@@ -362,8 +426,20 @@ const Finish = (() => {
     P.append(fcard, mcard, geo, misc, exp);
     choose(FILTERS.filters[0].id);
   }
+  function fillPresets(selected) {
+    const names = Object.keys(((CONFIG.presets || {})[cur.id]) || {});
+    o.presets.innerHTML = ''; o.presets.append(el('option', { value: '' }, names.length ? '—' : (LANG === 'en' ? '(none)' : '(aucun)')));
+    for (const n of names) o.presets.append(el('option', { value: n }, n));
+    o.presets.value = selected || '';
+  }
+  function applyParams(pr) {
+    for (const [k, v] of Object.entries(pr)) { params[k] = v; if (sliders[k]) sliders[k].setValue(v); }
+    const sels = $$('select', o.params); cur.params.filter(p => p[6] === -1).forEach((p, i) => { if (sels[i] && pr[p[0]] != null) sels[i].value = pr[p[0]]; });
+    preview();
+  }
   function choose(id) {
     cur = FILTERS.filters.find(f => f.id === id); o.sel.value = id;
+    if (o.presets) setTimeout(() => fillPresets(), 0);
     params = {}; sliders = {}; o.params.innerHTML = '';
     for (const p of cur.params) {
       const [key, label, , , , def, dec] = p;
@@ -724,6 +800,11 @@ function buildHelp() {
 <li>« Empiler » : masters, calibration (dark optimisé, correction cosmétique), dématriçage, alignement sur les étoiles (triangles, rotation et miroir compris) ou par corrélation de phase, normalisation, pondération et rejet (sigma-clipping, winsorisé, etc.), ou drizzle. La meilleure image sert de référence.</li>
 <li>Le résultat s'ouvre comme une nouvelle image (en-tête : NCOMBINE, pose totale, dates…). Passez ensuite à la Finition.</li></ol>
 <h3>Planétaire</h3><p>Ouvrez une vidéo SER, AVI (non compressée, MJPEG, H.264) ou MP4/MOV (décodée par Electron puis convertie en SER), ou une série d'images, réglez le pourcentage d'images retenues (classées par netteté), l'alignement global ou multipoint (points d'alignement locaux contre la turbulence), puis « Empiler la vidéo ». Option « Dérotation des trames » pour les longues captures. Ensuite : ondelettes (Finition), alignement R/V/B, enregistrement au nom WinJUPOS (AAAA-MM-JJ-HHMM_D-Obs-Filtre), dérotation d'images (plusieurs empilements ramenés au même instant, ou couches R, V, B avant composition) et animation GIF.</p>
+<h3>Solaire</h3><ul><li>Empilez la vidéo dans l'onglet Planétaire avec le sujet « Soleil ou Lune (champ entier) » : analyse de la qualité avec graphique (glisser pour exclure un passage nuageux), points d'alignement multiples, haute résolution ×2, taille « Agrandir » (rien de perdu si le Soleil dérive) ou « Recadrer ».</li>
+<li>Onglet Solaire : détection du limbe (même un simple arc de bord), date UT et éphémérides (P, B0, L0, rotation de Carrington), orientation (nord céleste en haut, assistant automatique d'après les régions NOAA, image en miroir), redressement, recadrage carré sur le disque.</li>
+<li>Traitements (dans Finition) : ondelettes, déconvolution, gradient, aplatissement du limbe, tonalité, clarté, texture, protubérances, filaments, disque noir, HDR solaire et mappage de tons, palettes (Hα, Ca-K, lumière blanche, scientifiques, couleur personnalisée), préréglages. Composition disque + protubérances et fusion d'expositions dans l'onglet Solaire.</li>
+<li>Annotations : grille de Stonyhurst, régions NOAA du jour (rapports SRS depuis 1996, téléchargés ou ouverts depuis un fichier), nombre de Wolf, taches détectées, Terre à l'échelle, barre d'échelle, légende (date, observateur, lieu, instrument, conditions). Mesures en km, en Terres, en degrés héliographiques et en MSH (escorzo corrigé), hauteur des protubérances.</li>
+<li>Export annoté (×1 à ×4, avec ou sans annotations, couleur ou gris, nom AAAAMMJJ_HHMM), timelapse MP4, mosaïque solaire, traitement par lots avec une recette, sessions (.afsession) pour reprendre sans la vidéo.</li></ul>
 <h3>Finition</h3><p>Choisissez un filtre : l'aperçu en direct s'affiche sur la partie visible de l'image (zoomez pour juger à 100 %). « Appliquer » modifie l'image ; <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> annulent et rétablissent (12 niveaux). Un masque (luminance, étoiles, plage…) limite l'effet. Ordre conseillé : gradient → neutralisation du fond → étalonnage des couleurs → étirement → saturation, contraste, netteté, bruit.</p>
 <h3>Outils</h3><ul><li>Composition : palettes bande étroite (HOO, SHO…), RVB, LRGB ; les couches sont alignées sur les étoiles.</li><li>Mosaïque, comète (empilement sur le noyau), empilement en direct (surveillance d'un dossier).</li>
 <li>Astrométrie : centre approximatif (en-tête ou saisie), échelle (profil d'instrument), catalogue CSV ou téléchargement Gaia DR3 ; l'image résolue reçoit un WCS (enregistré dans le FITS) et peut être annotée avec OpenNGC.</li>
@@ -743,7 +824,7 @@ function buildHelp() {
 /* ======================= démarrage ======================= */
 function rebuild() {
   applyI18n();
-  Deep.build(); Planet.build(); Finish.build(); Tools.build(); Config.build(); buildHelp();
+  Deep.build(); Planet.build(); SolarUI.build(); Finish.build(); Tools.build(); Config.build(); buildHelp();
   if ($('#p-update').classList.contains('actif')) Update.render();
 }
 async function init() {

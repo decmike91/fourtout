@@ -55,13 +55,23 @@ async function run({ log = () => {} } = {}) {
       ok(bj.w === 320 && bj.h === 240, 'JPEG (encodage et décodage)');
     } catch (e) { ok(false, 'JPEG : ' + e.message); }
     let nf = 0;
+    const sun = Img.create(96, 72, 1); for (let y = 0; y < 72; y++) for (let x = 0; x < 96; x++) { const d = Math.hypot(x - 48, y - 36); sun.ch[0][y * 96 + x] = d < 28 ? 0.3 + 0.5 * Math.sqrt(1 - (d / 28) ** 2) : 0.02; }
     for (const f of Fin.FILTERS) {
-      try { const o = Fin.apply(f.id, Img.toColor(Img.resize(res.image, 96, 72)), Fin.defaults(f.id)); if (o && o.w === 96) nf++; else ok(false, 'filtre ' + f.id); }
+      try { const src = f.group === 'Solaire' ? sun : Img.toColor(Img.resize(res.image, 96, 72)); const o = Fin.apply(f.id, src, Fin.defaults(f.id)); if (o && o.w === 96) nf++; else ok(false, 'filtre ' + f.id); }
       catch (e) { ok(false, `filtre ${f.id} : ${e.message}`); }
     }
     ok(nf === Fin.FILTERS.length, `${nf} filtres de finition exécutés`);
     const ngc = require('../core/astrometry').loadNgc();
     ok(ngc.length > 1000, `catalogue OpenNGC : ${ngc.length} objets`);
+    // Soleil : éphémérides (exemple de Meeus), limbe, rapport NOAA
+    {
+      const Sun = require('../core/sunephem'), Sol = require('../core/solar');
+      const e = Sun.ephemeris(new Date(Date.UTC(1992, 9, 13)));
+      const big = Img.create(300, 260, 1); for (let y = 0; y < 260; y++) for (let x = 0; x < 300; x++) { const d = Math.hypot(x - 151.3, y - 128.7); big.ch[0][y * 300 + x] = d < 100.4 ? 0.3 + 0.5 * Math.sqrt(1 - (d / 100.4) ** 2) : 0.02; }
+      const L = Sol.limbFit(big), srs = Sol.parseSRS('I.  Regions with Sunspots.  Locations Valid at 31/2400Z\nNmbr Location  Lo  Area  Z   LL   NN Mag Type\n3936 N13W09   146  0360 Fkc  16   20 Beta-Gamma-Delta\nIA. H-alpha Plages without Spots.');
+      ok(Math.abs(e.P - 26.27) < 0.03 && Math.abs(e.B0 - 5.99) < 0.03 && Math.abs(L.r - 100.4) < 0.6 && Math.abs(L.cx - 151.3) < 0.4 && srs.regions.length === 1 && srs.regions[0].nn === 20,
+        `Soleil : éphémérides P ${e.P.toFixed(2)}° B0 ${e.B0.toFixed(2)}°, limbe r ${L.r.toFixed(1)} px, rapport NOAA lu`);
+    }
     // RAW : DNG à matrice de Bayer décodé par LibRaw
     {
       const Raw = require('../core/raw'); const w = 64, h = 48, v = new Float32Array(w * h);
