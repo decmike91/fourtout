@@ -1,0 +1,25 @@
+<!-- titre: Limites et dépannage | mots: limites, dépannage, congés, chanfreins, STEP, FCStd, B-rep, problème, quarantaine, carte graphique, CNC Studio injoignable, aide blanche -->
+<h2>Limites de la version légère</h2>
+<ul>
+<li>Solides maillés (moteur Manifold) au lieu du noyau B-rep OpenCASCADE : pas de congés ni de chanfreins 3D.</li>
+<li>Pas d'import STEP, IGES ni FCStd.</li>
+<li>Pas de géométrie externe dans les esquisses ; une esquisse sur face est figée à sa création.</li>
+<li>Maillages : pas de textures, ni de glTF compressés ou à fichier .bin séparé.</li>
+</ul>
+<h2>Problèmes fréquents</h2>
+<h3>L'esquisse ne fait pas de volume</h3>
+<p>Le contour doit être <b>fermé</b> (extrémités coïncidentes) et ne pas se recouper. Les lignes de construction ne comptent pas.</p>
+<h3>Un booléen échoue</h3>
+<p>Vérifiez que les objets se touchent ; une esquisse ne se combine qu'avec une esquisse du même plan ; un maillage ouvert reçoit une épaisseur (réglable).</p>
+<h3>« CNC Studio injoignable »</h3>
+<ul>
+<li>CNC Studio est-il lancé (bouton <span class="ui">Lancer CNC Studio</span> sous Windows) et la réception active ?</li>
+<li>Navigateur et Android : code PIN obligatoire ; depuis le téléphone, adresse IP du PC et supervision active dans CNC Studio.</li>
+<li>Message de version : mettre CNC Studio à jour (2.1.2 pour le projet complet).</li>
+</ul>
+<h3>Windows : FreeCAD_Lite.exe disparaît</h3>
+<p>Quarantaine de l'antivirus : Norton → Sécurité → Historique → Quarantaine → <i>Restaurer et exclure ce fichier</i>, et excluez le dossier.</p>
+<h3>Affichage 3D lent ou noir</h3>
+<p>Sans carte graphique (bureau à distance, machine virtuelle), la 3D passe par le rendu logiciel : réduisez la taille de la fenêtre ou simplifiez les maillages.</p>
+<h3>Pages blanches dans cette aide</h3>
+<p>Clic droit sur le fichier .chm → <span class="ui">Propriétés</span> → <span class="ui">Débloquer</span> → OK.</p>

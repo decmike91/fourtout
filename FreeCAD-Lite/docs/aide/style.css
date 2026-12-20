@@ -1,0 +1,37 @@
+/* Aide .chm : lisible dans la visionneuse Windows (moteur IE 11) et dans un navigateur */
+body { margin: 0; font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; color: #1d2430; background: #fff; }
+.bandeau { background: #1f3b5a; color: #fff; padding: 6px 18px; font-size: 9pt; }
+.bandeau .appli { font-weight: bold; margin-right: 14px; }
+.bandeau .fil { color: #c9d7e8; }
+.page { padding: 4px 24px 18px 24px; max-width: 980px; }
+h1 { font-size: 17pt; color: #1f3b5a; border-bottom: 2px solid #2f7fd0; padding-bottom: 4px; margin: 14px 0 10px 0; }
+h2 { font-size: 13pt; color: #1f3b5a; margin: 20px 0 6px 0; }
+h3 { font-size: 11pt; color: #2b4f77; margin: 14px 0 4px 0; }
+p, li { line-height: 1.45; }
+ul, ol { margin-top: 4px; padding-left: 24px; }
+li { margin: 2px 0; }
+a { color: #1a62b4; }
+code, kbd, .cmd { font-family: Consolas, "Courier New", monospace; font-size: 9.5pt; background: #eef2f7; border: 1px solid #d8e0ea; border-radius: 3px; padding: 0 3px; }
+kbd { background: #f6f6f6; border-color: #bbb; box-shadow: 0 1px 0 #bbb; }
+pre { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #f3f6fa; border: 1px solid #d8e0ea; padding: 8px 10px; overflow: auto; }
+table { border-collapse: collapse; margin: 6px 0 10px 0; }
+th, td { border: 1px solid #ccd6e2; padding: 4px 8px; vertical-align: top; text-align: left; }
+th { background: #e8eff7; color: #1f3b5a; }
+.ui { font-weight: 600; color: #22446a; }
+.capture { margin: 8px 0 12px 0; }
+.capture img { max-width: 100%; border: 1px solid #b8c4d2; box-shadow: 2px 2px 6px rgba(0,0,0,.15); }
+.capture .legende { font-size: 8.5pt; color: #5a6575; margin-top: 3px; font-style: italic; }
+.capture.etroite img { max-width: 360px; }
+.note, .attention, .astuce { padding: 7px 10px 7px 12px; margin: 10px 0; border-left: 4px solid; }
+.note { background: #eef5fd; border-color: #2f7fd0; }
+.astuce { background: #eefaf1; border-color: #2e9d52; }
+.attention { background: #fff4e5; border-color: #e08a00; }
+.attention b:first-child, .note b:first-child, .astuce b:first-child { margin-right: 4px; }
+.etapes > li { margin-bottom: 8px; }
+.grille { width: 100%; }
+.grille td { width: 50%; }
+.nav { margin-top: 26px; padding-top: 8px; border-top: 1px solid #d8e0ea; overflow: hidden; }
+.nav .prec { float: left; } .nav .suiv { float: right; }
+.pied { font-size: 8pt; color: #7a8594; padding: 8px 24px 14px 24px; }
+.sommaire-local { background: #f5f8fb; border: 1px solid #dde5ee; padding: 6px 12px; margin: 8px 0 12px 0; }
+.sommaire-local li { margin: 1px 0; }

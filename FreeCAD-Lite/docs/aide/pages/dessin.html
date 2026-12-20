@@ -1,0 +1,28 @@
+<!-- titre: Dessin : dessin industriel 2D | mots: Dessin, Draft, AutoCAD, ligne de commande, calques, accrochage, ortho, grille, cotes, hachures, cartouche, DXF, SVG, coordonnées relatives -->
+<div class="capture"><img src="images/f04_dessin.png" alt=""><div class="legende">Éditeur de dessin : barre d'outils, calques, ligne de commande en bas.</div></div>
+<h2>Ouvrir un dessin</h2>
+<p>Atelier <i>Dessin (Draft)</i> : <span class="ui">Nouveau dessin</span>, <span class="ui">Éditer</span> (le dessin sélectionné), <span class="ui">Mise en plan</span> (d'un solide, voir <a href="mise_en_plan.html">Mise en plan</a>), <span class="ui">Importer DXF</span>, <span class="ui">Exporter DXF</span>. Un dessin est un objet du document, posé sur un plan (XY, XZ, YZ ou face), comme une esquisse.</p>
+<h2>Dans l'éditeur</h2>
+<ul>
+<li>Barre du haut : <span class="ui">Fermer</span>, annuler / rétablir, calque courant, <span class="ui">Calques…</span>, <span class="ui">Accrochage (F3)</span>, <span class="ui">Ortho (F8)</span>, <span class="ui">Grille (F7)</span>, <span class="ui">Tout voir</span>, <span class="ui">Fichier…</span> (cadre et cartouche, DXF, SVG).</li>
+<li>Outils : dessiner (ligne, polyligne, rectangle, cercle, arc, polygone, point, hachures, texte), annoter (cotes linéaire, alignée, rayon, diamètre, mesurer), modifier (déplacer, copier, rotation, échelle, miroir, décaler, ajuster, prolonger, raccord, chanfrein, réseau, décomposer, joindre, effacer).</li>
+<li><b>Ligne de commande</b> en bas : tapez une commande (<code>L</code>, <code>C</code>, <code>REC</code>…), Entrée ; Entrée seule répète la dernière. Liste complète : <a href="commandes_dessin.html">Commandes de l'atelier Dessin</a>.</li>
+</ul>
+<h2>Saisir des coordonnées</h2>
+<table>
+<tr><th>Saisie</th><th>Sens</th></tr>
+<tr><td><code>x,y</code></td><td>Point absolu</td></tr>
+<tr><td><code>@dx,dy</code></td><td>Point relatif au précédent</td></tr>
+<tr><td><code>@d&lt;angle</code></td><td>Distance et angle (degrés) depuis le précédent</td></tr>
+<tr><td><code>d</code></td><td>Distance seule dans la direction du curseur</td></tr>
+</table>
+<h2>Accrochages et aides</h2>
+<p>Extrémité, milieu, centre, quadrant, intersection, perpendiculaire, proche (<kbd>F3</kbd>) ; mode Ortho (<kbd>F8</kbd>) ; grille (<kbd>F7</kbd>). Les poignées des objets sélectionnés permettent de les étirer.</p>
+<h2>Calques</h2>
+<p>Chaque calque a une couleur, un type de ligne (continu, caché, axe), une épaisseur, et peut être caché ou verrouillé. Calques par défaut : Contours, Cachés, Axes, Cotes, Hachures, Textes, Cartouche.</p>
+<h2>Cadre, cartouche, échanges</h2>
+<ul>
+<li>Cadre et cartouche A4 à A1 (titre, dessinateur, matière, échelle).</li>
+<li><b>DXF</b> AutoCAD R12 en import et export ; export <b>SVG</b>.</li>
+<li>Les contours fermés d'un dessin s'extrudent ou se tournent comme une esquisse, et servent de source à l'<a href="usinage.html">atelier Usinage</a> et à l'<a href="cncstudio.html">envoi vers CNC Studio</a>.</li>
+</ul>

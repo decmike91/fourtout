@@ -1,0 +1,14 @@
+<!-- titre: Tutoriel 1 : modéliser une bride | mots: tutoriel, bride, Part Design, protrusion, cavité, répétition circulaire, esquisse sur face -->
+<p><b>Objectif</b> : une bride carrée de 50 × 50 × 8 avec un fût cylindrique percé et quatre trous de fixation. Le résultat ressemble à l'exemple livré (menu ☰ → <i>Exemple : bride</i>) : ouvrez-le pour comparer (ses cotes diffèrent un peu).</p>
+<div class="capture"><img src="images/f01_vue3d.png" alt=""><div class="legende">La bride terminée et son arborescence.</div></div>
+<ol class="etapes">
+<li><b>Nouveau document</b> (menu ☰), atelier <span class="ui">Part Design</span>, bouton <span class="ui">Corps</span>.</li>
+<li><b>Semelle</b> : <span class="ui">Esquisse</span> sur le plan XY. Outil <span class="ui">Rectangle</span> : tracez un rectangle autour de l'origine. Contraintes : <span class="ui">Symétrique</span> (deux coins opposés + l'origine), <span class="ui">Distance X</span> = 50 et <span class="ui">Distance Y</span> = 50. L'esquisse devient verte. <span class="ui">Fermer</span>.</li>
+<li><span class="ui">Protrusion</span> : dimension 8. Validez.</li>
+<li><b>Fût</b> : touchez la face du dessus de la semelle, <span class="ui">Esquisse</span> (sur la face). Cercle centré sur l'origine, <span class="ui">Diamètre</span> 26. <span class="ui">Fermer</span>, <span class="ui">Protrusion</span> 14.</li>
+<li><b>Alésage</b> : esquisse sur le dessus du fût, cercle Ø 14 centré ; <span class="ui">Cavité</span> → <i>À travers tout</i>.</li>
+<li><b>Trou de fixation</b> : esquisse sur le dessus de la semelle, cercle Ø 6 à 18 mm du centre en X et en Y (<span class="ui">Distance X</span>, <span class="ui">Distance Y</span> depuis l'origine) ; <span class="ui">Cavité</span> à travers tout.</li>
+<li><span class="ui">Rép. circulaire</span> : fonction = la dernière cavité, axe Z, angle 360, 4 occurrences.</li>
+<li>Enregistrez (<kbd>Ctrl</kbd>+<kbd>S</kbd>, <code>bride.fcl</code>) ; menu ☰ → <span class="ui">Exporter en STL</span> pour l'imprimer.</li>
+</ol>
+<div class="astuce"><b>Modifier après coup.</b> Sélectionnez la première protrusion et changez sa longueur dans Propriétés : toute la pièce se recalcule. Double appui (double-clic) sur une esquisse dans l'arborescence pour la rouvrir.</div>

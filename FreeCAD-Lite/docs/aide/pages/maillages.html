@@ -1,0 +1,27 @@
+<!-- titre: Maillages OBJ / GLB / glTF | mots: maillage, OBJ, GLB, glTF, importer, ouvrir, échelle, axe vertical, origine, simplification, maillage fermé, maillage ouvert, souder les sommets, couleurs, export -->
+<h2>Ouvrir ou importer</h2>
+<ul>
+<li>Menu ☰ → <span class="ui">Ouvrir…</span> : le fichier devient un nouveau document (le précédent reste récupérable par <i>Annuler</i>).</li>
+<li><span class="ui">Importer un maillage…</span> (menu ou bouton <span class="ui">Importer</span> de l'atelier Part) : ajouté au document courant.</li>
+<li>Un objet par pièce du fichier : <code>o</code> / <code>g</code> / <code>usemtl</code> en OBJ, nœuds et matériaux en glTF, avec leurs transformations et couleurs.</li>
+</ul>
+<h2>Propriétés d'un maillage</h2>
+<table>
+<tr><th>Propriété</th><th>Rôle</th></tr>
+<tr><td>Axe vertical du fichier</td><td>Y ou Z (les glTF ont Y vers le haut).</td></tr>
+<tr><td>Échelle</td><td>Les glTF sont en mètres : ×1000 par défaut, comme FreeCAD.</td></tr>
+<tr><td>Origine</td><td>Celle du fichier, centrée, ou posée sur le plan XY.</td></tr>
+<tr><td>Simplification (tolérance)</td><td>Allège les maillages très denses.</td></tr>
+<tr><td>Souder les sommets proches</td><td>Répare les coutures ouvertes pour obtenir un solide.</td></tr>
+<tr><td>Épaisseur si surface ouverte</td><td>Transforme une surface (pont, bordé) en solide.</td></tr>
+<tr><td>Placement, couleur</td><td>Position, rotation, étirement ; couleur reprise et réexportée en GLB.</td></tr>
+</table>
+<h2>Fermé ou ouvert ?</h2>
+<ul>
+<li>Un maillage <b>fermé</b> devient un <b>solide</b> : on peut le percer, le découper, l'assembler avec des primitives et des esquisses (booléens, symétrie).</li>
+<li>Un maillage <b>ouvert</b> se déplace, se met à l'échelle et se réexporte ; il entre aussi dans les booléens avec une fine épaisseur (voir <a href="booleens.html">Booléens</a>).</li>
+</ul>
+<h2>Exporter</h2>
+<p>Menu ☰ → <span class="ui">Exporter en GLB (glTF)</span> (glTF 2.0 validé, mètres, Y vers le haut), <span class="ui">Exporter en OBJ</span> (millimètres) ou <span class="ui">Exporter en STL</span> (impression 3D).</p>
+<div class="note"><b>Non pris en charge</b> : textures, glTF compressés (Draco, meshopt), <code>.gltf</code> avec fichier <code>.bin</code> séparé.</div>
+<p>Voir le tutoriel <a href="tuto_maillage.html">Percer un modèle GLB</a>.</p>

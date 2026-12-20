@@ -1,0 +1,22 @@
+<!-- titre: Usinage : FAO et G-code | mots: Usinage, CAM, FAO, contournage, poche, perçage, surfaçage, pattes de maintien, débourrage, simulation, G-code, fraise, profondeur de passe, avance, broche, machine -->
+<div class="capture"><img src="images/f05_usinage.png" alt=""><div class="legende">Trois opérations sur un dessin de plaque : poche, perçage, détourage avec pattes.</div></div>
+<h2>Créer une opération</h2>
+<p>Sélectionnez la <b>géométrie</b> (esquisse, dessin, forme 2D ou solide), puis <span class="ui">Contournage</span>, <span class="ui">Poche</span>, <span class="ui">Perçage</span> ou <span class="ui">Surfaçage</span>. Les boutons <span class="ui">Esquisse</span> et <span class="ui">Dessin</span> de l'atelier créent la géométrie à usiner. Le parcours s'affiche en 3D ; l'arborescence indique la durée estimée.</p>
+<table>
+<tr><th>Opération</th><th>Ce qu'elle fait</th></tr>
+<tr><td><b>Contournage</b></td><td>Côté <b>extérieur</b> (découpe de la pièce), <b>intérieur</b> (découpe d'un trou) ou <b>sur le trait</b> (gravure) ; en avalant ou en opposition ; pattes de maintien ; surépaisseur de finition.</td></tr>
+<tr><td><b>Poche</b></td><td>Anneaux concentriques autour des îlots, recouvrement réglable, surépaisseur.</td></tr>
+<tr><td><b>Perçage</b></td><td>Au centre des cercles trouvés ; débourrage (0 = d'un trait).</td></tr>
+<tr><td><b>Surfaçage</b></td><td>Balayage de l'emprise de la géométrie.</td></tr>
+</table>
+<h2>Paramètres (Propriétés)</h2>
+<p>Opération, géométrie, <b>outil (CNC Studio)</b>, côté, Ø de fraise, profondeur totale, profondeur de passe, haut du brut (décalage), hauteur de dégagement, recouvrement (part du Ø), surépaisseur, en avalant, pattes (nombre, largeur, hauteur), débourrage, avance, avance en plongée, vitesse de broche.</p>
+<p>Avec un solide comme source, Z0 est le dessus du solide (plus le décalage « haut du brut »).</p>
+<h2>Simuler et exporter</h2>
+<ul>
+<li><span class="ui">Simuler</span> : la fraise suit le parcours ; lecture, pause, curseur d'avancement, vitesse ×10 à ×1000, durée. Avec une <a href="cnc_machines.html">machine de CNC Studio</a>, la course apparaît (boîte verte, rouge en cas de dépassement) et les limites d'avance et de broche sont signalées.</li>
+<li><span class="ui">G-code</span> : programme <code>.nc</code> (G21/G90, M3/M5, pause M0 au changement d'outil, compatible GRBL et LinuxCNC) : aperçu, <span class="ui">Simuler</span>, <span class="ui">Vers CNC Studio…</span>, <span class="ui">Enregistrer (.nc)</span>.</li>
+<li><span class="ui">CNC Studio</span> : <a href="cncstudio.html">envoi du projet complet ou du G-code</a>.</li>
+</ul>
+<div class="capture"><img src="images/f06_simulation.png" alt=""><div class="legende">Simulation de la fraise sur le détourage.</div></div>
+<div class="attention"><b>Vérifiez toujours</b> un programme à vide avant d'usiner.</div>

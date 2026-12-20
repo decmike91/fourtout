@@ -1,0 +1,14 @@
+<!-- titre: Booléens (y compris surfaces et esquisses) | mots: booléen, union, soustraction, intersection, différence symétrique, surface ouverte, épaisseur, esquisses, forme 2D -->
+<table>
+<tr><th>Opération</th><th>Résultat</th></tr>
+<tr><td><b>Union</b></td><td>Additionne les volumes.</td></tr>
+<tr><td><b>Soustraire</b></td><td>Retire les outils de la base.</td></tr>
+<tr><td><b>Intersection</b></td><td>Garde la partie commune.</td></tr>
+<tr><td><b>Diff. sym.</b></td><td>Garde ce qui n'appartient qu'à un seul objet.</td></tr>
+</table>
+<h2>Mode d'emploi</h2>
+<p>Touchez la base, puis l'outil (ou <span class="ui">Multiple</span> pour plusieurs outils), puis l'opération. Dans les Propriétés du booléen : opération, base, outils, placement. Le résultat reste lié à ses sources.</p>
+<h2>Surfaces ouvertes</h2>
+<p>Les maillages non étanches (ponts, bordés…) reçoivent pour le calcul une fine épaisseur (<b>Épaisseur donnée aux surfaces ouvertes</b>, 1 mm par défaut). Une surface trop irrégulière est enveloppée par une coque calculée par champ de distance.</p>
+<h2>Esquisses</h2>
+<p>Des esquisses d'un <b>même plan</b> se combinent en 2D : le résultat est une <b>forme 2D</b> affichée remplie, que l'on extrude ou fait tourner. Les boutons sont aussi dans l'atelier Sketcher. Mélanger une esquisse et un volume est refusé avec un message clair.</p>

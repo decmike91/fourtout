@@ -1,0 +1,50 @@
+<!-- titre: Envoyer vers CNC Studio | mots: CNC Studio, envoyer, projet complet, G-code, profil de tour, contours, coupe, vu de dessus, dessin complet, calques, laser, fraiseuse, tour, PIN, adresse, 127.0.0.1, 8686, tester la liaison, lancer CNC Studio -->
+<p><b>CNC Studio</b> pilote le tour, la fraiseuse et le graveur laser de l'atelier. FreeCAD Lite lui envoie directement une pièce : elle est chargée dans le bon poste, prête à vérifier ; <b>rien ne part vers la machine</b> sans votre action dans CNC Studio.</p>
+<h2>Ouvrir la fenêtre d'envoi</h2>
+<ul>
+<li>Menu ☰ → <span class="ui">Envoyer vers CNC Studio…</span> (contenu selon la sélection) ;</li>
+<li>bouton <span class="ui">Vers CNC Studio</span> dans les propriétés d'un dessin ;</li>
+<li>bouton <span class="ui">CNC Studio</span> de l'atelier Usinage ; bouton <span class="ui">Vers CNC Studio…</span> de la fenêtre G-code.</li>
+</ul>
+<div class="capture"><img src="images/f07_envoi_cnc.png" alt=""><div class="legende">Fenêtre d'envoi : projet complet pour la fraiseuse, liaison vérifiée.</div></div>
+<h2>Les contenus possibles</h2>
+<table>
+<tr><th>Contenu</th><th>Proposé pour…</th><th>Poste de CNC Studio</th></tr>
+<tr><td><b>Projet complet pour la fraiseuse</b></td><td>Les opérations d'usinage du document (ou celles sélectionnées)</td><td>Fraiseuse : opérations <b>modifiables</b>, G-code régénéré par CNC Studio</td></tr>
+<tr><td><b>Programme G-code</b></td><td>Idem</td><td>Fraiseuse : programme figé</td></tr>
+<tr><td><b>Contours fermés du dessin</b> / <b>Contours</b> d'une esquisse ou forme 2D</td><td>Dessin, esquisse, forme 2D</td><td>Automatique, fraiseuse ou laser</td></tr>
+<tr><td><b>Dessin complet, couleurs des calques</b></td><td>Dessin</td><td>Laser (en général)</td></tr>
+<tr><td><b>Contour vu de dessus</b></td><td>Solide</td><td>Automatique</td></tr>
+<tr><td><b>Coupe horizontale à la hauteur Z</b></td><td>Solide</td><td>Automatique</td></tr>
+<tr><td><b>Profil de tour</b></td><td>Révolution, ou esquisse en demi-coupe qui touche l'axe V ou H</td><td>Tour</td></tr>
+</table>
+<h3>Réglages selon le contenu</h3>
+<ul>
+<li><b>Poste</b> : Automatique (laser ou fraiseuse selon le poste ouvert dans CNC Studio), Fraiseuse, Graveur laser, Tour.</li>
+<li><b>Couleur des contours</b> (laser) : noir = découpe, rouge = gravure, bleu.</li>
+<li><b>Calques envoyés</b> (dessin complet) : par défaut sans Axes, Cotes, Cachés, Hachures, Cartouche ni Textes ; les traits blancs ou très clairs partent en noir. Le nombre de textes et cotes non gravés est indiqué.</li>
+<li><b>Hauteur de coupe Z</b> (coupe d'un solide), entre le bas et le haut du solide.</li>
+<li><b>Axe de révolution</b> (V ou H) et <b>face avant de la pièce</b> (Z0 : en haut / à droite, ou en bas / à gauche) pour un profil de tour.</li>
+</ul>
+<div class="capture"><img src="images/f09_envoi_dessin_laser.png" alt=""><div class="legende">Dessin complet vers le laser : choix des calques.</div></div>
+<h2>Le projet complet</h2>
+<p>Chaque opération de FreeCAD Lite devient une opération de la fraiseuse de CNC Studio, avec ses contours, son outil (retrouvé dans la bibliothèque de CNC Studio), sa profondeur, ses passes, avances, vitesse, pattes et débourrage :</p>
+<table>
+<tr><th>FreeCAD Lite</th><th>CNC Studio</th></tr>
+<tr><td>Contournage extérieur</td><td>Contour extérieur décalé dehors (avec les pattes) + trous décalés dedans</td></tr>
+<tr><td>Contournage intérieur</td><td>L'inverse</td></tr>
+<tr><td>Contournage sur le trait</td><td>Contour sans compensation</td></tr>
+<tr><td>Poche</td><td>Poche avec îlots ; surépaisseur → passe de finition</td></tr>
+<tr><td>Perçage</td><td>Perçage des cercles du dessin (ou des trous trouvés sur le solide)</td></tr>
+<tr><td>Surfaçage</td><td>Surfaçage de l'emprise de la source</td></tr>
+</table>
+<p>Limites signalées à l'envoi : la surépaisseur d'un contournage n'est pas reprise ; un départ sous la surface est ramené à Z0 avec la profondeur recalculée. Il faut CNC Studio 2.1.2 ou plus.</p>
+<h2>Adresse et code</h2>
+<table>
+<tr><th>FreeCAD Lite</th><th>Adresse</th><th>Code PIN</th></tr>
+<tr><td>Windows, même PC</td><td><code>127.0.0.1:8686</code>, lue dans les réglages de CNC Studio</td><td>Inutile</td></tr>
+<tr><td>Navigateur, même PC</td><td><code>127.0.0.1:8686</code></td><td>Obligatoire</td></tr>
+<tr><td>Android</td><td>IP du PC, ex. <code>192.168.1.20:8686</code> (supervision active dans CNC Studio)</td><td>Obligatoire</td></tr>
+</table>
+<p><span class="ui">Tester la liaison</span> affiche « Connecté : CNC Studio <i>version</i> sur <i>poste</i> · réception active » ou la cause du problème. Sous Windows, <span class="ui">Lancer CNC Studio</span> le démarre s'il est fermé. Une version de CNC Studio trop ancienne est signalée.</p>
+<div class="note"><b>Navigateur.</b> Une page ouverte depuis un site en https ne peut pas joindre CNC Studio (http) : utilisez le fichier <code>FreeCAD-Lite.html</code> local, l'APK ou la version Windows.</div>

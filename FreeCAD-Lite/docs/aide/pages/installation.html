@@ -1,0 +1,25 @@
+<!-- titre: Installation et mise à jour | mots: installer, APK, Android, Windows, portable, navigateur, FreeCAD-Lite.html, antivirus, mise à jour, app.asar, raccourci -->
+<h2>Windows (version portable)</h2>
+<ol class="etapes">
+<li>Créez un dossier, par exemple <code>C:\Outils\FreeCAD_Lite</code>, et <b>excluez-le de l'antivirus avant d'y copier le zip</b> (Norton : Paramètres → Antivirus → Analyses et risques → Exclusions / Faibles risques → Ajouter des dossiers).</li>
+<li>Téléchargez <code>FreeCAD_Lite-&lt;version&gt;-windows-x64.zip</code> dans la release « FreeCAD Lite pour Windows » (tag <code>freecad-lite-win-v…</code>), décompressez-le sur place. Aucun droit administrateur nécessaire ; l'empreinte SHA-256 est publiée à côté.</li>
+<li>Lancez <code>FreeCAD_Lite\FreeCAD_Lite.exe</code> (SmartScreen : <i>Informations complémentaires → Exécuter quand même</i>), puis menu ☰ → <span class="ui">Créer un raccourci sur le Bureau</span>.</li>
+</ol>
+<p>Les données (réglages, journal, sauvegarde automatique) sont dans <code>FreeCAD_Lite_donnees</code> à côté du programme (ou dans le profil Windows si le dossier n'est pas modifiable). Menu ☰ → <span class="ui">Ouvrir le dossier des données</span>.</p>
+<div class="note"><b>Installer CNC Studio à côté</b> (par exemple <code>C:\Outils\CNC_Studio</code>) : FreeCAD Lite trouve alors tout seul ses machines et ses outils.</div>
+<h2>Android (7 ou plus)</h2>
+<ol>
+<li>Téléchargez <code>FreeCAD-Lite-&lt;version&gt;.apk</code> (release <code>freecad-lite-v…</code>) sur le téléphone, ouvrez-le, autorisez l'installation depuis cette source.</li>
+<li>Les mises à jour s'installent par-dessus (même signature) ; vos documents restent.</li>
+<li>FreeCAD Lite apparaît dans « Ouvrir avec » et « Partager » pour les fichiers <code>.fcl</code>, <code>.obj</code>, <code>.glb</code>.</li>
+</ol>
+<h2>Navigateur</h2>
+<p>Ouvrez le fichier <code>FreeCAD-Lite.html</code> (release Android ou dépôt) avec Chrome, Edge ou Firefox : application complète en un seul fichier, hors ligne.</p>
+<h2>Mise à jour sous Windows</h2>
+<p>Menu ☰ → <span class="ui">Mise à jour…</span> :</p>
+<ul>
+<li><span class="ui">Installer depuis un fichier .zip…</span> : <code>FreeCAD_Lite-x.y.z-mise-a-jour.zip</code> (ou le zip complet). L'empreinte <code>.sha256</code> posée à côté est vérifiée, ainsi que le contenu et la version du moteur.</li>
+<li><span class="ui">Rechercher une mise à jour</span> sur GitHub ou dans un <b>dossier réseau</b>, puis <span class="ui">Télécharger</span> ; la recherche peut aussi se faire au démarrage.</li>
+<li><span class="ui">Installer et redémarrer</span> : seul <code>resources\app.asar</code> est remplacé (l'ancien gardé en <code>app.asar.bak</code>). Si la nouvelle version ne démarre pas en 2 minutes, l'ancienne revient seule. <span class="ui">Revenir à la version précédente</span> le fait à la demande.</li>
+</ul>
+<p><code>FreeCAD_Lite.exe</code> est le programme Electron officiel non modifié, identique d'une version à l'autre : l'autorisation de l'antivirus reste valable.</p>

@@ -1,0 +1,20 @@
+<!-- titre: Sketcher : esquisses contraintes | mots: Sketcher, esquisse, ligne, polyligne, rectangle, cercle, arc, point, construction, contrainte, coïncidence, horizontale, verticale, parallèle, perpendiculaire, tangente, égalité, symétrie, blocage, distance, rayon, diamètre, angle, degrés de liberté, solveur -->
+<div class="capture"><img src="images/f02_esquisse.png" alt=""><div class="legende">Esquisse ouverte : outils de dessin et de contraintes en haut, cotes en rouge.</div></div>
+<h2>Dessiner</h2>
+<ul>
+<li><span class="ui">Ligne</span> (en continu, polyligne), <span class="ui">Rectangle</span>, <span class="ui">Cercle</span>, <span class="ui">Arc</span> (centre → départ → fin, dans le sens du glissé), <span class="ui">Point</span>.</li>
+<li><span class="ui">Construction</span> : bascule la géométrie choisie en lignes de construction (aides, non utilisées pour le volume).</li>
+<li><b>Accrochage</b> aux points existants, aux axes et à la grille ; <b>auto-contraintes</b> horizontale / verticale pendant le tracé.</li>
+<li>La silhouette de la pièce est affichée en fond dans le plan de l'esquisse.</li>
+</ul>
+<h2>Contraindre</h2>
+<p>Mode <span class="ui">Sélection</span> : touchez un ou plusieurs éléments (points, lignes, cercles), puis le bouton de contrainte :</p>
+<table>
+<tr><th>Géométriques</th><th>Cotes</th></tr>
+<tr><td>Coïncident, sur objet (point sur une courbe), horizontal, vertical, parallèle, perpendiculaire, tangent, égal, symétrique, bloquer</td><td>Distance, distance X, distance Y, rayon, diamètre, angle</td></tr>
+</table>
+<p>Le solveur (Levenberg-Marquardt) affiche les <b>degrés de liberté</b> restants ; l'esquisse passe au <b>vert</b> quand elle est entièrement contrainte. Une cote se modifie d'un double appui ; les points libres se déplacent au doigt ou à la souris.</p>
+<h2>Esquisses et booléens 2D</h2>
+<p>Les boutons <span class="ui">Union</span>, <span class="ui">Soustraire</span>, <span class="ui">Intersection</span>, <span class="ui">Diff. sym.</span> de l'atelier Sketcher combinent des esquisses d'un même plan en une forme 2D à extruder ou à faire tourner (voir <a href="booleens.html">Booléens</a>).</p>
+<div class="note"><b>Limite.</b> Pas de géométrie externe (arêtes de référence) ; une esquisse posée sur une face est figée à sa création.</div>
+<p>Voir le tutoriel <a href="tuto_esquisse.html">Contraindre une esquisse</a>.</p>

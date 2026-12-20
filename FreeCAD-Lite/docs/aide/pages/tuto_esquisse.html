@@ -1,0 +1,13 @@
+<!-- titre: Tutoriel 2 : contraindre une esquisse | mots: tutoriel, esquisse, contraintes, degrés de liberté, tangente, arc, entièrement contrainte -->
+<p><b>Objectif</b> : un profil en « oblong » (deux demi-cercles reliés par deux droites), entièrement contraint.</p>
+<ol class="etapes">
+<li>Atelier <span class="ui">Sketcher</span> (ou Part Design), <span class="ui">Nouvelle esquisse</span> sur XY.</li>
+<li><span class="ui">Ligne</span> : tracez une droite horizontale, puis une seconde en dessous ; l'auto-contrainte <i>horizontale</i> s'applique.</li>
+<li><span class="ui">Arc</span> : centre, puis départ sur l'extrémité droite de la ligne du haut (accrochage), fin sur l'extrémité droite de la ligne du bas. Même chose à gauche.</li>
+<li><span class="ui">Sélection</span>, puis pour chaque jonction arc/ligne : sélectionnez l'arc et la ligne, <span class="ui">Tangent</span>.</li>
+<li>Sélectionnez les deux arcs, <span class="ui">Égal</span> ; un arc, <span class="ui">Rayon</span> = 8.</li>
+<li>Sélectionnez les deux centres, <span class="ui">Distance X</span> = 40 ; un centre et le point d'origine, <span class="ui">Coïncident</span> (ou <span class="ui">Distance X / Y</span>) ; l'autre centre <span class="ui">Horizontal</span> par rapport au premier.</li>
+<li>Le compteur de degrés de liberté tombe à 0 et l'esquisse passe au <b>vert</b> : elle est entièrement contrainte.</li>
+<li>Double appui sur la cote 40 → 60 : le profil s'allonge en gardant toutes ses relations. <span class="ui">Fermer</span>.</li>
+</ol>
+<div class="note"><b>Message d'esquisse en conflit ?</b> Une contrainte en trop (redondante) ou contradictoire : annulez la dernière (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</div>

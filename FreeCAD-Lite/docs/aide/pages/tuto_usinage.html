@@ -1,0 +1,11 @@
+<!-- titre: Tutoriel 4 : usiner une plaque avec CNC Studio | mots: tutoriel, usinage, CNC Studio, projet complet, poche, perçage, contournage, pattes -->
+<p><b>Objectif</b> : une plaque de 80 × 50 avec deux trous et une lumière, usinée sur la fraiseuse de CNC Studio, avec trois outils.</p>
+<ol class="etapes">
+<li><b>Dessins</b> : atelier Dessin, <span class="ui">Nouveau dessin</span> « Plaque » : <code>REC</code> de 0,0 à 80,50 ; <code>C</code> centre 15,25 rayon 4 ; <code>C</code> centre 65,25 rayon 4 ; <code>REC</code> de 30,15 à 50,35 (la lumière). <span class="ui">Fermer</span>. Puis un second dessin « Lumière » ne contenant que le rectangle de 30,15 à 50,35 : il servira à la poche (une poche sur « Plaque » viderait toute la plaque autour des îlots).</li>
+<li><b>Machine</b> (Windows) : atelier Usinage → <span class="ui">Machine</span> → la fraiseuse de CNC Studio.</li>
+<li><b>Opérations</b> : sélectionnez « Lumière », <span class="ui">Poche</span> (outil T6 Fraise Ø3, profondeur 2) ; sélectionnez « Plaque », <span class="ui">Perçage</span> (T4 Foret Ø8, profondeur 8, débourrage 3), puis <span class="ui">Contournage</span> extérieur (T7 Fraise Ø6, profondeur 6, passe 2, 4 pattes) : il détoure la plaque et découpe aussi les trous et la lumière.</li>
+<li><span class="ui">Simuler</span> : vérifiez la boîte de course verte et la durée.</li>
+<li><b>Envoyer</b> : bouton <span class="ui">CNC Studio</span> ; contenu <b>Projet complet pour la fraiseuse</b> ; <span class="ui">Tester la liaison</span> (ou <span class="ui">Lancer CNC Studio</span>) ; <span class="ui">Envoyer</span>.</li>
+</ol>
+<div class="capture"><img src="images/f08_envoye.png" alt=""><div class="legende">Accusé de réception de CNC Studio : 4 opérations, modifiables.</div></div>
+<p>La suite se passe dans CNC Studio (onglet <i>Programme complet</i> du poste Fraiseuse) : contrôle, modifications éventuelles, puis usinage avec changements d'outil assistés. Voir l'aide de CNC Studio, tutoriel « Usiner un projet de FreeCAD Lite ».</p>

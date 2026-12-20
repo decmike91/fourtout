@@ -1,0 +1,21 @@
+<!-- titre: Documents et fichiers | mots: fichiers, fcl, enregistrer, ouvrir, exporter, STL, OBJ, GLB, DXF, SVG, sauvegarde automatique, reprise, exemples -->
+<h2>Le document</h2>
+<p>Un document FreeCAD Lite est un fichier <code>.fcl</code> (JSON, maillages importés inclus). Menu ☰ : <span class="ui">Nouveau document</span>, <span class="ui">Ouvrir…</span>, <span class="ui">Enregistrer</span> (<kbd>Ctrl</kbd>+<kbd>S</kbd>), <span class="ui">Enregistrer sous…</span>, <span class="ui">Renommer le document</span>.</p>
+<h2>Sauvegarde automatique et reprise</h2>
+<ul>
+<li>Le travail est sauvegardé en continu sur l'appareil et rouvert tel quel au lancement suivant (réglable dans Configuration).</li>
+<li>Android : sauvegarde dès que l'application passe en arrière-plan.</li>
+<li>Windows : à la fermeture, si le document a été modifié, FreeCAD Lite propose de l'enregistrer dans son fichier.</li>
+</ul>
+<h2>Formats</h2>
+<table>
+<tr><th>Format</th><th>Ouvrir / importer</th><th>Exporter</th></tr>
+<tr><td><code>.fcl</code></td><td>Oui</td><td>Oui (document complet)</td></tr>
+<tr><td><code>.stl</code></td><td>—</td><td>Oui : impression 3D (solides visibles)</td></tr>
+<tr><td><code>.obj</code></td><td>Oui (un objet par <code>o</code>/<code>g</code>/<code>usemtl</code>)</td><td>Oui (mm, Y vers le haut)</td></tr>
+<tr><td><code>.glb</code> / <code>.gltf</code></td><td>Oui (nœuds, matériaux, couleurs)</td><td>GLB (glTF 2.0, mètres, Y vers le haut)</td></tr>
+<tr><td><code>.dxf</code></td><td>Oui (atelier Dessin)</td><td>Oui (AutoCAD R12)</td></tr>
+<tr><td><code>.svg</code></td><td>—</td><td>Dessin</td></tr>
+<tr><td><code>.nc</code></td><td>—</td><td>G-code de l'atelier Usinage</td></tr>
+</table>
+<p>Détails des maillages : <a href="maillages.html">Maillages OBJ / GLB / glTF</a>. Exemples livrés : menu ☰ → <span class="ui">Exemple : bride (Part Design)</span> et <span class="ui">Exemple : booléens (Part)</span>.</p>

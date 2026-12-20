@@ -1,0 +1,23 @@
+<!-- titre: Part Design : pièces paramétriques | mots: Part Design, corps, protrusion, cavité, révolution, rainure, primitive additive, primitive soustractive, symétrie, répétition linéaire, répétition circulaire, fonction résultante, tip -->
+<p>Part Design construit une pièce dans un <b>corps</b>, fonction après fonction ; chaque fonction part du résultat de la précédente.</p>
+<h2>La démarche</h2>
+<ol>
+<li><span class="ui">Corps</span> : crée le corps actif.</li>
+<li><span class="ui">Esquisse</span> : sur un plan XY / XZ / YZ (avec décalage) ou sur une <b>face touchée</b> dans la vue 3D. Dessinez un contour fermé, contraignez-le, <span class="ui">Fermer</span>.</li>
+<li>Une fonction sur cette esquisse, avec aperçu en direct dans le panneau de tâche.</li>
+</ol>
+<h2>Fonctions</h2>
+<table>
+<tr><th>Fonction</th><th>Réglages</th></tr>
+<tr><td><b>Protrusion</b></td><td>Type : dimension, symétrique au plan, deux dimensions ; longueur(s) ; inversée.</td></tr>
+<tr><td><b>Cavité</b></td><td>Type : dimension, à travers tout, symétrique au plan ; longueur.</td></tr>
+<tr><td><b>Révolution</b> / <b>Rainure</b></td><td>Axe V ou H de l'esquisse, angle, inversée : ajoute / enlève de la matière en tournant.</td></tr>
+<tr><td><b>Primitive +</b> / <b>Primitive −</b></td><td>Forme (cube, cylindre, sphère, cône…) et ses dimensions, ajoutée ou retirée.</td></tr>
+<tr><td><b>Symétrie</b></td><td>Fonction et plan.</td></tr>
+<tr><td><b>Rép. linéaire</b></td><td>Fonction, direction, longueur totale, occurrences, inversée.</td></tr>
+<tr><td><b>Rép. circulaire</b></td><td>Fonction, axe, angle, occurrences.</td></tr>
+</table>
+<h2>Fonction résultante</h2>
+<p>Comme le <i>Tip</i> de FreeCAD : l'étiquette « résultat » dans l'arborescence marque l'état final du corps. On peut la placer sur une fonction antérieure pour travailler « avant » les suivantes. Le corps a son propre placement.</p>
+<div class="capture"><img src="images/f02_esquisse.png" alt=""><div class="legende">Esquisse de la semelle de la bride, entièrement contrainte (verte).</div></div>
+<p>Voir le tutoriel <a href="tuto_bride.html">Modéliser une bride</a>.</p>

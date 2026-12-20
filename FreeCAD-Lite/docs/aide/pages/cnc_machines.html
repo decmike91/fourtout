@@ -1,0 +1,12 @@
+<!-- titre: Machines et outils de CNC Studio | mots: machine, CNC Studio, outils, bibliothèque, course, simulation, limites, dossier de CNC Studio, CNC_Studio_donnees -->
+<p>Sous Windows, l'atelier Usinage lit les <b>machines</b> (fraiseuse, laser, tour, profils enregistrés) et la <b>bibliothèque d'outils</b> de CNC Studio, dans son dossier <code>CNC_Studio_donnees</code>. Les fichiers de CNC Studio sont seulement lus.</p>
+<h2>Trouver CNC Studio</h2>
+<p>Automatiquement quand CNC Studio est installé à côté (ex. <code>C:\Outils\CNC_Studio</code> et <code>C:\Outils\FreeCAD_Lite</code>) ou d'après le chemin noté par CNC Studio dans ses réglages ; sinon menu ☰ → Configuration → CNC Studio → <span class="ui">Dossier de CNC Studio…</span>.</p>
+<h2>Bouton Machine</h2>
+<p>Atelier Usinage → <span class="ui">Machine</span> : choix de la machine. Ensuite :</p>
+<ul>
+<li>la <b>simulation</b> affiche la course de la machine (boîte verte, rouge si le programme dépasse), calcule la durée avec les vitesses et accélérations des axes, et signale avance ou vitesse de broche hors limites ;</li>
+<li>le G-code limite <code>S</code> au maximum de la broche et indique la machine en commentaire ;</li>
+<li>chaque opération peut prendre un <b>outil de CNC Studio</b> (propriété <i>Outil (CNC Studio)</i>) : diamètre, avance, plongée, vitesse et profondeur de passe sont repris. Si l'outil n'a pas d'avance, elle est calculée : vitesse × dents × avance par dent.</li>
+</ul>
+<p>Si CNC Studio n'a jamais modifié sa bibliothèque, FreeCAD Lite utilise sa bibliothèque par défaut (mêmes numéros d'outils).</p>
