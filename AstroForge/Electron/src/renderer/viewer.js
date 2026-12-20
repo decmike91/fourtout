@@ -225,7 +225,7 @@ function drawVectors(g, V, map, k, ui = 1) {
     if (C.color) { g.strokeStyle = C.color; g.lineWidth = (C.width || 1) * ui; g.setLineDash(C.dash ? C.dash.map(d => d * ui) : []); g.stroke(); g.setLineDash([]); }
   }
   for (const E of V.ellipses || []) {
-    const [x, y] = map(E.x, E.y); g.beginPath(); g.ellipse(x, y, Math.max(0.5, E.a * k), Math.max(0.5, E.b * k), 0, 0, 2 * Math.PI);
+    const [x, y] = map(E.x, E.y); g.beginPath(); g.ellipse(x, y, Math.max(0.5, E.a * k), Math.max(0.5, E.b * k), E.rot || 0, 0, 2 * Math.PI);
     g.strokeStyle = E.color || '#ffd166'; g.lineWidth = (E.width || 1) * ui; g.setLineDash(E.dash ? E.dash.map(d => d * ui) : []); g.stroke(); g.setLineDash([]);
   }
   for (const R of V.rects || []) {

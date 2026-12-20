@@ -146,6 +146,8 @@ async function fixtures(dir) {
       await win.screenshot({ path: path.join(OUT, '05_solaire.png') });
       const m = await win.evaluate((id) => window.af.engine('solarMeasure', { doc: id, kind: 'distance', pts: [[300, 250], [400, 250]] }), info.id);
       ok(Math.abs(m.planeKm - 347850) < 2000, `mesure : ${Math.round(m.planeKm)} km`);
+      const fil = await win.evaluate((id) => window.af.engine('solarMeasure', { doc: id, kind: 'filament', pts: [[260, 230], [340, 270], [300, 258]] }), info.id);
+      ok(fil.lengthKm > fil.planeKm && fil.widthKm > 0 && (await win.getByText(/Filament \(longueur, largeur\)|Filament \(length, width\)/).count()) > 0, `outil filament : ${Math.round(fil.lengthKm)} km, largeur ${Math.round(fil.widthKm)} km`);
       const exp = path.join(FIX, '20250101_1000_a.png');
       await win.evaluate((p) => SolarUI.exportAnnotated(p), exp);
       ok(await attendre(() => fs.existsSync(exp) && fs.existsSync(path.join(FIX, '20250101_1000.png')), 20000), 'export annoté (avec et sans annotations)');

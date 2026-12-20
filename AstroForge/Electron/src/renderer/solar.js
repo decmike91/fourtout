@@ -71,7 +71,7 @@ const SolarUI = (() => {
     const mes = el('details', { class: 'carte' }, el('summary', {}, T('Mesures')),
       el('div', { class: 'ligne petit' },
         el('button', { onclick: () => measure('distance') }, T('Distance')), el('button', { onclick: () => measure('area') }, T('Surface (ellipse)')),
-        el('button', { onclick: () => measure('height') }, T('Hauteur au-dessus du limbe')), el('button', { onclick: () => measure('point') }, T('Position')),
+        el('button', { onclick: () => measure('height') }, T('Hauteur au-dessus du limbe')), el('button', { onclick: () => measure('filament') }, T('Filament (longueur, largeur)')), el('button', { onclick: () => measure('point') }, T('Position')),
         el('button', { class: 'mini', onclick: () => { meas = []; o.measOut.innerHTML = ''; refreshAnnot(); } }, T('Effacer'))),
       o.measOut);
     // 6. export annoté
@@ -131,6 +131,8 @@ const SolarUI = (() => {
     const row = (k, v) => o.eph.append(el('div', {}, el('span', {}, k), el('span', {}, v)));
     if (st.disc) row(T('Limbe'), `${fx(st.disc.cx, 1)}, ${fx(st.disc.cy, 1)} — r ${fx(st.disc.r, 1)} px`);
     if (st.disc) row('km / px', fx(695700 / st.disc.r, 1));
+    if (st.moon) row(T('Limbe lunaire'), `${fx(st.moon.cx, 1)}, ${fx(st.moon.cy, 1)} — r ${fx(st.moon.r, 1)} px`);
+    if (st.eclipse) row(T('Éclipse'), `${en() ? { totale: 'total', annulaire: 'annular', partielle: 'partial' }[st.eclipse.kind] : st.eclipse.kind} — ${en() ? 'magnitude' : 'magnitude'} ${fx(st.eclipse.magnitude, 3)}, ${en() ? 'obscuration' : 'obscuration'} ${fx(st.eclipse.obscuration * 100, 1)} %`);
     if (st.ephem) { row('P', fx(st.ephem.P) + '°'); row('B0', fx(st.ephem.B0) + '°'); row('L0', fx(st.ephem.L0) + '°'); row(T('Rotation de Carrington'), String(st.ephem.carrington)); row(T('Demi-diamètre'), fx(st.ephem.sd / 60, 2) + '′'); }
     else row(T('Éphémérides'), en() ? 'enter the UT date and time' : 'indiquez la date et l\'heure UT');
     if (st.regions) row(T('Régions NOAA'), `${st.regions} (${en() ? 'report' : 'rapport'} ${st.srsIssued ? st.srsIssued.slice(0, 10) : '?'})`);
@@ -193,6 +195,10 @@ const SolarUI = (() => {
       for (const p of g.grid.poles) V.texts.push({ x: p.x, y: p.y, text: p.label, color: '#ffd166', size: 13 * s, bold: true, align: 'center', baseline: 'middle' });
     }
     V.circles.push({ x: d.cx, y: d.cy, r: R, color: 'rgba(255,191,115,0.35)', width: 0.8 * s });
+    if (g.moon) {
+      V.circles.push({ x: g.moon.cx, y: g.moon.cy, r: g.moon.r, color: 'rgba(170,200,255,0.85)', width: 1.2 * s, dash: [6, 4] });
+      if (g.eclipse) V.texts.push({ x: g.moon.cx, y: g.moon.cy, text: `${en() ? 'Moon' : 'Lune'} — ${en() ? 'mag.' : 'magnitude'} ${fx(g.eclipse.magnitude, 3)}, ${fx(g.eclipse.obscuration * 100, 1)} %`, color: '#cfe0ff', size: 12 * s, align: 'center', baseline: 'middle' });
+    }
     if (o.showReg.input.checked && g.regions) for (const r of g.regions) {
       const box = Math.max(10, R * 0.06);
       V.rects.push({ x: r.x, y: r.y, w: box * 2, h: box * 2, color: '#ffd166', width: 1.2 * s });
@@ -214,7 +220,8 @@ const SolarUI = (() => {
       V.texts.push({ x: x0 + len / 2, y: y0, text: `${km.toLocaleString('fr-FR')} km`, color: '#ffffff', size: 11 * s, align: 'center', dy: -6 * s });
     }
     for (const m of meas) {
-      if (m.kind === 'area') V.ellipses.push({ x: m.pts[0][0], y: m.pts[0][1], a: Math.abs(m.pts[1][0] - m.pts[0][0]), b: Math.abs(m.pts[1][1] - m.pts[0][1]), color: '#9effa8', width: 1.3 * s, dash: [5, 3] });
+      if (m.kind === 'filament') { const f = m.res; V.ellipses.push({ x: f.center[0], y: f.center[1], a: f.halfLengthPx, b: Math.max(2, f.halfWidthPx), rot: f.angle * Math.PI / 180, color: '#9effa8', width: 1.3 * s, dash: [5, 3] }); V.lines.push({ pts: m.pts.slice(0, 2), color: '#9effa8', width: 1 * s }); }
+      else if (m.kind === 'area') V.ellipses.push({ x: m.pts[0][0], y: m.pts[0][1], a: Math.abs(m.pts[1][0] - m.pts[0][0]), b: Math.abs(m.pts[1][1] - m.pts[0][1]), color: '#9effa8', width: 1.3 * s, dash: [5, 3] });
       else if (m.pts.length > 1) V.lines.push({ pts: m.pts, color: '#9effa8', width: 1.5 * s });
       V.circles.push(...m.pts.map(p => ({ x: p[0], y: p[1], px: 3, fill: '#9effa8' })));
       V.texts.push({ x: m.pts[m.pts.length - 1][0], y: m.pts[m.pts.length - 1][1], text: m.label, color: '#9effa8', size: 11 * s, dx: 6 * s, dy: -6 * s });
@@ -239,17 +246,24 @@ const SolarUI = (() => {
   const pick = (text) => new Promise((resolve) => Viewer.setMode('pick', (x, y) => resolve([x, y]), text));
   async function measure(kind) {
     if (!needDoc()) return;
-    const n = kind === 'distance' || kind === 'area' ? 2 : 1, pts = [];
-    for (let i = 0; i < n; i++) pts.push(await pick(kind === 'area' ? (i ? T('Cliquez sur le bord de l\'ellipse') : T('Cliquez sur le centre de la zone')) : (i ? T('Cliquez sur le second point') : T('Cliquez sur le point à mesurer'))));
+    const n = kind === 'filament' ? 3 : kind === 'distance' || kind === 'area' ? 2 : 1, pts = [];
+    if (kind === 'filament') { pts.push(await pick(T('Cliquez sur une extrémité du filament'))); pts.push(await pick(T('Cliquez sur l\'autre extrémité'))); pts.push(await pick(T('Cliquez sur un bord du filament (largeur)'))); }
+    else for (let i = 0; i < n; i++) pts.push(await pick(kind === 'area' ? (i ? T('Cliquez sur le bord de l\'ellipse') : T('Cliquez sur le centre de la zone')) : (i ? T('Cliquez sur le second point') : T('Cliquez sur le point à mesurer'))));
     const r = await job(T('Mesures'), () => E('solarMeasure', { doc: curId(), kind, pts }), { quiet: true });
     if (!r) return;
     let label = '', detail = '';
     if (kind === 'distance') { label = `${Math.round(r.planeKm).toLocaleString('fr-FR')} km`; detail = `${label} (${fx(r.earths, 1)} ${en() ? 'Earths' : 'Terres'})` + (r.deg != null ? ` — ${en() ? 'on the sphere' : 'sur la sphère'} ${fx(r.deg, 2)}° = ${Math.round(r.surfaceKm).toLocaleString('fr-FR')} km` : ''); }
     else if (kind === 'area') { label = `${Math.round(r.msh)} MSH`; detail = `${label} — ${(r.km2 / 1e6).toFixed(0)} ${en() ? 'million km²' : 'millions de km²'} (${en() ? 'foreshortening corrected' : 'escorzo corrigé'}, μ ${fx(r.mu, 2)})`; }
+    else if (kind === 'filament') {
+      const km = (v) => `${Math.round(v).toLocaleString('fr-FR')} km`, len = r.lengthKm != null ? r.lengthKm : r.planeKm;
+      label = km(len);
+      detail = (r.lengthKm != null ? `${en() ? 'Length on the sphere' : 'Longueur sur la sphère'} ${label} (${fx(r.deg, 2)}°, ${fx(r.earthsSurface, 1)} ${en() ? 'Earths' : 'Terres'}) — ${en() ? 'apparent' : 'apparente'} ${km(r.planeKm)}` : `${en() ? 'Apparent length (beyond the limb)' : 'Longueur apparente (au-delà du limbe)'} ${label}`)
+        + (r.widthKm || r.widthPlaneKm ? ` — ${en() ? 'width' : 'largeur'} ${km(r.widthKm || r.widthPlaneKm)}${r.aspect ? `, ${en() ? 'elongation' : 'allongement'} ${fx(r.aspect, 1)}` : ''}` : '');
+    }
     else if (kind === 'height') { label = `${Math.round(r.km).toLocaleString('fr-FR')} km`; detail = `${en() ? 'Height above the limb' : 'Hauteur au-dessus du limbe'} : ${label} (${fx(r.earths, 1)} ${en() ? 'Earths' : 'Terres'})`; }
     else { label = r ? `${r.lat >= 0 ? 'N' : 'S'}${Math.abs(r.lat).toFixed(1)} ${r.lon >= 0 ? 'W' : 'E'}${Math.abs(r.lon).toFixed(1)}` : (en() ? 'off disc' : 'hors du disque'); detail = r ? `${en() ? 'Heliographic position' : 'Position héliographique'} : ${label} (μ ${fx(r.mu, 2)})` : label; }
-    meas.push({ kind, pts, label });
-    o.measOut.append(el('div', {}, el('span', {}, T({ distance: 'Distance', area: 'Surface (ellipse)', height: 'Hauteur au-dessus du limbe', point: 'Position' }[kind])), el('span', {}, detail)));
+    meas.push({ kind, pts, label, res: r });
+    o.measOut.append(el('div', {}, el('span', {}, T({ filament: 'Filament (longueur, largeur)', distance: 'Distance', area: 'Surface (ellipse)', height: 'Hauteur au-dessus du limbe', point: 'Position' }[kind])), el('span', {}, detail)));
     logLine(detail); refreshAnnot();
   }
 

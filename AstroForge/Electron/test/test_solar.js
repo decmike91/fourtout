@@ -58,6 +58,20 @@ function fakeSun({ w = 600, h = 500, cx = 300, cy = 250, r = 200, angle = 0, mir
     const P = Sol.limbFit(part);
     ok(Math.abs(P.cx - 650) < 3 && Math.abs(P.cy - 180) < 3 && Math.abs(P.r - 420) < 3 && P.arc < 0.5, `arc de limbe seul (${P.cx.toFixed(1)}, ${P.cy.toFixed(1)}, r ${P.r.toFixed(1)}, arc ${(P.arc * 100).toFixed(0)} %)`);
   }
+  console.log('Éclipse');
+  {
+    const im = fakeSun({ cx: 300, cy: 250, r: 200, prom: false });
+    const mx = 420.6, my = 180.3, mr = 206;   // Lune légèrement plus grande, décalée
+    for (let y = 0; y < 500; y++) for (let x = 0; x < 600; x++) if (Math.hypot(x - mx, y - my) < mr) im.ch[0][y * 600 + x] = 0.015;
+    const L = Sol.limbFit(im);
+    ok(Math.abs(L.cx - 300) < 1 && Math.abs(L.cy - 250) < 1 && Math.abs(L.r - 200) < 1.2, `éclipse partielle : limbe du Soleil (${L.cx.toFixed(1)}, ${L.cy.toFixed(1)}, r ${L.r.toFixed(1)})`);
+    ok(L.moon && Math.abs(L.moon.cx - mx) < 2 && Math.abs(L.moon.cy - my) < 2 && Math.abs(L.moon.r - mr) < 2, `limbe de la Lune distingué (${L.moon ? `${L.moon.cx.toFixed(1)}, ${L.moon.cy.toFixed(1)}, r ${L.moon.r.toFixed(1)}` : 'absent'})`);
+    const ex = Sol.eclipseCircles({ cx: 300, cy: 250, r: 200 }, { cx: mx, cy: my, r: mr });
+    ok(L.eclipse && Math.abs(L.eclipse.magnitude - ex.eclipse.magnitude) < 0.01 && L.eclipse.kind === 'partielle', `grandeur ${L.eclipse.magnitude.toFixed(3)}, obscuration ${(L.eclipse.obscuration * 100).toFixed(1)} %`);
+    near(Sol.eclipseCircles({ cx: 0, cy: 0, r: 100 }, { cx: 0, cy: 0, r: 100 }).eclipse.obscuration, 1, 1e-9, 'obscuration totale = 1');
+    const ann = Sol.eclipseCircles({ cx: 0, cy: 0, r: 100 }, { cx: 3, cy: 0, r: 94 }).eclipse; ok(ann.kind === 'annulaire', 'éclipse annulaire reconnue');
+    const plain = Sol.limbFit(fakeSun({ prom: false })); ok(!plain.moon, 'sans éclipse : pas de Lune détectée');
+  }
   console.log('Taches, NOAA, orientation automatique, Wolf');
   {
     const date = new Date('2025-01-01T10:00:00Z'), eph = Sun.ephemeris(date);
@@ -120,6 +134,45 @@ Nmbr Lat    Lo
     const promShort = Img.clone(im), promLong = Img.clone(im); for (let i = 0; i < promLong.ch[0].length; i++) promLong.ch[0][i] = Math.min(1, im.ch[0][i] * 8);
     const comp = Sol.compositeDiscProminences(promShort, promLong, {});
     ok(Math.abs(comp.image.ch[0][c0] - im.ch[0][c0]) < 1e-3 && comp.image.ch[0][q] > im.ch[0][q] * 4, 'composition disque + protubérances');
+  }
+  console.log('Outil filament');
+  {
+    const disc = { cx: 500, cy: 500, r: 400 }, view = Sun.makeView(disc, { angle: 0, mirror: false, B0: 0 });
+    const f0 = Sun.filament(view, disc, [[400, 500], [600, 500], [500, 510]]);
+    const expect = 2 * Math.asin(100 / 400) * Sun.R_SUN_KM;
+    ok(Math.abs(f0.lengthKm - expect) / expect < 0.01, `longueur au centre ${Math.round(f0.lengthKm)} km (attendu ${Math.round(expect)})`);
+    ok(Math.abs(f0.widthKm - 20 * Sun.kmPerPixel(disc)) / f0.widthKm < 0.03 && f0.aspect > 9, `largeur ${Math.round(f0.widthKm)} km, allongement ${f0.aspect.toFixed(1)}`);
+    const f1 = Sun.filament(view, disc, [[820, 500], [880, 500]]);
+    ok(Math.abs(f1.lengthKm - (Math.asin(0.95) - Math.asin(0.8)) * Sun.R_SUN_KM) < 2000, `escorzo près du limbe corrigé (${Math.round(f1.planeKm)} km apparents → ${Math.round(f1.lengthKm)} km réels)`);
+  }
+  console.log('Vidéo : calibration darks/flats et seconde passe');
+  {
+    const fs = require('fs'), os = require('os'), path = require('path'), Ser = require('../src/core/ser'), Planet = require('../src/core/planetary'), F2 = require('../src/core/filters');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'af-cal-')), W = 256, H = 192, R = rng(21);
+    const pattern = new Float32Array(W * H).map(() => 0.04 * R()), vign = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) vign[y * W + x] = 1 - 0.35 * (((x - W / 2) / W) ** 2 + ((y - H / 2) / H) ** 2) * 4;
+    const tex = F2.gaussian(new Float32Array(400 * 300).map(() => R()), 400, 300, 1.4);
+    const truth = (x, y) => 0.35 + 0.5 * tex[Math.min(299, Math.max(0, Math.round(y))) * 400 + Math.min(399, Math.max(0, Math.round(x)))];
+    const video = (n, fn) => Array.from({ length: n }, (_, i) => { const im = Img.create(W, H, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) im.ch[0][y * W + x] = fn(x, y, i) + 0.004 * (R() - 0.5); return im; });
+    Ser.writeSer(path.join(dir, 'darks.ser'), video(8, (x, y) => pattern[y * W + x]), {});
+    Ser.writeSer(path.join(dir, 'flats.ser'), video(8, (x, y) => 0.7 * vign[y * W + x] + pattern[y * W + x]), {});
+    Ser.writeSer(path.join(dir, 'soleil.ser'), video(16, (x, y, i) => truth(x + 60 + 2 * Math.sin(i), y + 50 + 1.5 * Math.cos(i)) * vign[y * W + x] * 0.8 + pattern[y * W + x]), {});
+    const dark = await Planet.buildMaster([path.join(dir, 'darks.ser')], { kind: 'dark' });
+    const flat = await Planet.buildMaster([path.join(dir, 'flats.ser')], { kind: 'flat', subtract: dark });
+    ok(dark.meta.header.NCOMBINE === 8 && Math.abs(Img.mean(dark.ch[0]) - 0.02) < 0.003, 'master dark créé depuis une vidéo');
+    const profile = (im) => { const a = im.ch[0], w = im.w, h = im.h, c = a[Math.round(h / 2) * w + Math.round(w / 2)]; let edge = 0, n = 0; for (let y = 10; y < h - 10; y += 4) { edge += a[y * w + 8] + a[y * w + w - 9]; n += 2; } return edge / n / c; };
+    const base = { target: Planet.TARGETS[1], keepPercent: 100, sizeMode: Planet.SIZE_MODES[1] };
+    const raw = await Planet.run([path.join(dir, 'soleil.ser')], base), cal = await Planet.run([path.join(dir, 'soleil.ser')], Object.assign({}, base, { calibImgs: { dark, flat } }));
+    const blur = (im) => F2.gaussian(im.ch[0], im.w, im.h, 12);
+    const flatness = (im) => { const b = blur(im), w = im.w, h = im.h; const cen = b[Math.round(h / 2) * w + Math.round(w / 2)], ed = (b[Math.round(h / 2) * w + 15] + b[Math.round(h / 2) * w + w - 16]) / 2; return ed / cen; };
+    ok(flatness(raw.image) < 0.8 && Math.abs(flatness(cal.image) - 1) < 0.08, `vignetage corrigé par le flat (bord/centre ${flatness(raw.image).toFixed(2)} → ${flatness(cal.image).toFixed(2)})`);
+    void profile;
+    const one = await Planet.run([path.join(dir, 'soleil.ser')], Object.assign({}, base, { calibImgs: { dark, flat }, align: 'Multi-points local (AS!)', apSize: 32 }));
+    const two = await Planet.run([path.join(dir, 'soleil.ser')], Object.assign({}, base, { calibImgs: { dark, flat }, align: 'Multi-points local (AS!)', apSize: 32, secondPass: true }));
+    ok(two.image.w > 100 && two.image.h > 100 && two.image.w <= one.image.w + 4, `seconde passe de référence (${two.image.w}×${two.image.h})`);
+    let mismatch = false; try { await Planet.run([path.join(dir, 'soleil.ser')], Object.assign({}, base, { calibImgs: { dark: Img.create(10, 10, 1) } })); } catch (e) { mismatch = /ne correspond pas/.test(e.message); }
+    ok(mismatch, 'dark de taille différente refusé avec un message clair');
+    fs.rmSync(dir, { recursive: true, force: true });
   }
   console.log('Recalage et mosaïque');
   {

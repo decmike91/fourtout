@@ -139,7 +139,8 @@ function createEngine(post) {
 
   /* ---------- Soleil : état par document ---------- */
   function solarDisc(d) {
-    if (!d.solar.disc) { d.solar = Object.assign({}, d.solar, { disc: Sol.limbFit(d.img) }); log(`Limbe : centre ${d.solar.disc.cx.toFixed(1)}, ${d.solar.disc.cy.toFixed(1)} — rayon ${d.solar.disc.r.toFixed(1)} px${d.solar.disc.arc < 0.9 ? ` (arc visible ${(d.solar.disc.arc * 100).toFixed(0)} %)` : ''}`); }
+    if (!d.solar.disc) { d.solar = Object.assign({}, d.solar, { disc: Sol.limbFit(d.img) }); log(`Limbe : centre ${d.solar.disc.cx.toFixed(1)}, ${d.solar.disc.cy.toFixed(1)} — rayon ${d.solar.disc.r.toFixed(1)} px${d.solar.disc.arc < 0.9 ? ` (arc visible ${(d.solar.disc.arc * 100).toFixed(0)} %)` : ''}`);
+      const e = d.solar.disc.eclipse; if (e) log(`Éclipse ${e.kind} détectée : limbe lunaire séparé (magnitude ${e.magnitude.toFixed(3)}, obscuration ${(e.obscuration * 100).toFixed(1)} %)`); }
     return d.solar.disc;
   }
   function solarDate(d) {
@@ -149,10 +150,21 @@ function createEngine(post) {
   }
   function solarState(d) {
     const date = solarDate(d), eph = date ? Sun.ephemeris(date) : null;
-    return { disc: d.solar.disc || null, date: date ? date.toISOString() : null, angle: d.solar.angle || 0, mirror: !!d.solar.mirror, ephem: eph,
+    const dk = d.solar.disc || null;
+    return { disc: dk ? { cx: dk.cx, cy: dk.cy, r: dk.r, arc: dk.arc, inliers: dk.inliers } : null, moon: dk && dk.moon || null, eclipse: dk && dk.eclipse || null, date: date ? date.toISOString() : null, angle: d.solar.angle || 0, mirror: !!d.solar.mirror, ephem: eph,
       regions: d.solar.srs ? d.solar.srs.regions.length : 0, srsIssued: d.solar.srs && d.solar.srs.issued ? d.solar.srs.issued.toISOString() : null };
   }
   function solarView(d) { const disc = solarDisc(d), date = solarDate(d), eph = date ? Sun.ephemeris(date) : { B0: 0, P: 0 }; return { disc, date, eph, view: Sun.makeView(disc, { angle: d.solar.angle || 0, mirror: !!d.solar.mirror, B0: eph.B0 }) }; }
+  /* charge les masters de calibration vidéo (chemins → images) */
+  const calibCache = new Map();
+  async function loadCalib(c) {
+    if (!c || (!c.dark && !c.flat)) return null;
+    const get = async (p) => { if (!p) return null; if (!fs.existsSync(p)) throw new Error(`master de calibration introuvable : ${path.basename(p)} (choisissez-le à nouveau dans « Calibration darks / flats »)`); const st = fs.statSync(p), k = p + '|' + st.mtimeMs; if (!calibCache.has(k)) calibCache.set(k, await IO.load(p)); return calibCache.get(k); };
+    let dark = await get(c.dark), flat = await get(c.flat);
+    const fd = await get(c.flatDark);
+    if (flat && fd) { flat = Img.clone(flat); for (let k = 0; k < flat.c; k++) for (let q = 0; q < flat.ch[k].length; q++) flat.ch[k][q] = Math.max(0, flat.ch[k][q] - fd.ch[Math.min(k, fd.c - 1)][q]); }
+    return { dark, flat };
+  }
   /* rejoue une liste d'opérations sur une image (recettes, lots, sessions) */
   async function replay(img, ops, solarInit = {}) {
     const tmp = { id: -1, img, base: img, ops: [], solar: Object.assign({}, solarInit), history: [], redo: [], cache: {}, name: '' };
@@ -281,10 +293,10 @@ function createEngine(post) {
     },
 
     /* ---------- planétaire ---------- */
-    async videoOpen({ paths, bayer = 'auto' }) {
+    async videoOpen({ paths, bayer = 'auto', calib = null }) {
       if (video) video.close();
       cancelFlag = false;
-      video = await Planet.openSource(paths, { bayer, convert, log });
+      video = await Planet.openSource(paths, { bayer, convert, log, calib: await loadCalib(calib) });
       const f = await video.frame(0);
       return { count: video.count, w: f.w, h: f.h, c: f.c, name: path.basename(paths[0]), times: !!video.times };
     },
@@ -298,7 +310,8 @@ function createEngine(post) {
       cancelFlag = false;
       if (video) { video.close(); video = null; }
       opts.convert = convert;
-      if (opts.useQuality && lastQuality && lastQuality.key === paths.join('|') + '|' + opts.target) opts.quality = lastQuality.rows;
+      opts.calibImgs = await loadCalib(opts.calib);
+      if (opts.useQuality && lastQuality && lastQuality.key === paths.join('|') + '|' + opts.target + '|' + JSON.stringify(opts.calib || null)) opts.quality = lastQuality.rows;
       const r = await Planet.run(paths, opts, { progress: progress('planétaire'), log, cancelled });
       const d = addDoc(r.image, path.basename(paths[0]).replace(/\.[^.]+$/, '') + ' (empilement)', { solar: r.time ? { date: new Date(r.time).toISOString() } : {} });
       docs.get(d.id).time = r.time;
@@ -450,7 +463,7 @@ function createEngine(post) {
     /* éléments d'annotation dans le repère de l'image */
     solarGeometry: ({ doc, grid = { step: 15, style: 'complet' }, regions = true }) => {
       const d = getDoc(doc), { disc, date, eph, view } = solarView(d);
-      const out = { disc, ephem: date ? eph : null, date: date ? date.toISOString() : null, angle: d.solar.angle || 0, mirror: !!d.solar.mirror, kmPerPx: Sun.kmPerPixel(disc), earthPx: Sun.earthRadiusPx(disc) };
+      const out = { disc: { cx: disc.cx, cy: disc.cy, r: disc.r }, moon: disc.moon || null, eclipse: disc.eclipse || null, ephem: date ? eph : null, date: date ? date.toISOString() : null, angle: d.solar.angle || 0, mirror: !!d.solar.mirror, kmPerPx: Sun.kmPerPixel(disc), earthPx: Sun.earthRadiusPx(disc) };
       if (grid) out.grid = Sun.stonyhurstGrid(view, grid);
       if (regions && d.solar.srs && date) {
         out.regions = Sol.regionsAt(d.solar.srs, date, view).filter(r => r.visible && r.x != null);
@@ -492,6 +505,7 @@ function createEngine(post) {
       if (kind === 'height') return { km: Sun.heightAboveLimb(disc, pts[0][0], pts[0][1]), earths: Sun.heightAboveLimb(disc, pts[0][0], pts[0][1]) / (2 * Sun.R_EARTH_KM) };
       if (kind === 'area') { const [c, e] = pts, a = Math.abs(e[0] - c[0]), b = Math.abs(e[1] - c[1]); return Sun.areaEllipse(view, disc, c[0], c[1], Math.max(1, a), Math.max(1, b)); }
       if (kind === 'point') return view.imageToHelio(pts[0][0], pts[0][1]);
+      if (kind === 'filament') return Sun.filament(view, disc, pts);
       throw new Error('mesure inconnue');
     },
     async solarComposite({ doc, promDoc }) { const d = getDoc(doc), p2 = getDoc(promDoc), r = Sol.compositeDiscProminences(d.img, p2.img); return addDoc(r.image, d.name + ' + protubérances', { solar: { disc: r.disc, date: d.solar.date, angle: d.solar.angle, mirror: d.solar.mirror } }); },
@@ -504,14 +518,22 @@ function createEngine(post) {
       return addDoc(r.image, `Mosaïque solaire (${imgs.length} panneaux)`);
     },
     /* qualité de chaque image d'une vidéo (graphique, exclusions) */
-    async videoQuality({ paths, bayer = 'auto', target }) {
+    async videoQuality({ paths, bayer = 'auto', target, calib = null }) {
       cancelFlag = false;
-      const src = await Planet.openSource(paths, { bayer, convert, log });
+      const src = await Planet.openSource(paths, { bayer, convert, log, calib: await loadCalib(calib) });
       try {
         const rows = await Planet.analyze(src, { progress: progress('qualité'), cancelled, field: target === Planet.TARGETS[1] });
-        lastQuality = { key: paths.join('|') + '|' + target, rows };
+        lastQuality = { key: paths.join('|') + '|' + target + '|' + JSON.stringify(calib || null), rows };
         return rows.map(r => ({ index: r.index, quality: r.quality }));
       } finally { src.close(); }
+    },
+    /* master de calibration vidéo (dark, flat ou dark de flat) : moyenne sans dématriçage, enregistré en FITS 32 bits */
+    async videoMaster({ paths, kind = 'dark', flatDark = null, out }) {
+      cancelFlag = false;
+      const sub = flatDark ? await IO.load(flatDark) : null;
+      const m = await Planet.buildMaster(paths, { kind, subtract: sub, convert, log, progress: progress('master'), cancelled });
+      if (out) await IO.save(out, m, { format: 'fits' });
+      return { path: out || null, w: m.w, h: m.h, c: m.c, n: m.meta.header.NCOMBINE, mean: Img.mean(m.ch[0]) };
     },
     videoFrameExport: async ({ index, path: p, format = 'tiff16' }) => { if (!video) throw new Error('aucune vidéo ouverte'); const f = await video.frame(index); await IO.save(p, f, { format }); return { path: p }; },
     /* ---------- recettes, sessions ---------- */
@@ -595,7 +617,7 @@ function createEngine(post) {
         const marker = path.join(outDir, '.' + stem + '.fait');
         if (resume && fs.existsSync(marker)) { skipped.push(p); continue; }
         try {
-          const o = Object.assign({}, stack, { convert });
+          const o = Object.assign({}, stack, { convert, calibImgs: await loadCalib(stack.calib) });
           const r = /\.(ser|avi|mp4|mov|m4v|mkv|webm)$/i.test(p) ? await Planet.run([p], o, { progress: () => {}, log: () => {}, cancelled }) : { image: await IO.load(p), time: null };
           const t = r.time || timeOf(r.image, path.basename(p));
           const name = naming === 'date' && t ? `${t.toISOString().slice(0, 10).replace(/-/g, '')}_${t.toISOString().slice(11, 16).replace(':', '')}` : String(i + 1).padStart(4, '0') + '_' + stem;

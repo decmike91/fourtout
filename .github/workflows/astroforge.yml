@@ -173,6 +173,8 @@ jobs:
 
             AstroForge est désormais entièrement écrit en JavaScript/Electron : un seul programme, `AstroForge.exe`, sans Python ni bibliothèque externe (même structure que Vecto Plans).
 
+            Nouveautés 3.3 : calibration darks/flats des vidéos (masters créés depuis une vidéo, appliqués avant dématriçage, aussi pour la qualité et les lots), seconde passe de référence de l'empilement, distinction du limbe solaire et du limbe lunaire pendant une éclipse (magnitude, obscuration, type), outil filament (longueur sur la sphère et largeur).
+
             Nouveautés 3.2 : onglet Solaire — empilement solaire (champ entier, graphique de qualité et exclusions, ×2), limbe même partiel, éphémérides P/B0/L0, orientation automatique d'après la NOAA, grille de Stonyhurst, régions NOAA depuis 1996 et nombre de Wolf, mesures en km/degrés/MSH, Terre à l'échelle, protubérances, filaments, disque noir, HDR et fusion d'expositions, palettes Hα/Ca-K/lumière blanche, tonalité/clarté/texture, préréglages, export annoté, timelapse MP4, mosaïque solaire, lots avec recettes, sessions.
 
             Nouveautés 3.1 : fichiers RAW d'appareils photo (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2, PEF… décodés par LibRaw en WebAssembly), vidéos AVI (non compressées, MJPEG, H.264) et MP4/MOV (décodeur vidéo d'Electron), dérotation planétaire (images et trames vidéo, façon WinJUPOS), calcul sur carte graphique (WebGPU) pour la déconvolution, les ondelettes, les débruitages et l'alignement.

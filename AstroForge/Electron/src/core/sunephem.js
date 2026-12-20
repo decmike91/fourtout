@@ -111,6 +111,29 @@ function distance(view, disc, a, b) {
   }
   return out;
 }
+/* filament : longueur le long de son axe A→B (sur la sphère, corrigée de l'escorzo, intégrée pas à pas) et largeur
+   (deux fois l'écart entre le point W et l'axe, également mesurée sur la sphère). Retourne aussi l'ellipse à dessiner. */
+function filament(view, disc, pts) {
+  const [a, b, w] = pts, kpp = kmPerPixel(disc);
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+  if (L < 1) throw new Error('filament trop court');
+  const gc = (p, q) => { const h1 = view.imageToHelio(p[0], p[1]), h2 = view.imageToHelio(q[0], q[1]); if (!h1 || !h2) return null; const p1 = h1.lat * D2R, p2 = h2.lat * D2R, dl = (h2.lon - h1.lon) * D2R; return Math.acos(Math.max(-1, Math.min(1, Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl)))); };
+  const n = Math.max(8, Math.ceil(L / 2));
+  let ang = 0, onDisc = true;
+  for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, g = gc([a[0] + dx * t0, a[1] + dy * t0], [a[0] + dx * t1, a[1] + dy * t1]); if (g == null) { onDisc = false; break; } ang += g; }
+  const out = { planeKm: L * kpp, angle: Math.atan2(dy, dx) * R2D, center: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], halfLengthPx: L / 2, halfWidthPx: 0, onDisc };
+  out.earths = out.planeKm / (2 * R_EARTH_KM);
+  if (onDisc) { out.deg = ang * R2D; out.lengthKm = ang * R_SUN_KM; out.earthsSurface = out.lengthKm / (2 * R_EARTH_KM); out.a = view.imageToHelio(a[0], a[1]); out.b = view.imageToHelio(b[0], b[1]); }
+  if (w) {
+    const t = Math.max(0, Math.min(1, ((w[0] - a[0]) * dx + (w[1] - a[1]) * dy) / (L * L))), foot = [a[0] + dx * t, a[1] + dy * t];
+    const d = Math.hypot(w[0] - foot[0], w[1] - foot[1]);
+    out.halfWidthPx = d; out.widthPlaneKm = 2 * d * kpp;
+    const g = gc(foot, w); if (g != null) out.widthKm = 2 * g * R_SUN_KM;
+  }
+  const ref = out.lengthKm != null ? out.lengthKm : out.planeKm;
+  if (out.widthKm || out.widthPlaneKm) out.aspect = ref / (out.widthKm || out.widthPlaneKm);
+  return out;
+}
 /* surface d'une ellipse (demi-axes en px) centrée en (x, y) : surface apparente, et corrigée de l'escorzo (MSH) */
 function areaEllipse(view, disc, x, y, a, b) {
   const kpp = kmPerPixel(disc), apparent = Math.PI * a * b;           // px²
@@ -125,4 +148,4 @@ function earthRadiusPx(disc) { return disc.r * R_EARTH_KM / R_SUN_KM; }
 /* rotation différentielle synodique des taches (degrés par jour, vers l'ouest) */
 function diffRotation(latDeg) { const s = Math.sin(latDeg * D2R); return 13.39 - 2.77 * s * s; }
 
-module.exports = { ephemeris, julianDay, fromJulianDay, carringtonRotation, makeView, stonyhurstGrid, distance, areaEllipse, heightAboveLimb, earthRadiusPx, kmPerPixel, diffRotation, R_SUN_KM, R_EARTH_KM };
+module.exports = { ephemeris, julianDay, fromJulianDay, carringtonRotation, makeView, stonyhurstGrid, distance, filament, areaEllipse, heightAboveLimb, earthRadiusPx, kmPerPixel, diffRotation, R_SUN_KM, R_EARTH_KM };

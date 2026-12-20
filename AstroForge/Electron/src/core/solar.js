@@ -70,43 +70,82 @@ function limbFit(img, { maxSize = 1200, seed = 7 } = {}) {
       const gx = (L[q + 1] - L[q - 1]) / 2, gy = (L[q + w] - L[q - w]) / 2, gm = Math.hypot(gx, gy);
       if (gm < 1e-6) continue;
       const t = clamp((L[q] - thr) / gm, 0, 1.5);
-      pts.push([x - gx / gm * t, y - gy / gm * t]);
+      pts.push([x - gx / gm * t, y - gy / gm * t, gx / gm, gy / gm]);   // point du bord et direction du côté lumineux
     }
   }
   if (pts.length < 10) throw new Error('limbe introuvable');
-  // RANSAC
+  // RANSAC avec polarité : sign = +1 → disque lumineux à l'intérieur du cercle (Soleil) ;
+  // sign = −1 → disque sombre à l'intérieur (Lune devant le Soleil pendant une éclipse)
   let rnd = seed >>> 0; const rand = () => { rnd ^= rnd << 13; rnd >>>= 0; rnd ^= rnd >>> 17; rnd ^= rnd << 5; rnd >>>= 0; return rnd / 4294967296; };
-  const tol = 1.5; let bestC = null, bestN = -1;
-  for (let it = 0; it < 400; it++) {
-    const c = circle3(pts[(rand() * pts.length) | 0], pts[(rand() * pts.length) | 0], pts[(rand() * pts.length) | 0]);
-    if (!c || c.r < 5 || c.r > 4 * Math.max(w, h)) continue;
-    let n = 0; for (const p of pts) if (Math.abs(Math.hypot(p[0] - c.cx, p[1] - c.cy) - c.r) < tol) n++;
-    if (n > bestN) { bestN = n; bestC = c; }
-  }
-  if (!bestC) throw new Error('limbe introuvable');
-  // le disque doit être du côté lumineux : centre de la composante dans le cercle
-  let inl = pts.filter(p => Math.abs(Math.hypot(p[0] - bestC.cx, p[1] - bestC.cy) - bestC.r) < tol * 2);
-  let c = refineCircle(inl, bestC);
-  inl = pts.filter(p => Math.abs(Math.hypot(p[0] - c.cx, p[1] - c.cy) - c.r) < tol);
-  c = refineCircle(inl, c);
-  // affinage : chaque point est replacé sur la pente maximale du profil, le long du rayon (indépendant du seuil)
-  const bil = (x, y) => { const x0 = Math.floor(x), y0 = Math.floor(y); if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return NaN; const tx = x - x0, ty = y - y0, q = y0 * w + x0; return (L[q] * (1 - tx) + L[q + 1] * tx) * (1 - ty) + (L[q + w] * (1 - tx) + L[q + w + 1] * tx) * ty; };
-  for (let pass = 0; pass < 2; pass++) {
-    const ref2 = [];
-    for (const p of inl) {
-      const ux = (p[0] - c.cx), uy = (p[1] - c.cy), n = Math.hypot(ux, uy) || 1, dx = ux / n, dy = uy / n;
-      let bestG = 0, bestT = 0; const g = [];
-      for (let t = -4; t <= 4; t += 0.25) { const a = bil(c.cx + dx * (c.r + t - 0.5), c.cy + dy * (c.r + t - 0.5)), b = bil(c.cx + dx * (c.r + t + 0.5), c.cy + dy * (c.r + t + 0.5)); g.push([t, a - b]); }
-      for (let i = 1; i < g.length - 1; i++) if (g[i][1] > bestG && g[i][1] >= g[i - 1][1] && g[i][1] >= g[i + 1][1]) { bestG = g[i][1]; const den = g[i - 1][1] - 2 * g[i][1] + g[i + 1][1]; bestT = g[i][0] + (Math.abs(den) > 1e-12 ? 0.5 * (g[i - 1][1] - g[i + 1][1]) / den * 0.25 : 0); }
-      if (bestG > 0) ref2.push([c.cx + dx * (c.r + bestT), c.cy + dy * (c.r + bestT)]);
+  const tol = 1.5;
+  const fits = (p, c, sign, t = tol) => { const dx = c.cx - p[0], dy = c.cy - p[1], d = Math.hypot(dx, dy) || 1e-9; return Math.abs(d - c.r) < t && sign * (dx * p[2] + dy * p[3]) / d > 0.3; };
+  const ransac = (cand, sign) => {
+    let best = null, bestN = -1;
+    if (cand.length < 3) return null;
+    for (let it = 0; it < 500; it++) {
+      const c = circle3(cand[(rand() * cand.length) | 0], cand[(rand() * cand.length) | 0], cand[(rand() * cand.length) | 0]);
+      if (!c || c.r < 5 || c.r > 4 * Math.max(w, h)) continue;
+      let n = 0; for (const p of cand) if (fits(p, c, sign)) n++;
+      if (n > bestN) { bestN = n; best = c; }
     }
-    if (ref2.length < 10) break;
-    c = refineCircle(ref2, c);
+    return best;
+  };
+  const bil = (x, y) => { const x0 = Math.floor(x), y0 = Math.floor(y); if (x0 < 0 || y0 < 0 || x0 >= w - 1 || y0 >= h - 1) return NaN; const tx = x - x0, ty = y - y0, q = y0 * w + x0; return (L[q] * (1 - tx) + L[q + 1] * tx) * (1 - ty) + (L[q + w] * (1 - tx) + L[q + w + 1] * tx) * ty; };
+  const polish = (c0, sign) => {
+    let inl = pts.filter(p => fits(p, c0, sign, tol * 2));
+    if (inl.length < 6) return null;
+    let c = refineCircle(inl, c0);
+    inl = pts.filter(p => fits(p, c, sign));
+    if (inl.length < 6) return null;
+    c = refineCircle(inl, c);
+    // affinage : chaque point est replacé sur la pente maximale du profil, le long du rayon (indépendant du seuil)
+    for (let pass = 0; pass < 2; pass++) {
+      const ref2 = [];
+      for (const p of inl) {
+        const ux = (p[0] - c.cx), uy = (p[1] - c.cy), n = Math.hypot(ux, uy) || 1, dx = ux / n, dy = uy / n;
+        let bestG = 0, bestT = 0; const g = [];
+        for (let t = -4; t <= 4; t += 0.25) { const a = bil(c.cx + dx * (c.r + t - 0.5), c.cy + dy * (c.r + t - 0.5)), b = bil(c.cx + dx * (c.r + t + 0.5), c.cy + dy * (c.r + t + 0.5)); g.push([t, sign * (a - b)]); }
+        for (let i = 1; i < g.length - 1; i++) if (g[i][1] > bestG && g[i][1] >= g[i - 1][1] && g[i][1] >= g[i + 1][1]) { bestG = g[i][1]; const den = g[i - 1][1] - 2 * g[i][1] + g[i + 1][1]; bestT = g[i][0] + (Math.abs(den) > 1e-12 ? 0.5 * (g[i - 1][1] - g[i + 1][1]) / den * 0.25 : 0); }
+        if (bestG > 0) ref2.push([c.cx + dx * (c.r + bestT), c.cy + dy * (c.r + bestT)]);
+      }
+      if (ref2.length < 10) break;
+      c = refineCircle(ref2, c);
+    }
+    const sect = new Uint8Array(72); for (const p of inl) sect[Math.floor(((Math.atan2(p[1] - c.cy, p[0] - c.cx) + Math.PI) / (2 * Math.PI)) * 72) % 72] = 1;
+    return { c, inl, arc: sect.reduce((x, v) => x + v, 0) / 72 };
+  };
+  const sunC = ransac(pts, +1);
+  if (!sunC) throw new Error('limbe introuvable');
+  const sun = polish(sunC, +1);
+  if (!sun) throw new Error('limbe introuvable');
+  const { c, inl, arc } = sun;
+  // Lune : bord restant dont le côté lumineux est à l'extérieur du cercle (éclipse partielle ou annulaire)
+  let moon = null;
+  const rest = pts.filter(p => !fits(p, c, +1, tol * 3));
+  if (rest.length > Math.max(20, inl.length * 0.08)) {
+    const mc = ransac(rest, -1), m = mc && polish(mc, -1);
+    if (m && m.inl.length > Math.max(15, inl.length * 0.08) && m.c.r > 0.6 * c.r && m.c.r < 1.6 * c.r && Math.hypot(m.c.cx - c.cx, m.c.cy - c.cy) < c.r + m.c.r) moon = m;
   }
-  // fraction de cercle couverte par les points du limbe
-  const sect = new Uint8Array(72); for (const p of inl) sect[Math.floor(((Math.atan2(p[1] - c.cy, p[0] - c.cx) + Math.PI) / (2 * Math.PI)) * 72) % 72] = 1;
-  const arc = sect.reduce((a, v) => a + v, 0) / 72;
-  return { cx: c.cx / k + (k < 1 ? (1 / k - 1) / 2 : 0), cy: c.cy / k + (k < 1 ? (1 / k - 1) / 2 : 0), r: c.r / k, inliers: inl.length, arc, threshold: thr };
+  const sc = (v) => v / k + (k < 1 ? (1 / k - 1) / 2 : 0);
+  const res = { cx: sc(c.cx), cy: sc(c.cy), r: c.r / k, inliers: inl.length, arc, threshold: thr };
+  if (moon) {
+    res.moon = { cx: sc(moon.c.cx), cy: sc(moon.c.cy), r: moon.c.r / k, arc: moon.arc };
+    Object.assign(res, eclipseCircles(res, res.moon));
+  }
+  return res;
+}
+/* grandeur et obscuration d'une éclipse d'après les deux cercles */
+function eclipseCircles(sun, moon) {
+  const R = sun.r, r = moon.r, d = Math.hypot(moon.cx - sun.cx, moon.cy - sun.cy);
+  const magnitude = Math.max(0, (R + r - d) / (2 * R));
+  let area;
+  if (d >= R + r) area = 0;
+  else if (d <= Math.abs(R - r)) area = Math.PI * Math.min(R, r) ** 2;
+  else {
+    const a1 = Math.acos(Math.min(1, Math.max(-1, (d * d + R * R - r * r) / (2 * d * R)))), a2 = Math.acos(Math.min(1, Math.max(-1, (d * d + r * r - R * R) / (2 * d * r))));
+    area = R * R * a1 + r * r * a2 - 0.5 * Math.sqrt(Math.max(0, (-d + R + r) * (d + R - r) * (d - R + r) * (d + R + r)));
+  }
+  return { eclipse: { magnitude, obscuration: area / (Math.PI * R * R), separation: d / R, kind: r >= R && d <= r - R ? 'totale' : r < R && d <= R - r ? 'annulaire' : 'partielle' } };
 }
 
 /* ---------- géométrie ---------- */
@@ -460,5 +499,5 @@ function mosaicCorr(images, { feather = 48, minPeak = 0.04 } = {}) {
   return { image: acc, positions: pos.map(p => [p[0] - minX, p[1] - minY]), gains };
 }
 
-module.exports = { limbFit, orient, cropDisc, blackDisc, prominences, filaments, compositeDiscProminences, hdrRadial, toneMap, exposureFusion,
+module.exports = { eclipseCircles, limbFit, orient, cropDisc, blackDisc, prominences, filaments, compositeDiscProminences, hdrRadial, toneMap, exposureFusion,
   PALETTES, colorize, sunspots, wolfFromRegions, parseSRS, regionsAt, fullNumber, srsUrls, autoOrient, registerSolar, mosaicCorr, radialProfile, otsu };

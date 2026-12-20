@@ -229,6 +229,7 @@ const Planet = (() => {
       field("Taille des points d'alignement (px)", o.ap = number(48, { min: 16, max: 256, step: 8 })),
       field('Méthode', o.method = dropdown(['Moyenne', 'Sigma-clipping', 'Médiane'], 'Moyenne')),
       field('Taille de la zone (0 = auto)', o.size = number(0, { min: 0, max: 4096, step: 64 })),
+      o.second = check('Seconde passe de référence (le premier empilement sert de référence)', false),
       field('Dérotation des trames', o.drPlanet = dropdown([['Aucune', T('Aucune')], ...PLANETS.map(p => [p, p])], 'Aucune')),
       el('p', {}, LANG === 'en' ? 'For long captures (Jupiter > 1–2 min): every frame is derotated to the mean time (SER timestamps; AVI: estimated from the file date).' : "Pour les longues captures (Jupiter au-delà de 1 à 2 min) : chaque trame est dérotée vers l'instant moyen (horodatage SER ; AVI : estimé d'après la date du fichier)."),
       el('div', { class: 'ligne' }, el('button', { class: 'principal', onclick: run }, T('Empiler la vidéo'))));
@@ -264,8 +265,40 @@ const Planet = (() => {
       field('Résultat', o.drMode = dropdown([['Moyenne', T('Empilement')], ['Séparées', T('Images séparées')]], 'Moyenne')),
       o.drMirror = check('Images en miroir (est à droite)', false),
       el('div', { class: 'ligne' }, el('button', { class: 'principal', onclick: derotRun }, T('Dérotater'))));
-    P.append(src, qual, opts, after, der, gif);
+    // calibration darks / flats des vidéos (appliquée aux images brutes, avant dématriçage)
+    const cal = CONFIG.videoCalib || {};
+    o.calOn = check('Appliquer la calibration', !!cal.on);
+    o.calOn.input.addEventListener('change', saveCalib);
+    const slot = (k, label) => {
+      const lab = el('span', { class: 'doux', style: 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, cal[k] ? base(cal[k]) : '—');
+      o['cal_' + k] = cal[k] || null;
+      const setP = (p) => { o['cal_' + k] = p; lab.textContent = p ? base(p) : '—'; lab.title = p || ''; saveCalib(); };
+      lab.title = cal[k] || '';
+      return el('div', { class: 'ligne petit' }, el('span', { style: 'min-width:92px' }, T(label)), lab,
+        el('button', { class: 'mini', title: T('Choisir un master existant'), onclick: async () => { const p = await af.open({ title: T(label) }); if (p) setP(p[0]); } }, T('Fichier…')),
+        el('button', { class: 'mini', title: T('Créer le master en moyennant une vidéo ou des images'), onclick: () => makeMaster(k, setP) }, T('Créer…')),
+        el('button', { class: 'mini', onclick: () => setP(null) }, '×'));
+    };
+    const calib = el('details', { class: 'carte', open: !!cal.on }, el('summary', {}, T('Calibration darks / flats')),
+      el('p', {}, LANG === 'en' ? 'Masters are averages of a dark video (same exposure and gain, telescope capped) and a flat video (uniform illumination, e.g. a defocused sun or a light panel). They are applied to the raw frames before debayering: (frame − dark) / flat. The flat dark is subtracted from the flat.'
+        : "Les masters sont la moyenne d'une vidéo de darks (même pose et même gain, instrument obturé) et d'une vidéo de flats (éclairement uniforme : Soleil défocalisé, panneau lumineux…). Ils sont appliqués aux images brutes avant dématriçage : (image − dark) / flat. Le dark de flat est retiré du flat."),
+      slot('dark', 'Dark'), slot('flat', 'Flat'), slot('flatDark', 'Dark de flat'), o.calOn,
+      el('div', { class: 'ligne' }, el('button', { class: 'mini', onclick: () => { if (paths) openVideo(paths); } }, T('Revoir la vidéo calibrée'))));
+    P.append(src, qual, opts, calib, after, der, gif);
     refreshGifDocs();
+  }
+  async function saveCalib() { CONFIG = await af.setConfig({ videoCalib: { on: o.calOn.input.checked, dark: o.cal_dark, flat: o.cal_flat, flatDark: o.cal_flatDark } }); }
+  function calibOpts() { return o.calOn && o.calOn.input.checked && (o.cal_dark || o.cal_flat) ? { dark: o.cal_dark, flat: o.cal_flat, flatDark: o.cal_flatDark } : null; }
+  async function makeMaster(k, setP) {
+    const src = await af.open({ multi: true, kind: 'video', title: k === 'flat' ? T('Vidéo ou images de flats') : T('Vidéo ou images de darks') });
+    if (!src) return;
+    const kind = { dark: 'dark', flat: 'flat', flatDark: 'flatdark' }[k];
+    const out = await af.saveAs({ name: `master_${kind}.fits`, filters: [{ name: 'FITS', extensions: ['fits'] }] });
+    if (!out) return;
+    const r = await job(T('Créer le master'), () => E('videoMaster', { paths: src, kind, flatDark: k === 'flat' ? o.cal_flatDark : null, out }), { cancel: true });
+    if (!r) return;
+    setP(r.path); if (!o.calOn.input.checked) { o.calOn.input.checked = true; saveCalib(); }
+    logLine(`${LANG === 'en' ? 'Master' : 'Master'} ${kind} : ${r.n} ${LANG === 'en' ? 'frames' : 'images'}, ${r.w}×${r.h} → ${r.path}`);
   }
   function refreshGifDocs() {
     for (const box of [o.gifDocs, o.drDocs]) {
@@ -303,7 +336,7 @@ const Planet = (() => {
   async function openVideo(p) {
     p = p || await af.open({ multi: true, kind: 'video', title: T('Ouvrir une vidéo SER ou des images…') });
     if (!p) return;
-    const r = await job(T('Ouvrir'), () => E('videoOpen', { paths: p, bayer: o.bayer ? o.bayer.value : 'auto' }));
+    const r = await job(T('Ouvrir'), () => E('videoOpen', { paths: p, bayer: o.bayer ? o.bayer.value : 'auto', calib: calibOpts() }));
     if (!r) return;
     paths = p; count = r.count; o.qrows = null; o.excl.clear(); drawQuality();
     if (/\.(ser|avi|mp4|mov)$/i.test(p[0]) && /sun|sol|soleil|ha|halpha|cak/i.test(base(p[0]))) o.target.value = OPTS.targets[1];
@@ -336,11 +369,12 @@ const Planet = (() => {
   function getOpts() {
     return { keepPercent: Number(o.keep.value), align: o.align.value, apSize: Number(o.ap.value), method: o.method.value, bayer: o.bayer.value, size: Number(o.size.value) || undefined,
       target: o.target.value, sizeMode: o.sizeMode.value, upscale: o.up2.input.checked ? 2 : 1, exclude: [...o.excl], useQuality: !!o.qrows,
+      secondPass: o.second.input.checked, calib: calibOpts(),
       derotate: o.drPlanet.value !== 'Aucune' ? { planet: o.drPlanet.value, P: 'auto', De: Number(o.drDe ? o.drDe.value : 0) } : null };
   }
   async function analyzeQuality() {
     if (!paths) { toast(LANG === 'en' ? 'Open a video first.' : "Ouvrez d'abord une vidéo."); return; }
-    const rows = await job(T('Analyser la qualité'), () => E('videoQuality', { paths, bayer: o.bayer.value, target: o.target.value }), { cancel: true });
+    const rows = await job(T('Analyser la qualité'), () => E('videoQuality', { paths, bayer: o.bayer.value, target: o.target.value, calib: calibOpts() }), { cancel: true });
     if (!rows) return; o.qrows = rows; o.excl.clear(); drawQuality();
   }
   function drawQuality(sel) {
@@ -800,10 +834,12 @@ function buildHelp() {
 <li>« Empiler » : masters, calibration (dark optimisé, correction cosmétique), dématriçage, alignement sur les étoiles (triangles, rotation et miroir compris) ou par corrélation de phase, normalisation, pondération et rejet (sigma-clipping, winsorisé, etc.), ou drizzle. La meilleure image sert de référence.</li>
 <li>Le résultat s'ouvre comme une nouvelle image (en-tête : NCOMBINE, pose totale, dates…). Passez ensuite à la Finition.</li></ol>
 <h3>Planétaire</h3><p>Ouvrez une vidéo SER, AVI (non compressée, MJPEG, H.264) ou MP4/MOV (décodée par Electron puis convertie en SER), ou une série d'images, réglez le pourcentage d'images retenues (classées par netteté), l'alignement global ou multipoint (points d'alignement locaux contre la turbulence), puis « Empiler la vidéo ». Option « Dérotation des trames » pour les longues captures. Ensuite : ondelettes (Finition), alignement R/V/B, enregistrement au nom WinJUPOS (AAAA-MM-JJ-HHMM_D-Obs-Filtre), dérotation d'images (plusieurs empilements ramenés au même instant, ou couches R, V, B avant composition) et animation GIF.</p>
+<h3>Calibration et seconde passe</h3><p>Planétaire → « Calibration darks / flats » : créez les masters en moyennant une vidéo de darks et une vidéo de flats (et un dark de flat), puis cochez « Appliquer la calibration » ; elle s'applique aussi à l'analyse de qualité et aux lots. « Seconde passe de référence » refait l'alignement sur le premier empilement, plus net que n'importe quelle image seule.</p>
 <h3>Solaire</h3><ul><li>Empilez la vidéo dans l'onglet Planétaire avec le sujet « Soleil ou Lune (champ entier) » : analyse de la qualité avec graphique (glisser pour exclure un passage nuageux), points d'alignement multiples, haute résolution ×2, taille « Agrandir » (rien de perdu si le Soleil dérive) ou « Recadrer ».</li>
 <li>Onglet Solaire : détection du limbe (même un simple arc de bord), date UT et éphémérides (P, B0, L0, rotation de Carrington), orientation (nord céleste en haut, assistant automatique d'après les régions NOAA, image en miroir), redressement, recadrage carré sur le disque.</li>
 <li>Traitements (dans Finition) : ondelettes, déconvolution, gradient, aplatissement du limbe, tonalité, clarté, texture, protubérances, filaments, disque noir, HDR solaire et mappage de tons, palettes (Hα, Ca-K, lumière blanche, scientifiques, couleur personnalisée), préréglages. Composition disque + protubérances et fusion d'expositions dans l'onglet Solaire.</li>
-<li>Annotations : grille de Stonyhurst, régions NOAA du jour (rapports SRS depuis 1996, téléchargés ou ouverts depuis un fichier), nombre de Wolf, taches détectées, Terre à l'échelle, barre d'échelle, légende (date, observateur, lieu, instrument, conditions). Mesures en km, en Terres, en degrés héliographiques et en MSH (escorzo corrigé), hauteur des protubérances.</li>
+<li>Annotations : grille de Stonyhurst, régions NOAA du jour (rapports SRS depuis 1996, téléchargés ou ouverts depuis un fichier), nombre de Wolf, taches détectées, Terre à l'échelle, barre d'échelle, légende (date, observateur, lieu, instrument, conditions). Mesures en km, en Terres, en degrés héliographiques et en MSH (escorzo corrigé), hauteur des protubérances, outil filament (longueur sur la sphère et largeur, ellipse tracée).</li>
+<li>Éclipse : le limbe du Soleil et celui de la Lune sont distingués (sens du contraste) ; la Lune est tracée en pointillés avec magnitude et obscuration, et les traitements utilisent le seul disque solaire.</li>
 <li>Export annoté (×1 à ×4, avec ou sans annotations, couleur ou gris, nom AAAAMMJJ_HHMM), timelapse MP4, mosaïque solaire, traitement par lots avec une recette, sessions (.afsession) pour reprendre sans la vidéo.</li></ul>
 <h3>Finition</h3><p>Choisissez un filtre : l'aperçu en direct s'affiche sur la partie visible de l'image (zoomez pour juger à 100 %). « Appliquer » modifie l'image ; <kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> annulent et rétablissent (12 niveaux). Un masque (luminance, étoiles, plage…) limite l'effet. Ordre conseillé : gradient → neutralisation du fond → étalonnage des couleurs → étirement → saturation, contraste, netteté, bruit.</p>
 <h3>Outils</h3><ul><li>Composition : palettes bande étroite (HOO, SHO…), RVB, LRGB ; les couches sont alignées sur les étoiles.</li><li>Mosaïque, comète (empilement sur le noyau), empilement en direct (surveillance d'un dossier).</li>
@@ -816,6 +852,7 @@ function buildHelp() {
 <h3>Viewer</h3><ul><li>Wheel: zoom at cursor; drag: pan; double-click or <kbd>Ctrl+0</kbd>: fit; <kbd>Ctrl+1</kbd>: 100%.</li><li>Drop files on the window to open them. Formats: FITS, XISF, TIFF, PNG, JPEG, BMP, WebP, camera RAW (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2… via LibRaw); SER, AVI, MP4, MOV videos.</li><li>GPU: heavy filters and stacking resampling use the graphics card (WebGPU) when available (Settings).</li></ul>
 <h3>Deep sky</h3><p>Import a session folder (or add files), analyze frames, then Stack: masters, calibration, debayering, star registration, normalization, weighting and rejection, or drizzle.</p>
 <h3>Planetary</h3><p>Open a SER, AVI or MP4/MOV video (frame derotation available for long captures), choose the percentage of frames kept and global or multi-point alignment, then stack. Then wavelets, R/G/B alignment, WinJUPOS naming, image derotation (WinJUPOS-style) and GIF.</p>
+<h3>Calibration, second pass, eclipses</h3><p>Planetary → “Darks / flats calibration”: build masters by averaging a dark video and a flat video (plus a flat dark), then tick “Apply calibration”; it also applies to quality analysis and batches. “Second reference pass” realigns on the first stack. Solar: during an eclipse the lunar limb is told apart from the solar limb (magnitude, obscuration); the filament tool measures length on the sphere and width.</p>
 <h3>Finishing</h3><p>Pick a filter: the live preview shows the visible area. Apply changes the image; Ctrl+Z / Ctrl+Y undo and redo. Masks restrict the effect.</p>
 <h3>Tools</h3><p>Color composition (narrowband palettes, RGB, LRGB), mosaic, comet, live stacking, plate solving (CSV catalog or Gaia DR3 download) and OpenNGC annotation, light curve, solar tools, JavaScript scripts.</p>
 <h3>Data</h3><p>Settings, log, catalogs and temporary files: <code>${esc(INFO.data)}</code>.</p>`}</div>`;

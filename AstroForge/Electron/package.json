@@ -1,7 +1,7 @@
 {
   "name": "astroforge",
   "productName": "AstroForge",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "AstroForge — traitement d'images astronomiques (application Electron autonome)",
   "main": "src/main/main.js",
   "author": {

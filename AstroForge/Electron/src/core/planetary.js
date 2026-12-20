@@ -15,7 +15,27 @@ const ALIGN_MODES = ['Global (disque entier)', 'Multi-points local (AS!)'];
 
 /* source d'images : vidéo SER ou liste de fichiers ; frame(i) asynchrone, image déjà dématricée */
 const VIDEO_CONVERT = ['.mp4', '.mov', '.m4v', '.mkv', '.webm'];
-async function openSource(paths, { bayer = 'auto', convert = null, log = () => {} } = {}) {
+/* calibration d'une image brute (avant dématriçage) : (brute − dark) / flat normalisé (par couleur de la matrice) */
+function makeCalibrator(calib, pattern) {
+  if (!calib || (!calib.dark && !calib.flat)) return null;
+  const { dark, flat } = calib;
+  let flatN = null;
+  if (flat) {
+    flatN = Img.clone(flat);
+    if (flat.c === 1 && pattern) {
+      const s = [0, 0, 0, 0], n = [0, 0, 0, 0], a = flat.ch[0];
+      for (let y = 0; y < flat.h; y++) for (let x = 0; x < flat.w; x++) { const k = (y & 1) * 2 + (x & 1); s[k] += a[y * flat.w + x]; n[k]++; }
+      for (let y = 0; y < flat.h; y++) for (let x = 0; x < flat.w; x++) { const k = (y & 1) * 2 + (x & 1), m = s[k] / n[k] || 1; flatN.ch[0][y * flat.w + x] = Math.max(0.05, a[y * flat.w + x] / m); }
+    } else for (let c = 0; c < flat.c; c++) { const a = flat.ch[c], m = Img.mean(a) || 1; for (let i = 0; i < a.length; i++) flatN.ch[c][i] = Math.max(0.05, a[i] / m); }
+  }
+  return (f) => {
+    for (const [m, nom] of [[dark, 'dark'], [flat, 'flat']]) if (m && (m.w !== f.w || m.h !== f.h || m.c !== f.c)) throw new Error(`le ${nom} (${m.w}×${m.h}${m.c === 3 ? ' couleur' : ''}) ne correspond pas aux images (${f.w}×${f.h}${f.c === 3 ? ' couleur' : ''})`);
+    const out = Img.like(f);
+    for (let c = 0; c < f.c; c++) { const a = f.ch[c], o = out.ch[c], d = dark && dark.ch[c], fl = flatN && flatN.ch[c]; for (let i = 0; i < a.length; i++) { let v = d ? a[i] - d[i] : a[i]; if (fl) v /= fl[i]; o[i] = v < 0 ? 0 : v; } }
+    out.meta = f.meta; return out;
+  };
+}
+async function openSource(paths, { bayer = 'auto', convert = null, log = () => {}, calib = null } = {}) {
   const ext = paths.length === 1 ? require('path').extname(paths[0]).toLowerCase() : '';
   let reader = null, file = paths[0];
   if (ext === '.avi') {
@@ -31,11 +51,16 @@ async function openSource(paths, { bayer = 'auto', convert = null, log = () => {
   if (!reader && (ext === '.ser' || file !== paths[0])) reader = new SerReader(file);
   if (reader) {
     const pattern = bayer === 'auto' ? reader.bayer : (bayer === 'Aucune' ? null : bayer);
+    const cal = makeCalibrator(calib, pattern);
+    if (cal) log(`Calibration des images : ${[calib.dark && 'dark', calib.flat && 'flat'].filter(Boolean).join(' + ')}`);
     return { count: reader.count, name: paths[0], times: reader.timestamps, header: reader.h,
-      frame: async (i) => { const f = reader.frame(i); return pattern && f.c === 1 ? Debayer.debayer(f, pattern) : f; }, close: () => reader.close() };
+      frame: async (i) => { let f = reader.frame(i); if (cal) f = cal(f); return pattern && f.c === 1 ? Debayer.debayer(f, pattern) : f; }, close: () => reader.close() };
   }
+  let cal = null, calPat;
   return { count: paths.length, name: paths[0], times: null,
-    frame: async (i) => { const f = await IO.load(paths[i]); const p = bayer === 'auto' ? (f.c === 1 && f.meta.bayer) : (bayer === 'Aucune' ? null : bayer); return p ? Debayer.debayer(f, p) : f; }, close: () => {} };
+    frame: async (i) => { let f = await IO.load(paths[i]); const p = bayer === 'auto' ? (f.c === 1 && f.meta.bayer) : (bayer === 'Aucune' ? null : bayer);
+      if (calib && (calib.dark || calib.flat)) { if (!cal || calPat !== p) { cal = makeCalibrator(calib, p); calPat = p; } f = cal(f); }
+      return p ? Debayer.debayer(f, p) : f; }, close: () => {} };
 }
 
 /* centre de gravité du disque (pixels au-dessus du seuil) et boîte englobante */
@@ -112,13 +137,33 @@ function phaseShift(refL, L, W, H, maxShift) {
   for (let y = 0; y < P; y++) { a.set(refL.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + P), y * P); b.set(L.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + P), y * P); }
   return FFT.phaseCorrelate(a, b, P, P, { maxShift: Math.min(maxShift, P / 3) });
 }
+/* master (dark, flat, dark de flat) : moyenne des images brutes d'une vidéo ou d'un dossier, sans dématriçage */
+async function buildMaster(paths, { kind = 'dark', subtract = null, convert = null, log = () => {}, progress = () => {}, cancelled = () => false } = {}) {
+  const src = await openSource(paths, { bayer: 'Aucune', convert, log });
+  try {
+    let sum = null, n = 0;
+    for (let i = 0; i < src.count; i++) {
+      if (cancelled()) throw new Error('annulé');
+      const f = await src.frame(i);
+      if (!sum) sum = Img.create(f.w, f.h, f.c);
+      if (f.w !== sum.w || f.h !== sum.h || f.c !== sum.c) throw new Error('images de tailles différentes');
+      for (let c = 0; c < f.c; c++) { const a = f.ch[c], o = sum.ch[c]; for (let q = 0; q < a.length; q++) o[q] += a[q]; }
+      n++; if (i % 10 === 0) progress(i + 1, src.count, 'Master ' + kind);
+    }
+    for (const a of sum.ch) for (let q = 0; q < a.length; q++) a[q] /= n;
+    if (subtract) { if (subtract.w !== sum.w || subtract.h !== sum.h) throw new Error('le dark de flat ne correspond pas aux flats'); for (let c = 0; c < sum.c; c++) for (let q = 0; q < sum.ch[c].length; q++) sum.ch[c][q] = Math.max(0, sum.ch[c][q] - subtract.ch[Math.min(c, subtract.c - 1)][q]); }
+    sum.meta = { header: { IMAGETYP: { dark: 'Master Dark', flat: 'Master Flat', flatdark: 'Master Dark Flat' }[kind] || 'Master', NCOMBINE: n } };
+    log(`Master ${kind} : ${n} images moyennées (${sum.w}×${sum.h})`);
+    return sum;
+  } finally { src.close(); }
+}
 const TARGETS = ['Planète (disque centré)', 'Soleil ou Lune (champ entier)'];
 const SIZE_MODES = ['Agrandir (rien de perdu)', 'Recadrer (zone commune)'];
 
 /* chaîne complète ; opts : { keepPercent, keepCount, align, apSize, method, bayer, size, target, upscale, sizeMode, exclude, quality } */
 async function run(paths, opts = {}, { progress = () => {}, log = () => {}, cancelled = () => false } = {}) {
   const t0 = Date.now();
-  const src = await openSource(paths, { bayer: opts.bayer || 'auto', convert: opts.convert, log });
+  const src = await openSource(paths, { bayer: opts.bayer || 'auto', convert: opts.convert, log, calib: opts.calibImgs || null });
   try {
     if (src.count < 1) throw new Error('aucune image');
     const field = opts.target === TARGETS[1];
@@ -162,81 +207,91 @@ async function run(paths, opts = {}, { progress = () => {}, log = () => {}, canc
       }
       ref = sum;
     }
-    const refL = Img.luminance(ref);
-    // points d'alignement : grille sur les zones contrastées
-    const multi = (opts.align || '').startsWith('Multi');
-    const ap = (opts.apSize || Math.max(16, FFT.nextPow2(Math.round(Math.min(W, H) / 8)))) * up;
-    const aps = [];
-    if (multi) {
-      const gradE = F.laplacianVariance;
-      const [lo, hi] = Img.minmax(refL), thr = lo + 0.2 * (hi - lo);
-      for (let y = ap / 2; y + ap / 2 <= Hu; y += ap / 2) for (let x = ap / 2; x + ap / 2 <= Wu; x += ap / 2) {
-        if (refL[Math.round(y) * Wu + Math.round(x)] < thr) continue;
-        const e = gradE(refL, Wu, Hu, x - ap / 2, y - ap / 2, x + ap / 2, y + ap / 2);
-        aps.push({ x, y, e });
-      }
-      const emax = Math.max(...aps.map(a => a.e), 1e-12);
-      for (let i = aps.length - 1; i >= 0; i--) if (aps[i].e < 0.05 * emax) aps.splice(i, 1);
-      log(`${aps.length} points d'alignement (${ap}×${ap} px)`);
-    }
-    // dérotation des trames vers l'instant moyen des images retenues (longues vidéos de Jupiter, Saturne, Mars)
     const keptTimes = src.times ? best.map(r => src.times[r.index]).filter(t => t instanceof Date && isFinite(t)) : [];
     const tmean = keptTimes.length ? new Date(keptTimes.reduce((a, t) => a + t.getTime(), 0) / keptTimes.length) : null;
-    let derot = null;
-    if (opts.derotate && opts.derotate.planet && opts.derotate.planet !== 'Aucune') {
-      if (!tmean || keptTimes.length !== best.length) log('Dérotation impossible : la vidéo ne contient pas d\'horodatage');
-      else {
-        const Der = require('./derotation'), pl = Der.PLANETS[opts.derotate.planet] || {};
-        const d = Der.fitDisc(ref), f = pl.f || 0;
-        const P = opts.derotate.P === 'auto' || opts.derotate.P == null ? (f > 0.02 ? d.P : 0) : Number(opts.derotate.P);
-        derot = { Der, geom: { cx: d.cx, cy: d.cy, R: d.a, P }, period: opts.derotate.period || pl.period, f, De: Number(opts.derotate.De) || 0, mirror: !!opts.derotate.mirror };
-        const span = (Math.max(...keptTimes) - Math.min(...keptTimes)) / 1000;
-        log(`Dérotation : ${opts.derotate.planet}, rayon ${d.a.toFixed(1)} px, P ${P.toFixed(1)}°, durée ${span.toFixed(0)} s (rotation ${(span * 360 / (derot.period * 3600)).toFixed(2)}°)`);
-      }
-    }
-    const derotFrame = (c, t) => {
-      const r = derot.Der.derotate(c, (tmean - t) / 1000, { geomIn: derot.geom, period: derot.period, f: derot.f, De: derot.De, mirror: derot.mirror, limb: 0.5 });
-      for (let k = 0; k < c.c; k++) { const o = r.image.ch[k], i0 = c.ch[k]; for (let q = 0; q < o.length; q++) if (o[q] !== o[q]) o[q] = i0[q]; }
-      return r.image;
-    };
-    // couverture : en champ entier, les bords ne sont couverts que par une partie des images
-    const valid = field ? (() => { const m = Img.create(W, H, 1); for (let y = pad; y < H - pad; y++) for (let x = pad; x < W - pad; x++) m.ch[0][y * W + x] = 1; return up === 2 ? Img.resize(m, Wu, Hu, 'bilinéaire') : m; })() : null;
-    const cover = field ? new Float32Array(Wu * Hu) : null;
-    const sigClip = (opts.method || 'Moyenne') !== 'Moyenne';
-    const store = sigClip ? new Stack.FrameStore(Wu, Hu, f0.c) : null;
-    const sum = Img.create(Wu, Hu, f0.c);
-    for (let i = 0; i < best.length; i++) {
-      if (cancelled()) throw new Error('annulé');
-      const r = best[i], f = await src.frame(r.index);
-      const c0 = prep(f, r);
-      const ph = phaseShift(refL, Img.luminance(c0), Wu, Hu, Math.min(Wu, Hu) / 4);
-      let c = Img.translate(c0, ph.dx, ph.dy), m = valid ? Img.translate(valid, ph.dx, ph.dy, 'bilinéaire') : null;
-      if (derot) c = derotFrame(c, src.times[r.index]);
-      if (multi && aps.length) {
-        // déplacements locaux mesurés sur l'image recalée globalement, puis une seule interpolation
-        // depuis l'image d'origine (déplacement global + local) pour ne pas adoucir les détails
-        const cl = Img.luminance(c), local = [];
-        for (const a of aps) {
-          const pa = new Float32Array(ap * ap), pb = new Float32Array(ap * ap), x0 = Math.round(a.x - ap / 2), y0 = Math.round(a.y - ap / 2);
-          for (let y = 0; y < ap; y++) for (let x = 0; x < ap; x++) { pa[y * ap + x] = refL[(y0 + y) * Wu + x0 + x]; pb[y * ap + x] = cl[(y0 + y) * Wu + x0 + x]; }
-          const q = FFT.phaseCorrelate(pa, pb, ap, ap, { maxShift: ap / 4, refine: 1 });
-          if (q.peak > 0.15 && Math.hypot(q.dx, q.dy) < ap / 4) local.push({ x: a.x, y: a.y, dx: q.dx, dy: q.dy, w: q.peak });
+    // une ou deux passes : la seconde prend le premier empilement (plus net et moins bruité) comme référence
+    let result = null, cover = null;
+    const passes = opts.secondPass ? 2 : 1;
+    for (let pass = 0; pass < passes; pass++) {
+      const refL = Img.luminance(ref);
+      // points d'alignement : grille sur les zones contrastées
+      const multi = (opts.align || '').startsWith('Multi');
+      const ap = (opts.apSize || Math.max(16, FFT.nextPow2(Math.round(Math.min(W, H) / 8)))) * up;
+      const aps = [];
+      if (multi) {
+        const gradE = F.laplacianVariance;
+        const [lo, hi] = Img.minmax(refL), thr = lo + 0.2 * (hi - lo);
+        for (let y = ap / 2; y + ap / 2 <= Hu; y += ap / 2) for (let x = ap / 2; x + ap / 2 <= Wu; x += ap / 2) {
+          if (refL[Math.round(y) * Wu + Math.round(x)] < thr) continue;
+          const e = gradE(refL, Wu, Hu, x - ap / 2, y - ap / 2, x + ap / 2, y + ap / 2);
+          aps.push({ x, y, e });
         }
-        if (local.length) {
-          const { fx, fy } = shiftField(local, Wu, ap * 0.75, Hu);
-          if (derot) c = warpField(c, fx, fy);
-          else { for (let q = 0; q < fx.length; q++) { fx[q] += ph.dx; fy[q] += ph.dy; } c = warpField(c0, fx, fy); if (m) m = warpField(valid, fx, fy); }
+        const emax = Math.max(...aps.map(a => a.e), 1e-12);
+        for (let i = aps.length - 1; i >= 0; i--) if (aps[i].e < 0.05 * emax) aps.splice(i, 1);
+        log(`${aps.length} points d'alignement (${ap}×${ap} px)`);
+      }
+      // dérotation des trames vers l'instant moyen des images retenues (longues vidéos de Jupiter, Saturne, Mars)
+      let derot = null;
+      if (opts.derotate && opts.derotate.planet && opts.derotate.planet !== 'Aucune') {
+        if (!tmean || keptTimes.length !== best.length) log('Dérotation impossible : la vidéo ne contient pas d\'horodatage');
+        else {
+          const Der = require('./derotation'), pl = Der.PLANETS[opts.derotate.planet] || {};
+          const d = Der.fitDisc(ref), f = pl.f || 0;
+          const P = opts.derotate.P === 'auto' || opts.derotate.P == null ? (f > 0.02 ? d.P : 0) : Number(opts.derotate.P);
+          derot = { Der, geom: { cx: d.cx, cy: d.cy, R: d.a, P }, period: opts.derotate.period || pl.period, f, De: Number(opts.derotate.De) || 0, mirror: !!opts.derotate.mirror };
+          const span = (Math.max(...keptTimes) - Math.min(...keptTimes)) / 1000;
+          log(`Dérotation : ${opts.derotate.planet}, rayon ${d.a.toFixed(1)} px, P ${P.toFixed(1)}°, durée ${span.toFixed(0)} s (rotation ${(span * 360 / (derot.period * 3600)).toFixed(2)}°)`);
         }
       }
-      if (store) { if (m) for (let k = 0; k < c.c; k++) for (let q = 0; q < c.ch[k].length; q++) if (m.ch[0][q] < 0.5) c.ch[k][q] = NaN; store.add(c); }
-      else if (m) { for (let q = 0; q < Wu * Hu; q++) { const wq = m.ch[0][q] > 0.999 ? 1 : m.ch[0][q] < 0.001 ? 0 : m.ch[0][q]; if (!wq) continue; cover[q] += wq; for (let k = 0; k < f0.c; k++) sum.ch[k][q] += c.ch[k][q] * wq; } }
-      else for (let k = 0; k < f0.c; k++) for (let q = 0; q < Wu * Hu; q++) sum.ch[k][q] += c.ch[k][q] / best.length;
-      if (m && store) for (let q = 0; q < Wu * Hu; q++) cover[q] += m.ch[0][q] >= 0.5 ? 1 : 0;
-      progress(i + 1, best.length, 'Alignement et empilement');
+      const derotFrame = (c, t) => {
+        const r = derot.Der.derotate(c, (tmean - t) / 1000, { geomIn: derot.geom, period: derot.period, f: derot.f, De: derot.De, mirror: derot.mirror, limb: 0.5 });
+        for (let k = 0; k < c.c; k++) { const o = r.image.ch[k], i0 = c.ch[k]; for (let q = 0; q < o.length; q++) if (o[q] !== o[q]) o[q] = i0[q]; }
+        return r.image;
+      };
+      // couverture : en champ entier, les bords ne sont couverts que par une partie des images
+      const valid = field ? (() => { const m = Img.create(W, H, 1); for (let y = pad; y < H - pad; y++) for (let x = pad; x < W - pad; x++) m.ch[0][y * W + x] = 1; return up === 2 ? Img.resize(m, Wu, Hu, 'bilinéaire') : m; })() : null;
+      cover = field ? new Float32Array(Wu * Hu) : null;
+      const sigClip = (opts.method || 'Moyenne') !== 'Moyenne';
+      const store = sigClip ? new Stack.FrameStore(Wu, Hu, f0.c) : null;
+      const sum = Img.create(Wu, Hu, f0.c);
+      for (let i = 0; i < best.length; i++) {
+        if (cancelled()) throw new Error('annulé');
+        const r = best[i], f = await src.frame(r.index);
+        const c0 = prep(f, r);
+        const ph = phaseShift(refL, Img.luminance(c0), Wu, Hu, Math.min(Wu, Hu) / 4);
+        let c = Img.translate(c0, ph.dx, ph.dy), m = valid ? Img.translate(valid, ph.dx, ph.dy, 'bilinéaire') : null;
+        if (derot) c = derotFrame(c, src.times[r.index]);
+        if (multi && aps.length) {
+          // déplacements locaux mesurés sur l'image recalée globalement, puis une seule interpolation
+          // depuis l'image d'origine (déplacement global + local) pour ne pas adoucir les détails
+          const cl = Img.luminance(c), local = [];
+          for (const a of aps) {
+            const pa = new Float32Array(ap * ap), pb = new Float32Array(ap * ap), x0 = Math.round(a.x - ap / 2), y0 = Math.round(a.y - ap / 2);
+            for (let y = 0; y < ap; y++) for (let x = 0; x < ap; x++) { pa[y * ap + x] = refL[(y0 + y) * Wu + x0 + x]; pb[y * ap + x] = cl[(y0 + y) * Wu + x0 + x]; }
+            const q = FFT.phaseCorrelate(pa, pb, ap, ap, { maxShift: ap / 4, refine: 1 });
+            if (q.peak > 0.15 && Math.hypot(q.dx, q.dy) < ap / 4) local.push({ x: a.x, y: a.y, dx: q.dx, dy: q.dy, w: q.peak });
+          }
+          if (local.length) {
+            const { fx, fy } = shiftField(local, Wu, ap * 0.75, Hu);
+            if (derot) c = warpField(c, fx, fy);
+            else { for (let q = 0; q < fx.length; q++) { fx[q] += ph.dx; fy[q] += ph.dy; } c = warpField(c0, fx, fy); if (m) m = warpField(valid, fx, fy); }
+          }
+        }
+        if (store) { if (m) for (let k = 0; k < c.c; k++) for (let q = 0; q < c.ch[k].length; q++) if (m.ch[0][q] < 0.5) c.ch[k][q] = NaN; store.add(c); }
+        else if (m) { for (let q = 0; q < Wu * Hu; q++) { const wq = m.ch[0][q] > 0.999 ? 1 : m.ch[0][q] < 0.001 ? 0 : m.ch[0][q]; if (!wq) continue; cover[q] += wq; for (let k = 0; k < f0.c; k++) sum.ch[k][q] += c.ch[k][q] * wq; } }
+        else for (let k = 0; k < f0.c; k++) for (let q = 0; q < Wu * Hu; q++) sum.ch[k][q] += c.ch[k][q] / best.length;
+        if (m && store) for (let q = 0; q < Wu * Hu; q++) cover[q] += m.ch[0][q] >= 0.5 ? 1 : 0;
+        progress(i + 1, best.length, pass ? 'Seconde passe' : 'Alignement et empilement');
+      }
+      result = sum;
+      if (store) { try { result = Stack.combine(store, { method: opts.method, kappa: opts.kappa || 2.5 }); } finally { store.cleanup(); } }
+      else if (cover) for (let k = 0; k < f0.c; k++) for (let q = 0; q < Wu * Hu; q++) result.ch[k][q] = cover[q] > 0 ? result.ch[k][q] / cover[q] : 0;
+      if (pass < passes - 1) {
+        ref = Img.clone(result);
+        if (cover) for (let k = 0; k < ref.c; k++) for (let q = 0; q < Wu * Hu; q++) if (!(cover[q] > 0)) ref.ch[k][q] = 0;
+        log('Seconde passe : le premier empilement sert de référence');
+      }
     }
-    let result = sum;
-    if (store) { try { result = Stack.combine(store, { method: opts.method, kappa: opts.kappa || 2.5 }); } finally { store.cleanup(); } }
-    else if (cover) for (let k = 0; k < f0.c; k++) for (let q = 0; q < Wu * Hu; q++) result.ch[k][q] = cover[q] > 0 ? result.ch[k][q] / cover[q] : 0;
     if (cover) {
       // agrandir : boîte des pixels couverts ; recadrer : pixels couverts par toutes les images
       const need = pad ? 1e-3 : best.length * 0.999;
@@ -277,4 +332,4 @@ function parseWinjupos(name) {
   return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6] * 6)) : null;
 }
 
-module.exports = { TARGETS, SIZE_MODES, cropAt, phaseShift, run, analyze, openSource, planetBox, sharpness, alignRGB, winjuposName, parseWinjupos, shiftField, warpField, ALIGN_MODES };
+module.exports = { buildMaster, makeCalibrator, TARGETS, SIZE_MODES, cropAt, phaseShift, run, analyze, openSource, planetBox, sharpness, alignRGB, winjuposName, parseWinjupos, shiftField, warpField, ALIGN_MODES };
