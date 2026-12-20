@@ -40,4 +40,11 @@ const r = await cncSend({ adr, pin: '1234' }, { nom: 'plaque', format: 'svg', co
 ok(r.ok && recus[0].format === 'svg' && recus[0].source === 'FreeCAD Lite' && recus[0].contenu === svg, 'envoi');
 err = ''; try { await cncInfo({ adr: '127.0.0.1:1', pin: '' }); } catch (e) { err = e.message; } ok(/injoignable/.test(err), 'serveur absent');
 srv.close();
+// CNC Studio 2.0 : pas de réception → message clair
+const v20 = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); if (req.url === '/api/info') return res.end('{"app":"CNC Studio","version":"2.0.0"}'); res.statusCode = 404; res.end('{"erreur":"introuvable"}'); });
+await new Promise((r) => v20.listen(0, '127.0.0.1', r));
+const a20 = { adr: '127.0.0.1:' + v20.address().port, pin: '' };
+err = ''; try { await cncInfo(a20); } catch (e) { err = e.message; } ok(/CNC Studio 2\.1 ou plus récent.*2\.0\.0/.test(err), 'version trop ancienne signalée : ' + err);
+err = ''; try { await cncSend(a20, { nom: 'x', format: 'svg', contenu: svg }); } catch (e) { err = e.message; } ok(/2\.1 ou plus récent/.test(err), 'envoi vers CNC Studio 2.0 : message clair');
+v20.close();
 console.log(`cnclink : ${n} contrôles OK`);

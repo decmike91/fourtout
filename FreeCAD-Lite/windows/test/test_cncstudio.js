@@ -26,6 +26,13 @@ const ok = (c, m) => { if (!c) throw new Error('ÉCHEC : ' + m); n++; console.lo
   ok(r.machines.fraiseuse.name === 'Fraiseuse atelier' && r.outils.length === 1 && r.materiaux === null, 'machines et outils lus, fichier absent = null');
   ok(r.config.port === 8799 && !JSON.stringify(r).includes('123456'), 'port de réception lu, code PIN jamais transmis à l\'interface');
   ok(r.programme === path.join(cncDir, 'CNC_Studio.exe'), 'CNC_Studio.exe repéré pour le lancer au besoin');
+  // données dans le profil Windows : chemin du programme noté par CNC Studio 2.1.1 dans config.json
+  const prof = path.join(base, 'AppData', 'CNC Studio', 'donnees'), ailleurs = path.join(base, 'Programmes', 'CNC', 'CNC_Studio.exe');
+  fs.mkdirSync(prof, { recursive: true }); fs.mkdirSync(path.dirname(ailleurs), { recursive: true }); fs.writeFileSync(ailleurs, 'MZ');
+  fs.writeFileSync(path.join(prof, 'config.json'), JSON.stringify({ nomPoste: 'X', supPort: 8686, programme: ailleurs }));
+  ok(cnc.lireDonnees(prof).programme === ailleurs, 'programme retrouvé par le chemin noté dans config.json');
+  fs.writeFileSync(path.join(prof, 'config.json'), JSON.stringify({ nomPoste: 'X', supPort: 8686, programme: path.join(base, 'autre.exe') }));
+  ok(cnc.lireDonnees(prof).programme === null, 'chemin noté refusé s\'il ne désigne pas CNC_Studio.exe');
 
   // Machines enregistrées par le vrai CNC Studio (sources présentes localement).
   const src = process.env.CNC_STUDIO_SRC || path.join(__dirname, '..', '..', '..', '..', 'suivi-tache', 'cnc-studio');

@@ -70,6 +70,8 @@ export function latheProfile(loops, axis = 'V', faceAvant = 'max') {
   return prof.filter((p, i) => !i || Math.hypot(p[0] - prof[i - 1][0], p[1] - prof[i - 1][1]) > 1e-6);
 }
 
+const VIEUX = 'cette version de CNC Studio ne reçoit pas les envois de FreeCAD Lite : installer CNC Studio 2.1 ou plus récent';
+
 // Requête vers CNC Studio : par le processus principal sous Windows (pas de restriction du navigateur), sinon fetch.
 export async function cncRequest(cfg, path, body = null) {
   const url = baseUrl(cfg.adr) + path;
@@ -78,6 +80,7 @@ export async function cncRequest(cfg, path, body = null) {
     const r = await D.cncRequete({ url, pin: cfg.pin || '', body: body ? JSON.stringify(body) : null });
     if (!r.status) throw new Error(`CNC Studio injoignable à ${baseUrl(cfg.adr)} (${r.erreur || 'pas de réponse'}) : application lancée ? réception activée ?`);
     let j = {}; try { j = JSON.parse(r.texte || '{}'); } catch (e) { /* réponse non JSON */ }
+    if (r.status === 404) throw new Error(VIEUX);
     if (r.status >= 400) throw new Error(j.erreur || 'réponse ' + r.status);
     return j;
   }
@@ -86,11 +89,17 @@ export async function cncRequest(cfg, path, body = null) {
     r = await fetch(url, { method: body ? 'POST' : 'GET', headers: { 'X-CNC-Pin': cfg.pin || '', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
   } catch (e) { throw new Error(`CNC Studio injoignable à ${baseUrl(cfg.adr)} (application lancée ? réception activée ? même réseau ?)`); }
   const j = await r.json().catch(() => ({}));
+  if (r.status === 404) throw new Error(VIEUX);
   if (!r.ok) throw new Error(j.erreur || 'réponse ' + r.status);
   return j;
 }
 
-export async function cncInfo(cfg) { return cncRequest(cfg, '/api/info'); }
+export async function cncInfo(cfg) {
+  const i = await cncRequest(cfg, '/api/info');
+  const [M, m] = String(i.version || '0').split('.').map((x) => +x || 0);
+  if (M < 2 || (M === 2 && m < 1)) throw new Error(`${VIEUX} (version ${i.version} trouvée)`);
+  return i;
+}
 export async function cncSend(cfg, { nom, format, contenu, poste, options = {} }) {
   return cncRequest(cfg, '/api/import', { nom, format, contenu, poste: poste || 'auto', options, source: 'FreeCAD Lite' });
 }

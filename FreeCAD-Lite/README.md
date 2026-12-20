@@ -23,6 +23,18 @@ atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de ma
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
 
+## Nouveautés 1.9.1 (audit des échanges avec CNC Studio)
+
+- *Dessin complet* vers CNC Studio : **choix des calques** envoyés (par défaut sans axes, cotes, traits cachés,
+  hachures, cartouche ni textes) ; les traits blancs ou très clairs partent en **noir** (noir = découpe, autres
+  couleurs = gravure dans CNC Studio 2.1.1) ; les textes non gravés sont signalés.
+- *Profil de tour* proposé seulement pour une vraie demi-coupe (contour qui touche l'axe V ou H de l'esquisse).
+- Message clair si CNC Studio est trop ancien (2.1 ou plus requis). Dans un navigateur, le **code PIN** est demandé
+  même sur le même PC (sécurité de CNC Studio 2.1.1) ; FreeCAD Lite pour Windows et l'APK ne changent pas.
+- Windows : bibliothèque d'outils de CNC Studio retrouvée même avant toute modification, avances calculées
+  (vitesse × dents × avance par dent) quand l'outil n'en a pas, courses du tour alignées sur CNC Studio, bouton
+  « Lancer CNC Studio » même quand ses données sont dans le profil Windows.
+
 ## Nouveautés 1.9 (Windows) : machines de CNC Studio dans l'atelier Usinage
 
 - Atelier Usinage → **Machine** : machines (fraiseuse, laser, tour, profils) et bibliothèque d'outils lues dans le

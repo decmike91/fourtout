@@ -1,7 +1,7 @@
 {
   "name": "freecad-lite-windows",
   "productName": "FreeCAD Lite",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "FreeCAD Lite pour Windows : modeleur 3D paramétrique léger (Part, Part Design, Sketcher), maillages OBJ/GLB, assemblages, filetages",
   "main": "src/main/main.js",
   "author": {

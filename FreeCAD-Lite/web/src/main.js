@@ -22,7 +22,7 @@ import { toGcode, CAM_KINDS, CAM_DEFAULTS } from './cam.js';
 import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSend, baseUrl, CNC_DEFAULTS as CNC_LINK_DEFAULTS } from './cnclink.js';
 import * as CNC from './cncstudio.js';
 
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -2042,10 +2042,16 @@ function cncSources(selId, camIds) {
   if (rev && rev.props.sketch != null) out.push({ k: 'tour', label: `Profil de tour (esquisse de « ${o.name} »)`, poste: 'tour', axe: rev.props.axis || 'V', make: (f) => ({ format: 'profil', nom, contenu: JSON.stringify({ points: latheProfile(loopsOf(rev.props.sketch), f.axe, f.face) }) }) });
   if (o.type === 'Draft::Drawing') {
     out.push({ k: 'contours', label: 'Contours fermés du dessin', poste: 'auto', make: (f) => ({ format: 'svg', nom, contenu: polylinesToSVG(loopsOf(o.id).map((pts) => ({ pts, closed: true, color: f.couleur })), { title: o.name }) }) });
-    out.push({ k: 'dessin', label: 'Dessin complet, couleurs des calques (cotes et textes compris)', poste: 'laser', make: () => ({ format: 'svg', nom, contenu: DR.toSVG(o.props.data, { black: false, margin: 0 }).replace(/<rect width="100%"[^>]*\/>/, '') }) });
+    const data = o.props.data;
+    const utilises = [...new Set(data.entities.map((e) => e.layer))];
+    out.push({ k: 'dessin', label: 'Dessin complet, couleurs des calques (calques au choix)', poste: 'laser', calques: data.layers.filter((l) => utilises.includes(l.name)).map((l) => l.name), data,
+      make: (f) => ({ format: 'svg', nom, contenu: cncDrawingSVG(data, f.calques) }) });
   } else if (is2D(o) || doc.cache.get(o.id)?.profile) {
     out.push({ k: 'contours', label: `Contours de « ${o.name} »`, poste: 'auto', make: (f) => ({ format: 'svg', nom, contenu: polylinesToSVG(loopsOf(o.id).map((pts) => ({ pts, closed: true, color: f.couleur })), { title: o.name }) }) });
-    if (o.type === 'Sketcher::Sketch') out.push({ k: 'tour', label: 'Profil de tour (demi-coupe de l\'esquisse)', poste: 'tour', axe: 'V', make: (f) => ({ format: 'profil', nom, contenu: JSON.stringify({ points: latheProfile(loopsOf(o.id), f.axe, f.face) }) }) });
+    // profil de tour seulement pour une vraie demi-coupe : un contour qui touche l'axe V (x = 0) ou H (y = 0) de l'esquisse
+    let axeTouche = null;
+    if (o.type === 'Sketcher::Sketch') { try { const L = loopsOf(o.id).flat(); axeTouche = L.some((p) => Math.abs(p[0]) < 1e-6) ? 'V' : L.some((p) => Math.abs(p[1]) < 1e-6) ? 'H' : null; } catch (e) { axeTouche = null; } }
+    if (axeTouche) out.push({ k: 'tour', axe: axeTouche, label: 'Profil de tour (demi-coupe de l\'esquisse)', poste: 'tour', make: (f) => ({ format: 'profil', nom, contenu: JSON.stringify({ points: latheProfile(loopsOf(o.id), f.axe, f.face) }) }) });
   }
   const sid = displayIdOf(o.id);
   let shape = null; try { shape = sid != null && !is2D(doc.get(sid)) ? doc.shapeOf(sid) : null; } catch (e) { shape = null; }
@@ -2063,6 +2069,27 @@ function cncSources(selId, camIds) {
   return out;
 }
 
+// Dessin → SVG pour CNC Studio : seulement les calques choisis ; blanc et couleurs très claires → noir (découpe),
+// sinon les traits seraient invisibles et mal classés au laser (noir = Découpe, autres couleurs = Gravure).
+const CNC_CALQUES_EXCLUS = ['Axes', 'Cotes', 'Cachés', 'Hachures', 'Cartouche', 'Textes'];
+function cncClair(c) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(c || '').trim());
+  if (!m) return false;
+  const h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 200;
+}
+function cncDrawingSVG(data, calques) {
+  const garde = new Set(calques);
+  const d = {
+    ...data,
+    layers: data.layers.map((l) => ({ ...l, visible: garde.has(l.name), color: cncClair(l.color) ? '#000000' : l.color })),
+    entities: data.entities.filter((e) => garde.has(e.layer)).map((e) => (e.color && e.color !== 'bylayer' && cncClair(e.color) ? { ...e, color: '#000000' } : e)),
+  };
+  if (!d.entities.length) throw new Error('aucun élément dans les calques choisis');
+  return DR.toSVG(d, { black: false, margin: 0 }).replace(/<rect width="100%"[^>]*\/>/, '');
+}
+
 function cncDialog(selId = state.sel, prefer = null, camIds = null) {
   const sources = cncSources(selId, camIds);
   if (!sources.length) { toast('Sélectionnez un dessin, une esquisse, un solide, une révolution ou des opérations d\'usinage.', true); return; }
@@ -2076,12 +2103,33 @@ function cncDialog(selId = state.sel, prefer = null, camIds = null) {
   const selCoul = el('select', {}, el('option', { value: '#000000' }, 'Noir (découpe)'), el('option', { value: '#ff0000' }, 'Rouge (gravure)'), el('option', { value: '#0000ff' }, 'Bleu'));
   const inZ = el('input', { type: 'number', step: 'any', inputmode: 'decimal' });
   const inAdr = el('input', { type: 'text', value: cfg.adr, placeholder: '127.0.0.1:8686', autocomplete: 'off' });
-  const inPin = el('input', { type: 'text', inputmode: 'numeric', value: cfg.pin, placeholder: 'inutile sur le même PC', autocomplete: 'off' });
-  const statut = el('div', { class: 'note' }, D ? 'CNC Studio sur ce PC : adresse 127.0.0.1:8686, sans code.' : 'Depuis un téléphone : dans CNC Studio, activer la supervision (Réglages → Supervision et réception), puis saisir l\'adresse du PC et le code PIN.');
+  const inPin = el('input', { type: 'text', inputmode: 'numeric', value: cfg.pin, placeholder: D ? 'inutile sur ce PC' : 'affiché dans CNC Studio (Supervision)', autocomplete: 'off' });
+  const statut = el('div', { class: 'note' }, D ? 'CNC Studio sur ce PC : adresse 127.0.0.1:8686, sans code.' : 'Code PIN obligatoire (affiché dans CNC Studio → Supervision et réception). Depuis un téléphone : activer aussi la supervision, puis saisir l\'adresse du PC.');
+  // calques du dessin (Dessin complet) : par défaut sans axes, cotes, traits cachés, hachures, cartouche ni textes
+  const srcDessin = sources.find((x) => x.k === 'dessin');
+  const cases = new Map();
+  const boxCalques = el('div', { class: 'checks' });
+  if (srcDessin) {
+    const defaut = srcDessin.calques.filter((n) => !CNC_CALQUES_EXCLUS.includes(n));
+    for (const n of srcDessin.calques) {
+      const cb = el('input', { type: 'checkbox' }); cb.checked = (defaut.length ? defaut : srcDessin.calques).includes(n);
+      const L = srcDessin.data.layers.find((l) => l.name === n);
+      cases.set(n, cb);
+      boxCalques.append(el('label', { class: 'field check' }, cb, el('i', { class: 'sw', style: `display:inline-block;width:10px;height:10px;margin:0 6px;background:${cncClair(L?.color) ? '#000' : L?.color}` }), el('span', {}, n)));
+    }
+  }
+  const noteTextes = el('small', { class: 'hint' });
+  const majTextes = () => {
+    if (!srcDessin) return;
+    const t = srcDessin.data.entities.filter((e) => (e.type === 'text' || e.type === 'dim') && cases.get(e.layer)?.checked).length;
+    noteTextes.textContent = t ? `${t} texte(s) ou cote(s) : leurs traits partent, mais les lettres ne sont pas gravées par CNC Studio.` : 'Noir = découpe, autres couleurs = gravure (dans CNC Studio).';
+  };
+  cases.forEach((cb) => cb.addEventListener('change', majTextes)); majTextes();
+  const rCalques = el('div', { class: 'field' }, el('span', {}, 'Calques envoyés'), boxCalques, noteTextes);
   const rTour = field('Axe de révolution', selAxe), rFace = field('Face avant de la pièce (Z0)', selFace), rCoul = field('Couleur des contours (laser)', selCoul), rZ = field('Hauteur de coupe Z (mm)', inZ);
   const sync = () => {
     const s = sources.find((x) => x.k === selSrc.value); f.src = s.k;
-    rTour.hidden = s.k !== 'tour'; rFace.hidden = s.k !== 'tour'; rCoul.hidden = !['contours', 'dessus', 'coupe'].includes(s.k); rZ.hidden = s.k !== 'coupe';
+    rTour.hidden = s.k !== 'tour'; rFace.hidden = s.k !== 'tour'; rCoul.hidden = !['contours', 'dessus', 'coupe'].includes(s.k); rZ.hidden = s.k !== 'coupe'; rCalques.hidden = s.k !== 'dessin';
     if (s.axe) selAxe.value = s.axe;
     if (s.k === 'coupe' && inZ.value === '') inZ.value = String(+((s.zmin + s.zmax) / 2).toFixed(3));
     if (s.k === 'coupe') rZ.querySelector('span').textContent = `Hauteur de coupe Z (${+s.zmin.toFixed(2)} à ${+s.zmax.toFixed(2)} mm)`;
@@ -2118,7 +2166,7 @@ function cncDialog(selId = state.sel, prefer = null, camIds = null) {
     body: el('div', {},
       el('p', { class: 'hint' }, 'Le dessin ou le programme est chargé dans CNC Studio, prêt à vérifier : rien ne part vers la machine sans votre action dans CNC Studio.'),
       field('Contenu', selSrc), field('Poste de CNC Studio', selPoste, 'Automatique : laser ou fraiseuse selon le poste ouvert, tour pour un profil.'),
-      rTour, rFace, rCoul, rZ,
+      rTour, rFace, rCoul, rZ, rCalques,
       field('Adresse de CNC Studio', inAdr), field('Code PIN', inPin), statut, lancer),
     buttons: [
       { label: 'Fermer', action: closeDialog },
@@ -2130,7 +2178,7 @@ function cncDialog(selId = state.sel, prefer = null, camIds = null) {
       { label: 'Envoyer', primary: true, action: async () => {
         lire();
         const s = sources.find((x) => x.k === selSrc.value);
-        Object.assign(f, { axe: selAxe.value, face: selFace.value, couleur: selCoul.value, z: parseFloat(String(inZ.value).replace(',', '.')) || 0 });
+        Object.assign(f, { axe: selAxe.value, face: selFace.value, couleur: selCoul.value, z: parseFloat(String(inZ.value).replace(',', '.')) || 0, calques: [...cases].filter(([, cb]) => cb.checked).map(([n]) => n) });
         statut.textContent = 'Envoi…';
         try {
           const p = s.make(f);

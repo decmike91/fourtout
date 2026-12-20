@@ -60,7 +60,9 @@ function lireDonnees(dossier) {
   for (const k of FICHIERS) r[k] = lireJson(path.join(d, k + '.json'));
   const cfg = r.config || {};
   r.config = { port: +cfg.supPort || 8686, reception: cfg.recepActif !== false, supervision: !!cfg.supActif, nomPoste: cfg.nomPoste || '' };
-  const exe = [path.join(path.dirname(d), 'CNC_Studio.exe')].find((f) => fs.existsSync(f));
+  // CNC Studio 2.1.1 note son chemin dans config.json (utile quand ses données sont dans le profil Windows)
+  const noté = typeof cfg.programme === 'string' && /^cnc_studio\.exe$/i.test(path.basename(cfg.programme)) ? cfg.programme : null;
+  const exe = [noté, path.join(path.dirname(d), 'CNC_Studio.exe')].filter(Boolean).find((f) => fs.existsSync(f));
   r.programme = exe || null;
   return r;
 }

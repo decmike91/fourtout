@@ -64,4 +64,14 @@ await t('contrôles : course dépassée, avance et broche hors limites', () => {
   assert.match(g, /M3 S24000/); assert.match(g, /T7 Fraise 2T Ø6/);
 });
 
+await t('CNC Studio neuf (sans outils.json) : bibliothèque par défaut, avances calculées, tour aligné', () => {
+  const outils = C.toolsFrom({ outils: null });
+  assert.equal(outils.length, 6, 'fraises et forets par défaut de CNC Studio');
+  assert.ok(outils.some((x) => x.number === 7 && x.diameter === 6 && x.feed === 450));
+  const calc = C.toolsFrom({ outils: [{ number: 3, name: 'F', kind: 'endmill', diameter: 4, flutes: 3, rpm: 10000, feed_per_tooth: 0.02 }] })[0];
+  assert.equal(calc.feed, 600, 'avance = vitesse × dents × avance par dent'); assert.equal(calc.plunge, 200);
+  const tour = C.machinesFrom({}).find((m) => m.kind === 'lathe');
+  assert.equal(tour.axes.X.travel, 120); assert.equal(tour.axes.Z.travel, 400); assert.equal(tour.axes.Z.maxRate, 3000);
+});
+
 console.log(`\n${n} tests réussis`);

@@ -6,8 +6,17 @@ const AXE_DEF = { travel: 300, max_rate: 3000, accel: 300, enabled: true };
 export const CNC_DEFAULTS = {
   fraiseuse: { name: 'Fraiseuse GRBL', kind: 'mill', max_spindle_rpm: 24000, min_spindle_rpm: 5000, axes: { X: { travel: 400 }, Y: { travel: 300 }, Z: { travel: 100, accel: 200 } } },
   laser: { name: 'Graveur laser GRBL', kind: 'laser', laser_mode: true, s_max: 1000, max_spindle_rpm: 1000, axes: { X: { travel: 400, accel: 1000, max_rate: 6000 }, Y: { travel: 400, accel: 1000, max_rate: 6000 }, Z: { enabled: false, travel: 0 } } },
-  tour: { name: 'Tour GRBL', kind: 'lathe', max_spindle_rpm: 3000, axes: { X: { travel: 100 }, Z: { travel: 300 } } },
+  tour: { name: 'Tour GRBL', kind: 'lathe', max_spindle_rpm: 3000, axes: { X: { travel: 120, accel: 200, max_rate: 2000 }, Z: { travel: 400, accel: 300, max_rate: 3000 }, Y: { enabled: false, travel: 0 } } },
 };
+// Fraises et forets de la bibliothèque par défaut de CNC Studio (core/ops.js), quand outils.json n'existe pas encore.
+export const CNC_DEFAULT_TOOLS = [
+  { number: 4, name: 'Foret HSS Ø8', kind: 'drill', diameter: 8, tip_angle: 118, flutes: 2, feed_per_tooth: 0.08, rpm: 1500, feed: 200, plunge_feed: 200, depth_of_cut: 4 },
+  { number: 6, name: 'Fraise 2T Ø3', kind: 'endmill', diameter: 3, flutes: 2, feed_per_tooth: 0.015, rpm: 12000, feed: 360, plunge_feed: 110, depth_of_cut: 1, material: 'Aluminium' },
+  { number: 7, name: 'Fraise 2T Ø6', kind: 'endmill', diameter: 6, flutes: 2, feed_per_tooth: 0.025, rpm: 9000, feed: 450, plunge_feed: 140, depth_of_cut: 2.4, material: 'Aluminium' },
+  { number: 8, name: 'Fraise sphérique Ø3', kind: 'ballnose', diameter: 3, flutes: 2, feed_per_tooth: 0.015, rpm: 12000, feed: 250, plunge_feed: 80, depth_of_cut: 0.8, material: 'Aluminium' },
+  { number: 9, name: 'Fraise à graver 60°', kind: 'vbit', diameter: 6, tip_angle: 60, flutes: 1, feed_per_tooth: 0.01, rpm: 18000, feed: 300, depth_of_cut: 0.5, material: 'Bois' },
+  { number: 12, name: 'Fraise 2T Ø3 (bois)', kind: 'endmill', diameter: 3, flutes: 2, feed_per_tooth: 0.05, rpm: 18000, feed: 1800, plunge_feed: 500, depth_of_cut: 2.2, material: 'Bois' },
+];
 const KIND_FR = { mill: 'fraiseuse', laser: 'laser', lathe: 'tour' };
 
 // Machine CNC Studio → résumé utilisé par FreeCAD Lite.
@@ -44,11 +53,16 @@ export function machinesFrom(d) {
 
 const USINAGE = ['endmill', 'ballnose', 'vbit', 'drill'];
 export function toolsFrom(d) {
-  const list = Array.isArray(d?.outils) ? d.outils : [];
-  return list.filter((t) => t && USINAGE.includes(t.kind) && +t.diameter > 0).map((t) => ({
-    number: +t.number || 0, name: String(t.name || 'Outil'), kind: t.kind, diameter: +t.diameter, flutes: +t.flutes || 2,
-    rpm: +t.rpm || 0, feed: +t.feed || 0, plunge: +t.plunge_feed || 0, doc: +t.depth_of_cut || 0, material: t.material || '', tipAngle: +t.tip_angle || 0,
-  }));
+  const list = Array.isArray(d?.outils) ? d.outils : CNC_DEFAULT_TOOLS;   // CNC Studio < 2.1.1 n'écrivait outils.json qu'après modification
+  return list.filter((t) => t && USINAGE.includes(t.kind) && +t.diameter > 0).map((t) => {
+    const flutes = +t.flutes || 2, rpm = +t.rpm || 0, fz = +t.feed_per_tooth || 0;
+    // avance absente : avance par dent × dents × vitesse (comme CNC Studio)
+    const feed = +t.feed || (rpm > 0 && fz > 0 ? Math.round(rpm * flutes * fz) : 0);
+    return {
+      number: +t.number || 0, name: String(t.name || 'Outil'), kind: t.kind, diameter: +t.diameter, flutes,
+      rpm, feed, plunge: +t.plunge_feed || (feed > 0 ? Math.round(feed / 3) : 0), doc: +t.depth_of_cut || 0, material: t.material || '', tipAngle: +t.tip_angle || 0,
+    };
+  });
 }
 export const toolLabel = (t) => `T${t.number} ${t.name} (⌀${t.diameter}${t.kind === 'vbit' ? `, ${t.tipAngle}°` : ''})`;
 

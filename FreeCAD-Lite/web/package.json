@@ -1,6 +1,6 @@
 {
   "name": "freecad-lite",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "FreeCAD Lite : ateliers Part, Part Design et Sketcher pour Android",
   "scripts": {
     "test": "node test/core.test.mjs && node test/mesh.test.mjs && node test/nonsolid.test.mjs && node test/arrange.test.mjs && node test/joints.test.mjs && node test/draft.test.mjs && node test/cnclink.test.mjs && node test/cnc.test.mjs",
