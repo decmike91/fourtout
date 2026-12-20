@@ -473,29 +473,32 @@ export class Doc {
   }
 
   // Opération d'usinage : la source est une forme 2D (repère de son plan) ou un solide (repère global, Z depuis le dessus).
-  buildCam(o, entry) {
-    const p = { ...CAM_DEFAULTS, ...o.props };
+  // Géométrie d'une opération d'usinage : contours 2D (repère de la source), trous, emprise ; aussi pour l'envoi
+  // du projet complet à CNC Studio.
+  camSource(p) {
     if (p.source == null) throw new Error('Choisir la géométrie à usiner (esquisse, dessin, forme 2D ou solide)');
     const s = this.get(p.source);
     if (!s) throw new Error('Source absente');
     const e = this.cache.get(p.source);
     if (e?.error) throw new Error(`« ${s.name} » en erreur`);
-    let src, matrix = new Matrix4(), top = p.top;
     if (is2DType(s.type) || e?.profile) {
       const pr = this.sketchProfile(p.source);
-      matrix = this.bodyMatrix(p.source).multiply(pr.matrix);
-      src = { loops: pr.loops, holes: holesOf(pr.loops) };
-    } else {
-      const shape = this.shapeOf(p.source);
-      const bb = shape.boundingBox();
-      const proj = shape.project();
-      const loops = proj.toPolygons().map((l) => l.map((q) => [q[0], q[1]]));
-      proj.delete();
-      const near = G.slice(shape, bb.max[2] - Math.max(0.01, (bb.max[2] - bb.min[2]) * 1e-3)).map((l) => l.map((q) => [q[0], q[1]]));
-      src = { loops, holes: holesOf(near), bounds: { min: [bb.min[0], bb.min[1]], max: [bb.max[0], bb.max[1]] } };
-      top = bb.max[2] + (p.top || 0);
-      entry.solidHeight = bb.max[2] - bb.min[2];
+      return { src: { loops: pr.loops, holes: holesOf(pr.loops) }, matrix: this.bodyMatrix(p.source).multiply(pr.matrix), top: p.top, solid: null, nom: s.name };
     }
+    const shape = this.shapeOf(p.source);
+    const bb = shape.boundingBox();
+    const proj = shape.project();
+    const loops = proj.toPolygons().map((l) => l.map((q) => [q[0], q[1]]));
+    proj.delete();
+    const near = G.slice(shape, bb.max[2] - Math.max(0.01, (bb.max[2] - bb.min[2]) * 1e-3)).map((l) => l.map((q) => [q[0], q[1]]));
+    const src = { loops, holes: holesOf(near), bounds: { min: [bb.min[0], bb.min[1]], max: [bb.max[0], bb.max[1]] } };
+    return { src, matrix: new Matrix4(), top: bb.max[2] + (p.top || 0), solid: { height: bb.max[2] - bb.min[2], min: [bb.min[0], bb.min[1]], max: [bb.max[0], bb.max[1]] }, nom: s.name };
+  }
+
+  buildCam(o, entry) {
+    const p = { ...CAM_DEFAULTS, ...o.props };
+    const { src, matrix, top, solid } = this.camSource(p);
+    if (solid) entry.solidHeight = solid.height;
     const r = camPath({ ...p, top }, src);
     entry.path = r.moves;
     entry.stats = r.stats;

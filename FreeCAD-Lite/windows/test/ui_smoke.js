@@ -184,6 +184,13 @@ async function lancer(args = []) {
   await shot('08_envoi_cnc');
   await win.locator('#dialogBox button', { hasText: 'Envoyer' }).last().click();
   await win.waitForTimeout(800);
+  const pj = recus[0] && recus[0].format === 'projet' ? JSON.parse(recus[0].contenu) : null;
+  ok(pj && pj.operations.length >= 1 && pj.operations[0].outil.numero === 7 && pj.operations[0].params.tool_dia === 6 && pj.geometries[0].contours.length >= 1, 'projet complet envoyé par défaut (opérations modifiables, outil T7)');
+  recus.length = 0;
+  await win.evaluate(() => window.fcApp.cncDialog(null, 'gcode'));
+  await win.waitForFunction(() => /Connecté/.test(document.querySelector('#dialogBox .note')?.textContent || ''), null, { timeout: 8000 });
+  await win.locator('#dialogBox button', { hasText: 'Envoyer' }).last().click();
+  await win.waitForTimeout(800);
   ok(recus.length === 1 && recus[0].format === 'gcode' && /\(Machine : Petite fraiseuse/.test(recus[0].contenu) && /M3 S10000/.test(recus[0].contenu), 'G-code envoyé à CNC Studio avec la machine (broche limitée à 10 000)');
   fs.writeFileSync(path.join(CNC_DATA, 'config.json'), JSON.stringify({ nomPoste: 'ATELIER', supPort: 1, recepActif: true }));
   fs.writeFileSync(path.join(CNC, 'CNC_Studio.exe'), 'MZ');

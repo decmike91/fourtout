@@ -21,8 +21,9 @@ import * as DR from './draft.js';
 import { toGcode, CAM_KINDS, CAM_DEFAULTS } from './cam.js';
 import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSend, baseUrl, CNC_DEFAULTS as CNC_LINK_DEFAULTS } from './cnclink.js';
 import * as CNC from './cncstudio.js';
+import { projetFromOps } from './cncprojet.js';
 
-const VERSION = '1.9.1';
+const VERSION = '1.10.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -2034,6 +2035,10 @@ function cncSources(selId, camIds) {
   const out = [];
   const o = selId != null ? doc.get(selId) : null;
   const ops = camOps(camIds || state.sels.filter((i) => doc.get(i)?.type === 'CAM::Op')).filter((x) => doc.cache.get(x.id)?.path);
+  if (ops.length) out.push({ k: 'projet', label: `Projet complet pour la fraiseuse : dessin + ${ops.length} opération${ops.length > 1 ? 's' : ''}, modifiables dans CNC Studio`, poste: 'fraiseuse', make: () => {
+    const pr = projetFromOps(ops.map((x) => { const cs = doc.camSource({ ...CAM_DEFAULTS, ...x.props }); return { nom: x.name, props: x.props, srcId: x.props.source, src: cs.src, srcNom: cs.nom, solid: cs.solid }; }), { nom: doc.data.name });
+    return { format: 'projet', nom: doc.data.name, contenu: JSON.stringify(pr), notes: pr.notes };
+  } });
   if (ops.length) out.push({ k: 'gcode', label: `Programme G-code (${ops.length} opération${ops.length > 1 ? 's' : ''} d'usinage)`, poste: 'fraiseuse', make: () => ({ format: 'gcode', nom: fileBase(doc.data.name) + '.nc', contenu: toGcode(ops.map((x) => ({ name: x.name, params: x.props, moves: doc.cache.get(x.id).path })), { name: doc.data.name, machine: doc.data.cam?.machine || null }) }) });
   if (!o) return out;
   const nom = fileBase(o.name);
@@ -2133,8 +2138,8 @@ function cncDialog(selId = state.sel, prefer = null, camIds = null) {
     if (s.axe) selAxe.value = s.axe;
     if (s.k === 'coupe' && inZ.value === '') inZ.value = String(+((s.zmin + s.zmax) / 2).toFixed(3));
     if (s.k === 'coupe') rZ.querySelector('span').textContent = `Hauteur de coupe Z (${+s.zmin.toFixed(2)} à ${+s.zmax.toFixed(2)} mm)`;
-    selPoste.value = s.poste === 'tour' || s.k === 'tour' ? 'tour' : s.k === 'gcode' ? 'fraiseuse' : (cfg.poste && cfg.poste !== 'tour' ? cfg.poste : 'auto');
-    selPoste.disabled = s.k === 'tour';
+    selPoste.value = s.poste === 'tour' || s.k === 'tour' ? 'tour' : s.k === 'gcode' || s.k === 'projet' ? 'fraiseuse' : (cfg.poste && cfg.poste !== 'tour' ? cfg.poste : 'auto');
+    selPoste.disabled = s.k === 'tour' || s.k === 'projet';
   };
   selSrc.value = f.src; selSrc.addEventListener('change', sync); sync();
   const lire = () => Object.assign(cfg, { adr: inAdr.value.trim() || '127.0.0.1:8686', pin: inPin.value.trim(), poste: selPoste.value });
@@ -2182,9 +2187,9 @@ function cncDialog(selId = state.sel, prefer = null, camIds = null) {
         statut.textContent = 'Envoi…';
         try {
           const p = s.make(f);
-          const r = await cncSend(cfg, { ...p, poste: s.k === 'tour' ? 'tour' : selPoste.value, options: { origine: 'coin' } });
+          const r = await cncSend(cfg, { ...p, poste: s.k === 'tour' ? 'tour' : s.k === 'projet' ? 'fraiseuse' : selPoste.value, options: { origine: s.k === 'projet' ? 'fichier' : 'coin' } });
           saveCncConfig(cfg); closeDialog();
-          toast(r.message || `Envoyé à CNC Studio (${baseUrl(cfg.adr)})`);
+          toast((r.message || `Envoyé à CNC Studio (${baseUrl(cfg.adr)})`) + (p.notes?.length ? ' — ' + p.notes.join(' ') : ''));
         } catch (e) { statut.textContent = 'Envoi impossible : ' + e.message; }
       } },
     ],

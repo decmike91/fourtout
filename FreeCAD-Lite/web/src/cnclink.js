@@ -101,5 +101,11 @@ export async function cncInfo(cfg) {
   return i;
 }
 export async function cncSend(cfg, { nom, format, contenu, poste, options = {} }) {
-  return cncRequest(cfg, '/api/import', { nom, format, contenu, poste: poste || 'auto', options, source: 'FreeCAD Lite' });
+  try {
+    return await cncRequest(cfg, '/api/import', { nom, format, contenu, poste: poste || 'auto', options, source: 'FreeCAD Lite' });
+  } catch (e) {
+    // CNC Studio 2.1.0 / 2.1.1 ne connaît pas encore le projet complet
+    if (format === 'projet' && /format attendu/.test(e.message)) throw new Error('le projet complet demande CNC Studio 2.1.2 ou plus récent : mettre CNC Studio à jour, ou envoyer le programme G-code');
+    throw e;
+  }
 }

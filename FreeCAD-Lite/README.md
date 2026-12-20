@@ -23,6 +23,18 @@ atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de ma
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
 
+## Nouveautés 1.10 : projet complet vers CNC Studio
+
+*Envoyer vers CNC Studio…* propose en premier le **projet complet pour la fraiseuse** : la géométrie et les
+opérations de l'atelier Usinage partent dans CNC Studio 2.1.2 (ou plus récent) sous forme d'opérations **modifiables**
+(section *Programme complet* du poste Fraiseuse), et non plus seulement en G-code figé.
+
+- Contournage extérieur → contour extérieur dehors et trous dedans (ponts sur l'extérieur) ; intérieur → l'inverse ;
+  sur le trait → suivi sans compensation. Poche → poche avec îlots (surépaisseur = passe de finition). Perçage → les
+  cercles du dessin (ou ceux trouvés sur le solide). Surfaçage → zone de la source.
+- Outil de la bibliothèque de CNC Studio, profondeur, passes, avances, broche, ponts et débourrage sont repris ;
+  CNC Studio régénère un seul G-code avec les changements d'outil. Le *Programme G-code* reste proposé.
+
 ## Nouveautés 1.9.1 (audit des échanges avec CNC Studio)
 
 - *Dessin complet* vers CNC Studio : **choix des calques** envoyés (par défaut sans axes, cotes, traits cachés,
