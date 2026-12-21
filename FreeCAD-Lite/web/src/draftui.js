@@ -312,6 +312,8 @@ export class DraftUI {
         return;
       }
       if (e.pointerType === 'mouse') {
+        // bouton secondaire : clic = menu, glisser = cadre de sélection (réglage « Déplacer la vue » : ancien comportement)
+        if (e.button === 2 - primaryBtn() && this.app.boxSel?.() !== false && (!this.waiting || this.waiting.kind === 'select')) { gesture = { kind: 'rbox', start: s, last: s, moved: false }; return; }
         if (e.button === 1 || e.button === 2 - primaryBtn()) { gesture = { kind: 'mpan', start: s, last: s, ctx: e.button !== 1, moved: false }; return; }
         if (e.button !== primaryBtn()) return;
         const w = this.toWorld(...s);
@@ -337,6 +339,11 @@ export class DraftUI {
         this.view.cx -= (m[0] - gesture.m[0]) / this.view.zoom; this.view.cy += (m[1] - gesture.m[1]) / this.view.zoom;
         this.render();
         return;
+      }
+      if (gesture?.kind === 'rbox') {
+        if (dist(s, gesture.start) > 5) gesture.moved = true;
+        this.box = gesture.moved ? [gesture.start, s] : null;
+        gesture.last = s; this.render(); return;
       }
       if (gesture?.kind === 'mpan') {
         if (dist(s, gesture.start) > 4) gesture.moved = true;
@@ -368,6 +375,13 @@ export class DraftUI {
       gesture = null;
       if (!g || e.type === 'pointercancel') { this.box = null; return; }
       if (g.kind === 'mpan') { if (g.ctx && !g.moved) this.contextMenu(e.clientX, e.clientY); return; }
+      if (g.kind === 'rbox') {
+        const b = this.box; this.box = null;
+        if (!g.moved || !b) { this.render(); this.contextMenu(e.clientX, e.clientY); return; }
+        if (!(e.shiftKey || e.ctrlKey || e.metaKey) && !this.waiting) this.sel.clear();
+        this.boxSelect(this.toWorld(...b[0]), this.toWorld(...b[1]), b[1][0] < b[0][0]);
+        return;
+      }
       if (g.kind !== 'press') return;
       if (this.box) { const b = this.box; this.box = null; this.boxSelect(this.toWorld(...b[0]), this.toWorld(...b[1]), b[1][0] < b[0][0]); return; }
       if (!g.mouse && g.moved && !this.waiting) return;

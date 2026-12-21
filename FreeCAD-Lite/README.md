@@ -23,6 +23,17 @@ atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de ma
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
 
+## Nouveautés 1.11 : sélection multiple à la souris
+
+- **Bouton droit glissé = cadre de sélection** (bouton gauche pour un gaucher), dans la vue 3D, l'esquisse et le
+  dessin : vers la droite, cadre bleu = pièces **entièrement** dans le cadre ; vers la gauche, cadre vert en pointillés
+  = pièces **touchées** (comme FreeCAD et AutoCAD). Un clic droit sans glisser ouvre toujours le menu contextuel.
+- **Maj + clic** (ou Ctrl + clic) : ajoute ou retire une pièce ; Maj / Ctrl en relâchant le cadre : ajoute à la
+  sélection. Arborescence : Ctrl + clic ajoute, Maj + clic sélectionne toute la plage.
+- La sélection sert directement aux booléens, à l'alignement, au déplacement, à la suppression…
+- Déplacer la vue : bouton du milieu, ou Maj + glisser. *Configuration → Bouton droit glissé → Déplacer la vue*
+  rétablit l'ancien comportement.
+
 ## Nouveautés 1.10 : projet complet vers CNC Studio
 
 *Envoyer vers CNC Studio…* propose en premier le **projet complet pour la fraiseuse** : la géométrie et les

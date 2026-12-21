@@ -11,11 +11,13 @@ const COL_SKETCH = 0xffffff;
 const COL_CONSTR = 0x3366ff;
 
 export class Viewer3D {
-  constructor(canvas, { onPick, onContext } = {}) {
+  constructor(canvas, { onPick, onContext, onBox } = {}) {
     this.canvas = canvas;
     this.onPick = onPick;
     this.onContext = onContext;
+    this.onBox = onBox;
     this.hand = 'right';
+    this.boxSel = true;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.scene = new THREE.Scene();
@@ -236,42 +238,117 @@ export class Viewer3D {
     this.render();
   }
 
-  // Boutons de la souris : droitier (gauche = sélection et rotation, droit = menu et déplacement)
-  // ou gaucher (inversé). Au doigt : appui court = sélection, appui long = menu.
-  setHand(h) {
+  // Boutons de la souris : droitier (gauche = sélection et rotation, droit = menu et sélection par cadre)
+  // ou gaucher (inversé). Bouton du milieu, ou Maj + glisser : déplacer la vue. Sans sélection par cadre
+  // (réglage), le bouton droit glissé déplace la vue comme avant. Au doigt : appui court = sélection, appui long = menu.
+  setHand(h, boxSel = this.boxSel) {
     this.hand = h === 'left' ? 'left' : 'right';
+    this.boxSel = boxSel !== false;
+    const sec = this.boxSel ? -1 : THREE.MOUSE.PAN;   // -1 : OrbitControls ne fait rien, le cadre est géré ici
     this.controls.mouseButtons = this.hand === 'left'
-      ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
-      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+      ? { LEFT: sec, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
+      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: sec };
+  }
+
+  // Cadre de sélection dessiné par-dessus la vue (vers la droite : fenêtre, objets entièrement dedans ;
+  // vers la gauche : capture, objets touchés — comme FreeCAD et AutoCAD).
+  boxEl() {
+    if (!this._box) {
+      const b = document.createElement('div');
+      b.className = 'selbox';
+      b.style.cssText = 'position:fixed;pointer-events:none;z-index:30;display:none;border:1px solid #4aa3ff;background:rgba(74,163,255,.12)';
+      document.body.append(b);
+      this._box = b;
+    }
+    return this._box;
+  }
+  showBox(x0, y0, x1, y1) {
+    const b = this.boxEl(), cross = x1 < x0;
+    Object.assign(b.style, { display: 'block', left: Math.min(x0, x1) + 'px', top: Math.min(y0, y1) + 'px', width: Math.abs(x1 - x0) + 'px', height: Math.abs(y1 - y0) + 'px',
+      borderStyle: cross ? 'dashed' : 'solid', borderColor: cross ? '#5fd38a' : '#4aa3ff', background: cross ? 'rgba(95,211,138,.12)' : 'rgba(74,163,255,.12)' });
+  }
+  hideBox() { if (this._box) this._box.style.display = 'none'; }
+
+  // Objets dans le cadre (coordonnées écran). crossing = capture (touchés), sinon fenêtre (entièrement dedans).
+  idsInBox(x0, y0, x1, y1, crossing) {
+    const r = this.canvas.getBoundingClientRect();
+    const nx = (x) => ((x - r.left) / r.width) * 2 - 1, ny = (y) => -((y - r.top) / r.height) * 2 + 1;
+    const X0 = Math.min(nx(x0), nx(x1)), X1 = Math.max(nx(x0), nx(x1)), Y0 = Math.min(ny(y0), ny(y1)), Y1 = Math.max(ny(y0), ny(y1));
+    const inside = (v) => v.x >= X0 && v.x <= X1 && v.y >= Y0 && v.y <= Y1;
+    this.camera.updateMatrixWorld();
+    const v = new THREE.Vector3(), out = new Set(), targets = [];
+    for (const [id, it] of this.items) {
+      if (!it.group.visible || (it.kind === 'path' && !this.boxPaths)) continue;
+      const objs = it.kind === 'shape' ? [it.mesh] : it.group.children.filter((o) => o.geometry?.attributes?.position);
+      if (it.kind !== 'path') targets.push(...objs);
+      let n = 0, dedans = 0;
+      for (const o of objs) {
+        o.updateMatrixWorld();
+        const pos = o.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 30000));
+        for (let i = 0; i < pos.count; i += step) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).project(this.camera);
+          n++;
+          if (inside(v)) { dedans++; if (crossing) break; } else if (!crossing) break;
+        }
+        if ((crossing && dedans) || (!crossing && dedans < n)) break;
+      }
+      if (n && (crossing ? dedans > 0 : dedans === n)) out.add(id);
+    }
+    if (crossing && targets.length) {
+      // faces traversées par le cadre sans qu'un sommet n'y soit : grille de rayons
+      const scale = (this.camera.top - this.camera.bottom) / this.camera.zoom / (r.height || 1);
+      this.raycaster.params.Line.threshold = 6 * scale;
+      const N = 8;
+      for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+        this.raycaster.setFromCamera(new THREE.Vector2(X0 + (X1 - X0) * i / N, Y0 + (Y1 - Y0) * j / N), this.camera);
+        for (const h of this.raycaster.intersectObjects(targets, false)) if (h.object.userData.id != null) out.add(h.object.userData.id);
+      }
+    }
+    return [...out];
   }
 
   installPicking() {
     let down = null, timer = 0;
     const c = this.canvas;
+    const secondary = () => (this.hand === 'left' ? 0 : 2);
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('pointerdown', (e) => {
       this.gizmoUsed = false;
       clearTimeout(timer);
-      down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, type: e.pointerType, long: false };
+      down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, type: e.pointerType, long: false,
+        box: e.pointerType === 'mouse' && this.boxSel && e.button === secondary() && !!this.onBox };
+      if (down.box) c.setPointerCapture?.(e.pointerId);
       if (e.pointerType !== 'mouse') {
         const d = down;
         timer = setTimeout(() => { if (down === d && !this.gizmoUsed) { d.long = true; this.contextAt(d.x, d.y); } }, 550);
       }
     });
     c.addEventListener('pointermove', (e) => {
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) clearTimeout(timer);
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+        clearTimeout(timer);
+        if (down.box) { down.boxing = true; this.showBox(down.x, down.y, e.clientX, e.clientY); }
+      }
     });
+    c.addEventListener('pointercancel', () => { if (down?.box) this.hideBox(); down = null; });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && down?.boxing) { this.hideBox(); down = null; } });
     c.addEventListener('pointerup', (e) => {
       clearTimeout(timer);
       if (!down) return;
       const d = down; down = null;
+      if (d.boxing) {
+        this.hideBox();
+        const ids = this.idsInBox(d.x, d.y, e.clientX, e.clientY, e.clientX < d.x);
+        this.onBox(ids, { add: e.shiftKey || e.ctrlKey || e.metaKey, crossing: e.clientX < d.x });
+        return;
+      }
       if (this.gizmoUsed || d.long) return;
       const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
       if (moved >= 8) return;
+      const add = e.shiftKey || e.ctrlKey || e.metaKey;
       if (d.type === 'mouse') {
-        const primary = this.hand === 'left' ? 2 : 0, secondary = this.hand === 'left' ? 0 : 2;
-        if (d.button === primary && performance.now() - d.t < 600) this.pickAt(e.clientX, e.clientY);
-        else if (d.button === secondary) this.contextAt(e.clientX, e.clientY);
+        const primary = this.hand === 'left' ? 2 : 0;
+        if (d.button === primary && performance.now() - d.t < 600) this.pickAt(e.clientX, e.clientY, add);
+        else if (d.button === secondary()) this.contextAt(e.clientX, e.clientY);
       } else if (performance.now() - d.t < 450) this.pickAt(e.clientX, e.clientY);
     });
   }
@@ -297,7 +374,7 @@ export class Viewer3D {
     return { id: h.object.userData.id, point: h.point.toArray(), normal, isFace: !!h.face };
   }
 
-  pickAt(cx, cy) { this.onPick?.(this.hitAt(cx, cy)); }
+  pickAt(cx, cy, add = false) { this.onPick?.(this.hitAt(cx, cy), { add }); }
 
   // ---------- Poignée de manipulation (déplacer / tourner / étirer) ----------
   installGizmo() {

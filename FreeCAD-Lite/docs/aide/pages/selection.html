@@ -1,0 +1,30 @@
+<!-- titre: Sélection multiple | mots: sélection multiple, cadre, fenêtre, capture, bouton droit glissé, Maj, Shift, Ctrl, plage, arborescence, Multiple, sélectionner plusieurs -->
+<p>Plusieurs pièces sélectionnées servent directement aux booléens (la première est la base), à l'alignement, à l'épaisseur, au tenon-mortaise, au déplacement, à la rotation, à l'étirement et à la suppression.</p>
+<div class="capture"><img src="images/f13_selection_cadre.png" alt=""><div class="legende">Cadre bleu tiré vers la droite au bouton droit : les deux blocs entièrement dedans seront sélectionnés.</div></div>
+<h2>Cadre au bouton droit</h2>
+<ol>
+<li>Appuyez sur le <b>bouton droit</b> dans la vue, glissez, relâchez : c'est la fin de la sélection.</li>
+<li><b>Vers la droite</b> (cadre bleu, trait plein) : <b>fenêtre</b>, seules les pièces <b>entièrement</b> dans le cadre sont prises.</li>
+<li><b>Vers la gauche</b> (cadre vert, pointillés) : <b>capture</b>, toutes les pièces <b>touchées</b> par le cadre sont prises, même partiellement.</li>
+<li>Sans touche, le cadre remplace la sélection ; avec <kbd>Maj</kbd> ou <kbd>Ctrl</kbd> enfoncée au relâchement, il l'<b>ajoute</b>. <kbd>Échap</kbd> pendant le glissé annule.</li>
+</ol>
+<p>Un clic droit <b>sans glisser</b> ouvre toujours le menu contextuel. Dans l'atelier Usinage, le cadre prend aussi les parcours d'outil (opérations).</p>
+<h2>Maj ou Ctrl + clic</h2>
+<ul>
+<li>Dans la vue 3D : <kbd>Maj</kbd> + clic (ou <kbd>Ctrl</kbd> + clic) <b>ajoute</b> la pièce à la sélection, ou la <b>retire</b> si elle y est déjà. Un clic dans le vide avec <kbd>Maj</kbd> garde la sélection.</li>
+<li>Un clic simple remplace la sélection par la seule pièce touchée.</li>
+</ul>
+<h2>Dans l'arborescence</h2>
+<ul>
+<li><kbd>Ctrl</kbd> + clic : ajoute ou retire la ligne.</li>
+<li><kbd>Maj</kbd> + clic : sélectionne toute la <b>plage</b> depuis la dernière ligne cliquée (comme l'Explorateur Windows) ; <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + clic ajoute la plage à la sélection.</li>
+</ul>
+<h2>Dans l'esquisse et le dessin</h2>
+<ul>
+<li><b>Esquisse</b> (outil Sélection) : le cadre au bouton droit prend les points et les éléments (lignes, cercles, arcs), en fenêtre ou en capture ; <kbd>Maj</kbd> au relâchement ajoute. Pratique avant de poser une contrainte sur plusieurs éléments.</li>
+<li><b>Dessin</b> : en plus du cadre au bouton gauche de la ligne de commande, le cadre au bouton droit sélectionne de la même façon (fenêtre vers la droite, capture vers la gauche).</li>
+</ul>
+<h2>Déplacer la vue</h2>
+<p>Le bouton droit servant au cadre, la vue se déplace avec le <b>bouton du milieu</b> (molette enfoncée) ou <kbd>Maj</kbd> + bouton gauche glissé. Pour retrouver l'ancien comportement : menu ☰ → <span class="ui">Configuration…</span> → <i>Bouton droit glissé</i> → <span class="ui">Déplacer la vue</span>.</p>
+<div class="note"><b>Gaucher.</b> Avec le réglage <i>Gaucher</i>, les boutons sont inversés : le cadre se tire au bouton gauche.</div>
+<div class="note"><b>Au doigt (Android).</b> Utilisez le bouton <span class="ui">Multiple</span> de la barre d'outils, puis touchez les pièces une à une.</div>

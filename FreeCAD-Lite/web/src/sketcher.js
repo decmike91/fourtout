@@ -202,10 +202,12 @@ export class SketchEditor {
   onDown(e) {
     this.canvas.setPointerCapture?.(e.pointerId);
     const p = this.local(e);
-    // Souris : bouton secondaire = menu (sans déplacement) ou déplacement de la vue ; bouton du milieu = déplacement.
+    // Souris : bouton secondaire = menu (sans déplacement) ou cadre de sélection (glissé ; réglage « Déplacer la vue »
+    // pour l'ancien comportement) ; bouton du milieu = déplacement.
     if (e.pointerType === 'mouse' && e.button !== (this.hand === 'left' ? 2 : 0)) {
       this.pointers.set(e.pointerId, p);
-      this.gesture = { type: 'mpan', start: p, last: p, button: e.button, moved: false, cx: e.clientX, cy: e.clientY };
+      const box = e.button !== 1 && this.boxSel !== false;
+      this.gesture = { type: box ? 'box' : 'mpan', start: p, last: p, button: e.button, moved: false, cx: e.clientX, cy: e.clientY };
       return;
     }
     this.pointers.set(e.pointerId, p);
@@ -240,6 +242,12 @@ export class SketchEditor {
     this.pointers.set(e.pointerId, p);
     const g = this.gesture;
     if (!g) return;
+    if (g.type === 'box') {
+      if (Math.hypot(p[0] - g.start[0], p[1] - g.start[1]) > 6) g.moved = true;
+      this.selBox = g.moved ? [g.start, p] : null; g.last = p;
+      this.render();
+      return;
+    }
     if (g.type === 'mpan') {
       if (Math.hypot(p[0] - g.start[0], p[1] - g.start[1]) > 5) g.moved = true;
       this.view.ox += p[0] - g.last[0]; this.view.oy += p[1] - g.last[1]; g.last = p;
@@ -289,6 +297,12 @@ export class SketchEditor {
     if (g.type === 'pinch') { if (this.pointers.size === 0) this.gesture = null; return; }
     this.gesture = null;
     if (g.type === 'mpan') { if (!g.moved && g.button !== 1) this.host.contextMenu?.(g.cx, g.cy); return; }
+    if (g.type === 'box') {
+      this.selBox = null;
+      if (!g.moved) { this.render(); this.host.contextMenu?.(g.cx, g.cy); return; }
+      this.boxSelect(g.start, p, p[0] < g.start[0], e.shiftKey || e.ctrlKey || e.metaKey);
+      return;
+    }
     if (g.type === 'drag') {
       if (g.began) { this.resolve(); this.host.changed(); }
       else this.tapSelect(p);
@@ -320,6 +334,38 @@ export class SketchEditor {
   }
 
   // ---------- Sélection ----------
+  // Cadre (coordonnées écran) : vers la droite = éléments entièrement dedans, vers la gauche = éléments touchés.
+  // add (Maj / Ctrl) : ajoute à la sélection, sinon la remplace.
+  boxSelect(a, b, crossing, add = false) {
+    const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+    const inside = ([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    const scr = (q) => this.toScreen(q.x, q.y);
+    const cut = (p, q) => {   // segment écran traversant le cadre
+      if (inside(p) || inside(q)) return true;
+      const E = [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]];
+      const cr = (u, v, w) => (v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]);
+      return E.some(([u, v]) => cr(p, q, u) * cr(p, q, v) < 0 && cr(u, v, p) * cr(u, v, q) < 0);
+    };
+    const poly = (g) => {
+      if (g.type === 'line') return [scr(this.pt(g.p1)), scr(this.pt(g.p2))];
+      if (g.type === 'circle') { const c = this.pt(g.c); return Array.from({ length: 33 }, (_, k) => this.toScreen(c.x + g.r * Math.cos(k * Math.PI / 16), c.y + g.r * Math.sin(k * Math.PI / 16))); }
+      if (g.type === 'arc') { const { c, r, a0, sweep } = arcSweep(this.sk, g); return Array.from({ length: 17 }, (_, k) => this.toScreen(c.x + r * Math.cos(a0 + sweep * k / 16), c.y + r * Math.sin(a0 + sweep * k / 16))); }
+      return [];
+    };
+    if (!add) this.sel.clear();
+    let n = 0;
+    for (const q of this.sk.points) if (q.id !== ROOT && inside(scr(q))) { this.sel.add('p:' + q.id); n++; }
+    for (const g of this.sk.geo) {
+      const pl = poly(g);
+      if (!pl.length) continue;
+      const ok = crossing ? pl.some((q, i) => (i ? cut(pl[i - 1], q) : inside(q))) : pl.every(inside);
+      if (ok) { this.sel.add('g:' + g.id); n++; }
+    }
+    this.render(); this.host.selectionChanged?.();
+    this.host.message?.(n ? `${this.sel.size} élément(s) sélectionné(s)` : 'Aucun élément dans le cadre');
+    return n;
+  }
+
   tapSelect(p) {
     const lab = this.pickLabel(p[0], p[1]);
     if (lab) {
@@ -678,6 +724,16 @@ export class SketchEditor {
     if (!this.host.getSketch()) return;
     const sk = this.sk;
     this.drawGrid(ctx);
+    if (this.selBox) {   // cadre de sélection
+      const [[ax, ay], [bx, by]] = this.selBox, cross = bx < ax;
+      ctx.save();
+      ctx.fillStyle = cross ? 'rgba(95,211,138,.12)' : 'rgba(74,163,255,.12)';
+      ctx.strokeStyle = cross ? '#5fd38a' : '#4aa3ff';
+      ctx.setLineDash(cross ? [6, 4] : []);
+      ctx.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
+      ctx.strokeRect(Math.min(ax, bx) + 0.5, Math.min(ay, by) + 0.5, Math.abs(bx - ax), Math.abs(by - ay));
+      ctx.restore();
+    }
     // Silhouette de la pièce dans le plan d'esquisse.
     if (this.underlay.length) {
       ctx.beginPath();

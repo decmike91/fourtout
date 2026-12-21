@@ -23,7 +23,7 @@ import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSen
 import * as CNC from './cncstudio.js';
 import { projetFromOps } from './cncprojet.js';
 
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -42,15 +42,16 @@ const is2D = (o) => !!o && (o.type === 'Sketcher::Sketch' || o.type === 'Draft::
 const fmtMin = (m) => (m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}`);
 const fileBase = (n) => String(n || 'dessin').replace(/[^\p{L}\p{N} _.-]+/gu, '_').trim() || 'dessin';
 // ---------- Réglages (page Configuration) ----------
-const SETTINGS_DEF = { startup: 'last', closeSave: 'ask', hand: 'right' };
+const SETTINGS_DEF = { startup: 'last', closeSave: 'ask', hand: 'right', boxSel: true };
 const settings = Object.assign({}, SETTINGS_DEF);
 try { Object.assign(settings, JSON.parse(localStorage.getItem('fclite.settings') || '{}')); } catch (e) { /* */ }
 function saveSettings() { try { localStorage.setItem('fclite.settings', JSON.stringify(settings)); } catch (e) { /* */ } applySettings(); }
 function applySettings() {
-  viewer?.setHand?.(settings.hand);
-  if (editor) editor.hand = settings.hand;
+  viewer?.setHand?.(settings.hand, settings.boxSel);
+  if (viewer) viewer.boxPaths = state.wb === 'cam';
+  if (editor) { editor.hand = settings.hand; editor.boxSel = settings.boxSel; }
 }
-const state = { wb: 'partdesign', sel: null, sels: [], multi: false, gizmo: null, filter: '', history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
+const state = { wb: 'partdesign', sel: null, sels: [], anchor: null, multi: false, gizmo: null, filter: '', history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
 let viewer, editor, draft;
 
 // ---------- Messages ----------
@@ -342,12 +343,13 @@ function viewIds() {
   return state.sels.map((id) => (is2D(doc.get(id)) || doc.get(id)?.type === 'CAM::Op' ? id : displayIdOf(id)));
 }
 
-function select(id, { fromView = false } = {}) {
-  if (state.multi && id != null) {
+// toggle : Maj ou Ctrl + clic (vue 3D ou arborescence) ajoute ou retire l'objet, comme le mode « Multiple ».
+function select(id, { fromView = false, toggle = false } = {}) {
+  if ((state.multi || toggle) && id != null) {
     const i = state.sels.indexOf(id);
     setSelection(i >= 0 ? state.sels.filter((x) => x !== id) : [...state.sels, id]);
-  } else if (state.multi && fromView) {
-    // Appui dans le vide en mode multiple : on garde la sélection.
+  } else if ((state.multi || toggle) && fromView) {
+    // Appui dans le vide en mode multiple (ou avec Maj) : on garde la sélection.
   } else setSelection(id != null ? [id] : []);
   if (id != null) {
     state.history = state.history.filter((x) => x !== id);
@@ -427,6 +429,20 @@ function setGizmo(mode) {
   if (state.gizmo && !gizmoTargets().length) toast(`${GIZMO_NAMES[state.gizmo]} : touchez une pièce, un groupe, ou sélectionnez-en plusieurs.`);
   else if (state.gizmo) toast(state.gizmo === 'scale' ? 'Tirez une poignée pour étirer selon un axe, ou le centre pour agrandir.' : `${GIZMO_NAMES[state.gizmo]} : tirez les poignées colorées.`);
   updateGizmo();
+}
+
+// Sélection de plusieurs objets d'un coup (cadre de la vue 3D, Maj + clic dans l'arborescence).
+// add : ajoute à la sélection actuelle (Maj / Ctrl), sinon la remplace.
+function selectMany(ids, { add = false, quiet = false } = {}) {
+  const base = add ? state.sels.slice() : [];
+  for (const id of ids) if (doc.get(id) && !base.includes(id)) base.push(id);
+  setSelection(base);
+  const o = doc.get(state.sel);
+  if (o?.type === 'PartDesign::Body') doc.data.activeBody = o.id;
+  else if (o && doc.bodyOf(o.id)) doc.data.activeBody = doc.bodyOf(o.id).id;
+  viewer?.setSelection(viewIds());
+  renderTree(); renderProps(); updateStatus(); updateGizmo();
+  if (!quiet) toast(state.sels.length ? `${state.sels.length} objet${state.sels.length > 1 ? 's' : ''} sélectionné${state.sels.length > 1 ? 's' : ''}` : 'Aucun objet dans le cadre');
 }
 
 function toggleMulti() {
@@ -635,7 +651,22 @@ function renderTree() {
     const chevron = isGroup ? el('button', { class: 'chev' + (o.props.open ? ' open' : ''), title: 'Déplier / replier', onclick: (ev) => { ev.stopPropagation(); o.props.open = !o.props.open; renderTree(); } }, '▸') : null;
     const r = el('div', {
       class: cls.join(' '), style: `padding-left:${(isGroup ? 0 : 8) + depth * 16}px`,
-      onclick: () => { if (r._long) { r._long = false; return; } select(o.id); }, ondblclick: () => editObject(o.id),
+      onclick: (ev) => {
+        if (r._long) { r._long = false; return; }
+        // Ctrl + clic : ajoute / retire ; Maj + clic : toute la plage depuis le dernier objet choisi (comme l'Explorateur).
+        const anc = state.anchor != null && doc.get(state.anchor) ? state.anchor : state.sel;
+        if (ev.shiftKey && anc != null && anc !== o.id) {
+          const ids = [...$('#tree').querySelectorAll('[data-id]')].map((x) => Number(x.dataset.id));
+          const a = ids.indexOf(anc), b = ids.indexOf(o.id);
+          if (a >= 0 && b >= 0) {
+            selectMany(a < b ? ids.slice(a, b + 1) : ids.slice(b, a + 1).reverse(), { add: ev.ctrlKey || ev.metaKey, quiet: true });
+            state.anchor = anc;
+            return;
+          }
+        }
+        state.anchor = o.id;
+        select(o.id, { toggle: ev.ctrlKey || ev.metaKey });
+      }, onmousedown: (ev) => { if (ev.shiftKey) ev.preventDefault(); }, ondblclick: () => editObject(o.id), 'data-id': String(o.id),
       oncontextmenu: (ev) => { ev.preventDefault(); contextMenuFor(o.id, ev.clientX, ev.clientY); },
       onpointerdown: (ev) => { if (ev.pointerType === 'mouse') return; clearTimeout(r._t); r._t = setTimeout(() => { r._long = true; contextMenuFor(o.id, ev.clientX, ev.clientY); }, 550); },
       onpointerup: () => clearTimeout(r._t), onpointercancel: () => clearTimeout(r._t), onpointermove: () => clearTimeout(r._t),
@@ -1586,7 +1617,8 @@ function showHelp() {
   <p><b>Filetage</b> : vis à tête hexagonale, tige filetée, écrou ou trou taraudé, en M2 à M24 (pas ISO) ou sur mesure, pas à droite ou à gauche, avec un jeu pour l'impression 3D. Touchez d'abord une face d'une pièce pour y percer directement un trou taraudé. Les pièces filetées sur un même axe s'emboîtent toujours, quelle que soit leur hauteur.</p>
   <p><b>Gros modèles</b> : les pièces nommées sont rangées en groupes repliables (selon le début du nom, ex. AR6, quille) et une recherche apparaît en haut de l'arborescence. Un groupe sélectionné se déplace, tourne ou s'étire d'un seul geste ; « Sélectionner les pièces » le prépare pour une fusion ou une soustraction. Une surface ouverte (pont, bordé) devient un solide avec « Épaisseur » dans ses propriétés.</p>
   <p><b>Supprimer</b> : bouton Supprimer, touche Suppr ou menu contextuel. Si d'autres objets en dépendent, choisissez de les garder (ils sont réparés quand c'est possible) ou de tout supprimer. Annuler (Ctrl+Z) rétablit.</p>
-  <p><b>Menu contextuel</b> : clic droit (ou appui long au doigt) sur une pièce, une ligne de l'arborescence ou le fond de la vue. Dans <i>Configuration</i> (menu ☰), choisissez droitier ou gaucher : les boutons de la souris sont alors inversés.</p>
+  <p><b>Sélection multiple</b> : <b>bouton droit glissé</b> = cadre de sélection (vers la droite : pièces entièrement dans le cadre ; vers la gauche : pièces touchées), dans la vue 3D, l'esquisse et le dessin. <b>Maj</b> ou <b>Ctrl + clic</b> : ajouter ou retirer une pièce ; Maj ou Ctrl en relâchant le cadre : ajouter à la sélection. Arborescence : Ctrl + clic ajoute, Maj + clic prend toute la plage. Déplacer la vue : bouton du milieu ou Maj + glisser. Au doigt : bouton <i>Multiple</i>.</p>
+  <p><b>Menu contextuel</b> : clic droit sans glisser (ou appui long au doigt) sur une pièce, une ligne de l'arborescence ou le fond de la vue. Dans <i>Configuration</i> (menu ☰), choisissez droitier ou gaucher : les boutons de la souris sont alors inversés.</p>
   <p><b>Reprise du travail</b> : le projet est sauvegardé en continu et rouvert tel quel au lancement suivant (réglable dans Configuration). Sur Windows, la fermeture de la fenêtre propose d'enregistrer le fichier s'il a été modifié.</p>
   <p><b>Dessin (Draft)</b> : dessin industriel 2D à la manière d'AutoCAD. Tapez les commandes dans la ligne du bas (L ligne, PL polyligne, REC rectangle, C cercle, A arc, POL polygone, T texte, H hachures, DLI/DAL/DRA/DDI cotes, M déplacer, CO copier, RO rotation, SC échelle, MI miroir, O décaler, TR ajuster, EX prolonger, F raccord, CHA chanfrein, AR réseau, X décomposer, J joindre, E effacer, AIDE) ou utilisez les boutons. Coordonnées : <i>x,y</i>, <i>@dx,dy</i>, <i>@distance&lt;angle</i>, ou une distance seule dans la direction du curseur. Accrochages (F3) : extrémité, milieu, centre, quadrant, intersection, perpendiculaire ; Ortho (F8), grille (F7). Calques avec couleur, type de ligne (continu, caché, axe) et épaisseur ; cadre et cartouche A4 à A1 ; import et export DXF, export SVG. <i>Mise en plan</i> : vues de face, dessus, côtés et isométrique d'un solide, en projection européenne, avec arêtes cachées et axes. Les contours fermés d'un dessin s'extrudent ou se tournent comme une esquisse.</p>
   <p><b>Usinage (CAM)</b> : sélectionnez une esquisse, un dessin, une forme 2D ou un solide, puis Contournage (extérieur, intérieur ou sur le trait, pattes de maintien), Poche (avec îlots), Perçage (centres des cercles, débourrage) ou Surfaçage. Réglez la fraise, les profondeurs, l'avance et la broche. <i>Simuler</i> fait suivre le parcours à la fraise ; <i>G-code</i> crée le programme (.nc, G21/G90, M3/M5, pause M0 au changement d'outil). Vérifiez toujours un programme à vide avant d'usiner.</p>
@@ -1597,6 +1629,7 @@ function showHelp() {
 
 function setWorkbench(wb) {
   state.wb = wb;
+  if (viewer) viewer.boxPaths = wb === 'cam';   // le cadre de sélection prend aussi les parcours d'usinage
   try { localStorage.setItem('fclite.wb', wb); } catch (e) { /* */ }
   buildToolbar();
 }
@@ -2286,7 +2319,9 @@ function configDialog() {
     D ? el('p', { class: 'hint' }, 'Dans tous les cas, le travail en cours est sauvegardé et sera rouvert au prochain lancement.') : null,
     pointerFine ? el('h4', {}, 'Souris') : null,
     pointerFine ? seg2([['right', 'Droitier : clic gauche'], ['left', 'Gaucher : clic droit']], 'hand') : null,
-    pointerFine ? el('p', { class: 'hint' }, 'Droitier : bouton gauche pour sélectionner et tourner la vue, bouton droit pour le menu contextuel et déplacer la vue. Gaucher : les deux boutons sont inversés. Molette : zoom ; bouton du milieu : déplacer.') : null,
+    pointerFine ? el('h4', {}, 'Bouton droit glissé (gauche pour un gaucher)') : null,
+    pointerFine ? seg2([[true, 'Sélection par cadre'], [false, 'Déplacer la vue']], 'boxSel') : null,
+    pointerFine ? el('p', { class: 'hint' }, 'Droitier : bouton gauche pour sélectionner et tourner la vue ; bouton droit : clic = menu contextuel, glisser = cadre de sélection (vers la droite : objets entièrement dans le cadre ; vers la gauche : objets touchés). Maj ou Ctrl + clic : ajouter ou retirer un objet de la sélection ; Maj ou Ctrl en relâchant le cadre : ajouter à la sélection. Arborescence : Ctrl + clic ajoute, Maj + clic prend toute la plage. Déplacer la vue : bouton du milieu, ou Maj + glisser. Molette : zoom. Gaucher : boutons gauche et droit inversés.') : null,
     !pointerFine ? el('p', { class: 'hint' }, 'Au doigt : un appui long sur une pièce ou une ligne de l\'arborescence ouvre le menu contextuel.') : null,
     D?.cncEtat ? el('h4', {}, 'CNC Studio') : null,
     D?.cncEtat ? cncConfigBlock() : null,
@@ -2342,11 +2377,12 @@ async function boot() {
     return;
   }
   try { viewer = new Viewer3D($('#view3d'), {
-    onPick: (hit) => {
-      if (!hit) { if (!state.multi) state.face = null; select(null, { fromView: true }); return; }
+    onPick: (hit, { add = false } = {}) => {
+      if (!hit) { if (!state.multi && !add) state.face = null; select(null, { fromView: true, toggle: add }); return; }
       state.face = hit;
-      select(hit.id, { fromView: true });
+      select(hit.id, { fromView: true, toggle: add });
     },
+    onBox: (ids, { add }) => selectMany(ids, { add }),
     onContext: (hit, x, y) => {
       if (hit) state.face = hit;
       contextMenuFor(hit ? hit.id : null, x, y);
@@ -2374,6 +2410,7 @@ async function boot() {
     onClose: () => closeDrawing(),
     onChange: () => { autosave(); updateTitle(); updateUndo(); },
     hand: () => settings.hand,
+    boxSel: () => settings.boxSel,
   });
   window.fcDraft = { open: openDrawing, menuItems: draftMenuItems, ui: draft };
   window.fcCam = { menuItems: camMenuItems };

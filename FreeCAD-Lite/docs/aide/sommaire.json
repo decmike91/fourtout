@@ -4,6 +4,7 @@
    { "titre": "Installation et mise à jour", "page": "installation.html" },
    { "titre": "La fenêtre de FreeCAD Lite", "page": "interface.html" },
    { "titre": "Souris, doigts et clavier", "page": "gestes.html" },
+   { "titre": "Sélection multiple", "page": "selection.html" },
    { "titre": "Documents et fichiers", "page": "fichiers.html" } ] },
  { "titre": "Ateliers", "enfants": [
    { "titre": "Part : primitives et booléens", "page": "part.html" },
