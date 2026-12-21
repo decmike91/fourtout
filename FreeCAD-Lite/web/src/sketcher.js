@@ -1,6 +1,7 @@
 // Éditeur d'esquisse 2D (atelier Sketcher) : dessin tactile, accrochage, contraintes.
 import { solve, measure, ROOT, HAXIS, VAXIS, geoById } from './solver.js';
 import { arcSweep } from './profile.js';
+import { trimAt } from './sketchtools.js';
 
 const COLORS = {
   geo: '#ffffff', full: '#79f279', constr: '#6f9bff', sel: '#ffb000', point: '#ffffff', cons: '#ff5a5a',
@@ -423,6 +424,11 @@ export class SketchEditor {
     if (!s) return;
     const d = this.draft;
     switch (this.tool) {
+      case 'trim': {
+        const [x, y] = this.toWorld(s.sx, s.sy);
+        trimAt(this, x, y);
+        break;
+      }
       case 'point': {
         this.host.checkpoint();
         const id = this.pointFromSnap(s);

@@ -46,10 +46,11 @@ export function sketchLoops(sk) {
   sk._pm = null;
   const P = pmap(sk);
   const loops = [];
+  const segLoops = [];
   const edges = [];
   for (const g of sk.geo) {
     if (g.construction) continue;
-    if (g.type === 'circle') loops.push(circlePoints(sk, g));
+    if (g.type === 'circle') { loops.push(circlePoints(sk, g)); const c = P.get(g.c); segLoops.push([{ t: 'circle', c: [c.x, c.y], r: g.r }]); }
     else if (g.type === 'line') edges.push({ g, a: g.p1, b: g.p2 });
     else if (g.type === 'arc') edges.push({ g, a: g.s, b: g.e });
   }
@@ -80,6 +81,7 @@ export function sketchLoops(sk) {
   for (let i = 0; i < edges.length; i++) {
     if (used[i]) continue;
     const loop = [];
+    const segs = [];   // mêmes contours en segments exacts (lignes, arcs) pour le moteur exact
     let cur = i;
     let at = edges[i].ka;
     const start = at;
@@ -90,12 +92,16 @@ export function sketchLoops(sk) {
       const forward = e.ka === at;
       const next = forward ? e.kb : e.ka;
       let pts;
+      const pa = P.get(forward ? e.a : e.b), pb = P.get(forward ? e.b : e.a);
       if (e.g.type === 'line') {
-        const p = P.get(forward ? e.a : e.b);
-        pts = [[p.x, p.y]];
+        pts = [[pa.x, pa.y]];
+        segs.push({ t: 'line', a: [pa.x, pa.y], b: [pb.x, pb.y] });
       } else {
         pts = arcPoints(sk, e.g, !forward);
         pts.pop();
+        const { c, r, a0, sweep } = arcSweep(sk, e.g);
+        const am = a0 + sweep / 2;
+        segs.push({ t: 'arc', a: [pa.x, pa.y], m: [c.x + r * Math.cos(am), c.y + r * Math.sin(am)], b: [pb.x, pb.y] });
       }
       loop.push(...pts);
       at = next;
@@ -103,10 +109,10 @@ export function sketchLoops(sk) {
       const cand = (adj.get(at) || []).filter((j) => !used[j]);
       cur = cand[0];
     }
-    if (closed && loop.length >= 3) loops.push(loop);
+    if (closed && loop.length >= 3) { loops.push(loop); segLoops.push(segs); }
   }
   let error = null;
   if (branching) error = 'Le profil contient des intersections (points partagés par plus de deux arêtes)';
   else if (open) error = `Profil ouvert : ${open} extrémité(s) libre(s)`;
-  return { loops, open, error };
+  return { loops, segLoops, open, error };
 }

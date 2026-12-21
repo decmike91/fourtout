@@ -1,43 +1,184 @@
 [
- { "titre": "Bienvenue dans FreeCAD Lite", "page": "index.html" },
- { "titre": "Prise en main", "enfants": [
-   { "titre": "Installation et mise à jour", "page": "installation.html" },
-   { "titre": "La fenêtre de FreeCAD Lite", "page": "interface.html" },
-   { "titre": "Souris, doigts et clavier", "page": "gestes.html" },
-   { "titre": "Sélection multiple", "page": "selection.html" },
-   { "titre": "Documents et fichiers", "page": "fichiers.html" } ] },
- { "titre": "Ateliers", "enfants": [
-   { "titre": "Part : primitives et booléens", "page": "part.html" },
-   { "titre": "Part Design : pièces paramétriques", "page": "partdesign.html" },
-   { "titre": "Sketcher : esquisses contraintes", "page": "sketcher.html" },
-   { "titre": "Dessin : dessin industriel 2D", "page": "dessin.html" },
-   { "titre": "Mise en plan d'un solide", "page": "mise_en_plan.html" },
-   { "titre": "Usinage : FAO et G-code", "page": "usinage.html" },
-   { "titre": "Conception : à la manière de SolidCraft", "page": "conception.html" } ] },
- { "titre": "Outils de modélisation", "enfants": [
-   { "titre": "Maillages OBJ / GLB / glTF", "page": "maillages.html" },
-   { "titre": "Modifier des pièces", "page": "modifier.html" },
-   { "titre": "Booléens (y compris surfaces et esquisses)", "page": "booleens.html" },
-   { "titre": "Aligner et uniformiser les épaisseurs", "page": "aligner.html" },
-   { "titre": "Tenon-mortaise", "page": "tenon.html" },
-   { "titre": "Filetage", "page": "filetage.html" },
-   { "titre": "Gros modèles", "page": "gros_modeles.html" } ] },
- { "titre": "Liaison avec CNC Studio", "enfants": [
-   { "titre": "Envoyer vers CNC Studio", "page": "cncstudio.html" },
-   { "titre": "Machines et outils de CNC Studio", "page": "cnc_machines.html" } ] },
- { "titre": "Tutoriels", "enfants": [
-   { "titre": "1. Modéliser une bride", "page": "tuto_bride.html" },
-   { "titre": "2. Contraindre une esquisse", "page": "tuto_esquisse.html" },
-   { "titre": "3. Plan coté et export DXF", "page": "tuto_plan.html" },
-   { "titre": "4. Usiner une plaque avec CNC Studio", "page": "tuto_usinage.html" },
-   { "titre": "5. Une pièce de tour", "page": "tuto_tour.html" },
-   { "titre": "6. Un dessin pour le graveur laser", "page": "tuto_laser.html" },
-   { "titre": "7. Percer un modèle GLB", "page": "tuto_maillage.html" },
-   { "titre": "8. Vis et écrou à imprimer", "page": "tuto_vis.html" },
-   { "titre": "9. Plaque percée paramétrique (Conception)", "page": "tuto_conception.html" } ] },
- { "titre": "Référence", "enfants": [
-   { "titre": "Commandes de l'atelier Dessin", "page": "commandes_dessin.html" },
-   { "titre": "Raccourcis clavier et menu", "page": "raccourcis.html" },
-   { "titre": "Limites et dépannage", "page": "depannage.html" },
-   { "titre": "Historique des versions", "page": "nouveautes.html" } ] }
+ {
+  "titre": "Bienvenue dans FreeCAD Lite",
+  "page": "index.html"
+ },
+ {
+  "titre": "Prise en main",
+  "enfants": [
+   {
+    "titre": "Installation et mise à jour",
+    "page": "installation.html"
+   },
+   {
+    "titre": "La fenêtre de FreeCAD Lite",
+    "page": "interface.html"
+   },
+   {
+    "titre": "Souris, doigts et clavier",
+    "page": "gestes.html"
+   },
+   {
+    "titre": "Sélection multiple",
+    "page": "selection.html"
+   },
+   {
+    "titre": "Documents et fichiers",
+    "page": "fichiers.html"
+   }
+  ]
+ },
+ {
+  "titre": "Ateliers",
+  "enfants": [
+   {
+    "titre": "Part : primitives et booléens",
+    "page": "part.html"
+   },
+   {
+    "titre": "Part Design : pièces paramétriques",
+    "page": "partdesign.html"
+   },
+   {
+    "titre": "Sketcher : esquisses contraintes",
+    "page": "sketcher.html"
+   },
+   {
+    "titre": "Dessin : dessin industriel 2D",
+    "page": "dessin.html"
+   },
+   {
+    "titre": "Mise en plan d'un solide",
+    "page": "mise_en_plan.html"
+   },
+   {
+    "titre": "Usinage : FAO et G-code",
+    "page": "usinage.html"
+   },
+   {
+    "titre": "Conception : à la manière de SolidCraft",
+    "page": "conception.html"
+   },
+   {
+    "titre": "Tôlerie",
+    "page": "tolerie.html"
+   }
+  ]
+ },
+ {
+  "titre": "Outils de modélisation",
+  "enfants": [
+   {
+    "titre": "Congés, chanfreins et coques",
+    "page": "aretes.html"
+   },
+   {
+    "titre": "Outils d'esquisse",
+    "page": "esquisse_outils.html"
+   },
+   {
+    "titre": "Maillages OBJ / GLB / glTF",
+    "page": "maillages.html"
+   },
+   {
+    "titre": "Modifier des pièces",
+    "page": "modifier.html"
+   },
+   {
+    "titre": "Booléens (y compris surfaces et esquisses)",
+    "page": "booleens.html"
+   },
+   {
+    "titre": "Aligner et uniformiser les épaisseurs",
+    "page": "aligner.html"
+   },
+   {
+    "titre": "Tenon-mortaise",
+    "page": "tenon.html"
+   },
+   {
+    "titre": "Filetage",
+    "page": "filetage.html"
+   },
+   {
+    "titre": "Gros modèles",
+    "page": "gros_modeles.html"
+   }
+  ]
+ },
+ {
+  "titre": "Liaison avec CNC Studio",
+  "enfants": [
+   {
+    "titre": "Envoyer vers CNC Studio",
+    "page": "cncstudio.html"
+   },
+   {
+    "titre": "Machines et outils de CNC Studio",
+    "page": "cnc_machines.html"
+   }
+  ]
+ },
+ {
+  "titre": "Tutoriels",
+  "enfants": [
+   {
+    "titre": "1. Modéliser une bride",
+    "page": "tuto_bride.html"
+   },
+   {
+    "titre": "2. Contraindre une esquisse",
+    "page": "tuto_esquisse.html"
+   },
+   {
+    "titre": "3. Plan coté et export DXF",
+    "page": "tuto_plan.html"
+   },
+   {
+    "titre": "4. Usiner une plaque avec CNC Studio",
+    "page": "tuto_usinage.html"
+   },
+   {
+    "titre": "5. Une pièce de tour",
+    "page": "tuto_tour.html"
+   },
+   {
+    "titre": "6. Un dessin pour le graveur laser",
+    "page": "tuto_laser.html"
+   },
+   {
+    "titre": "7. Percer un modèle GLB",
+    "page": "tuto_maillage.html"
+   },
+   {
+    "titre": "8. Vis et écrou à imprimer",
+    "page": "tuto_vis.html"
+   },
+   {
+    "titre": "9. Plaque percée paramétrique (Conception)",
+    "page": "tuto_conception.html"
+   }
+  ]
+ },
+ {
+  "titre": "Référence",
+  "enfants": [
+   {
+    "titre": "Commandes de l'atelier Dessin",
+    "page": "commandes_dessin.html"
+   },
+   {
+    "titre": "Raccourcis clavier et menu",
+    "page": "raccourcis.html"
+   },
+   {
+    "titre": "Limites et dépannage",
+    "page": "depannage.html"
+   },
+   {
+    "titre": "Historique des versions",
+    "page": "nouveautes.html"
+   }
+  ]
+ }
 ]

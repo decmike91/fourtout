@@ -1,4 +1,4 @@
-# FreeCAD Lite 1.12 — modeleur 3D paramétrique pour Android et Windows
+# FreeCAD Lite 1.13 — modeleur 3D paramétrique pour Android et Windows
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
 avec six ateliers : **Part**, **Part Design**, **Sketcher**, **Dessin** (dessin industriel façon AutoCAD,
@@ -22,6 +22,23 @@ atelier Draft), **Usinage** (FAO, G-code) et **Conception** (interface et souris
   officiel non modifié, mises à jour par `app.asar` seul, données à côté du programme. Voir
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
+
+## Nouveautés 1.13 : congés, chanfreins, coques, tôlerie, outils d'esquisse, STEP
+
+- **Congé, Chanfrein, Coque** (atelier Conception) : lancez la commande, cliquez les arêtes (ou les faces à ouvrir),
+  réglez le rayon, la distance ou l'épaisseur (expressions acceptées).
+  - **Version Windows : moteur exact OpenCascade** (fichier `occ/` livré avec le programme) — n'importe quelle arête
+    ou face, y compris courbe ; le corps est reconstruit en parallèle et mis en cache.
+  - Ailleurs (navigateur, Android) : calcul maillé exact pour les arêtes droites entre deux faces planes et les arêtes
+    circulaires (bords de trous, fûts), coque approchée par érosion.
+- **Tôlerie** (nouvel onglet) : plaque de base depuis une esquisse (épaisseur, rayon de pliage, coefficient K), bords
+  tombés au clic sur une arête droite (longueur, angle, haut / bas), **mise à plat** avec lignes de pliage, export DXF
+  et envoi au laser de CNC Studio.
+- **Outils d'esquisse** : **Ajuster** (T), **Décaler** (O), **Projeter** (P, contour du solide), **congé** et
+  **chanfrein de coin** — dans l'atelier Conception comme dans Sketcher et Part Design.
+- **STEP** (Windows) : import d'un fichier `.step` / `.stp` (comme pièce utilisable dans les booléens, l'usinage, la
+  mise en plan) et export STEP des corps et primitives.
+- Le moteur exact est désactivable dans *Configuration*.
 
 ## Nouveautés 1.12 : atelier Conception (à la manière de SolidCraft)
 
@@ -54,7 +71,6 @@ Sketcher, Dessin et Usinage : on passe d'un atelier à l'autre sans rien convert
 - **Clavier** : `S` recherche de commandes, `E` extrusion, `H` perçage, `L` `R` `C` `D` `X` en esquisse (hors esquisse,
   L / R / C créent l'esquisse sur la face cliquée), `I` mesurer, `A` apparence, `V` afficher / masquer, `M` déplacer,
   `F2` renommer, `Ctrl+1…7` vues, `Ctrl+8` vue normale, `Origine` accueil, `F6` ajuster, flèches = tourner de 15°.
-- Limites : le moteur maillé ne fait pas de congés, chanfreins ni coques (boutons grisés), ni tôlerie.
 - Part Design reçoit aussi le bouton **Perçage**.
 
 Le nom et le logo SolidCraft ne sont pas repris dans l'application (projet indépendant, non affilié).

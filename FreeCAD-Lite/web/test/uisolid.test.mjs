@@ -35,8 +35,8 @@ await ev(() => {
 });
 await wait(400);
 check(await ev(() => document.body.classList.contains('wb-solid') && !!document.querySelector('#toolbar.ribbon .rb-tab.on') && !document.querySelector('#timeline').hidden), 'atelier Conception : thème sombre, ruban à onglets et historique');
-check(await ev(() => [...document.querySelectorAll('.rb-tab')].map((t) => t.textContent).join(',')) === 'Modèle,Insérer,Inspecter,Fabriquer,Vue', 'onglets du ruban : Modèle, Insérer, Inspecter, Fabriquer, Vue');
-check(await ev(() => !!document.querySelector('[data-cmd=fillet].dis') && !!document.querySelector('[data-cmd=extrude]')), 'groupes Esquisse / Créer / Modifier / Disposer (congé grisé : moteur maillé)');
+check(await ev(() => [...document.querySelectorAll('.rb-tab')].map((t) => t.textContent).join(',')) === 'Modèle,Tôlerie,Insérer,Inspecter,Fabriquer,Vue', 'onglets du ruban : Modèle, Tôlerie, Insérer, Inspecter, Fabriquer, Vue');
+check(await ev(() => !document.querySelector('[data-cmd=fillet].dis') && !!document.querySelector('[data-cmd=extrude]')), 'groupes Esquisse / Créer / Modifier / Disposer (congé actif)');
 
 // 1. Nouvelle esquisse : choix du plan XY dans le panneau de droite
 await page.click('[data-cmd=sketch]');

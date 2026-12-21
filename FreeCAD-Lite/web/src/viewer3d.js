@@ -204,6 +204,59 @@ export class Viewer3D {
   clearOverlay(tag) {
     for (const o of this.overlay.children.filter((c) => c.userData.tag === tag)) { this.overlay.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
   }
+  // Arête vive (trait noir) sous le curseur : { id, point, a, b } (repère du monde), ou null.
+  edgeHitAt(cx, cy, px = 8) {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const scale = (this.camera.top - this.camera.bottom) / this.camera.zoom / (r.height || 1);
+    this.raycaster.params.Line.threshold = px * scale;
+    const objs = [];
+    for (const it of this.items.values()) if (it.kind === 'shape' && it.edges) { it.edges.userData.id = it.mesh.userData.id; objs.push(it.edges); }
+    const faces = [...this.items.values()].filter((it) => it.kind === 'shape').map((it) => it.mesh);
+    const front = this.raycaster.intersectObjects(faces, false)[0];
+    for (const h of this.raycaster.intersectObjects(objs, false)) {
+      // Arête cachée derrière une face : ignorée.
+      if (front && h.distance > front.distance + 2 * px * scale) continue;
+      const pos = h.object.geometry.attributes.position, i = h.index;
+      const a = new THREE.Vector3().fromBufferAttribute(pos, i), b = new THREE.Vector3().fromBufferAttribute(pos, i + 1);
+      const ab = b.clone().sub(a), t = Math.max(0, Math.min(1, h.point.clone().sub(a).dot(ab) / (ab.lengthSq() || 1)));
+      return { id: h.object.userData.id, point: a.clone().addScaledVector(ab, t).toArray(), a: a.toArray(), b: b.toArray() };
+    }
+    return null;
+  }
+  // Segments des arêtes vives d'un objet (repère du monde), pour retrouver une arête entière.
+  edgeSegments(id) {
+    const it = this.items.get(id);
+    if (!it?.edges) return [];
+    const P = it.edges.geometry.attributes.position, out = [];
+    const key = new Map(), kid = (v) => { const k = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`; if (!key.has(k)) key.set(k, key.size); return key.get(k); };
+    for (let i = 0; i < P.count; i += 2) {
+      const a = new THREE.Vector3().fromBufferAttribute(P, i), b = new THREE.Vector3().fromBufferAttribute(P, i + 1);
+      out.push({ a: a.toArray(), b: b.toArray(), ia: kid(a), ib: kid(b) });
+    }
+    return out;
+  }
+  // Arêtes (polylignes) et faces (points) choisies, en orange.
+  showPicks(lines = [], marks = []) {
+    this.clearOverlay('picks');
+    if (lines.length || marks.length) {
+      const g = new THREE.Group(); g.userData.tag = 'picks';
+      for (const l of lines) {
+        const geo = new THREE.BufferGeometry().setFromPoints(l.map((p) => new THREE.Vector3(...p)));
+        const ln = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xff9f1c, depthTest: false, linewidth: 3 }));
+        ln.renderOrder = 11; g.add(ln);
+      }
+      const rr = Math.max(0.25, (this.size || 50) / 160);
+      for (const p of marks) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff9f1c, depthTest: false }));
+        m.position.set(...p); m.renderOrder = 11; g.add(m);
+      }
+      this.overlay.add(g);
+    }
+    this.render();
+  }
+
   // Points de mesure (et segment entre eux), ou null.
   showMeasure(pts) {
     this.clearOverlay('measure');
@@ -510,15 +563,15 @@ export class Viewer3D {
       const L = this._lastPick;
       if (L && Math.hypot(L.x - cx, L.y - cy) < 4 && performance.now() - L.t < 4000 && L.hits.length > 1) {
         L.i = (L.i + 1) % L.hits.length; L.t = performance.now();
-        this.onPick?.(L.hits[L.i], { add, cycled: true });
+        this.onPick?.(L.hits[L.i], { add, cycled: true, x: cx, y: cy });
         return;
       }
       const hits = this.hitsAt(cx, cy);
       this._lastPick = { x: cx, y: cy, t: performance.now(), hits, i: 0 };
-      this.onPick?.(hits[0] || null, { add });
+      this.onPick?.(hits[0] || null, { add, x: cx, y: cy });
       return;
     }
-    this.onPick?.(this.hitAt(cx, cy), { add });
+    this.onPick?.(this.hitAt(cx, cy), { add, x: cx, y: cy });
   }
 
   // Tous les objets sous le curseur, du plus proche au plus lointain (un par objet).

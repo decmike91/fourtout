@@ -1,0 +1,18 @@
+<!-- titre: Tôlerie | mots: tôlerie, tôle, plaque, bord tombé, pli, pliage, rayon de pliage, coefficient K, mise à plat, développé, DXF, laser, sheet metal -->
+<p>Onglet <span class="ui">Tôlerie</span> de l'atelier <a href="conception.html">Conception</a> : une pièce en tôle d'épaisseur constante, pliée, et son développé pour la découpe laser.</p>
+<div class="capture"><img src="images/f20_tole.png" alt=""><div class="legende">Tôle de 2 mm avec un bord tombé de 10 mm à 90° vers le haut.</div></div>
+<h2>Plaque et bords tombés</h2>
+<ol class="etapes">
+<li>Dessinez le contour de la tôle dans une esquisse fermée (trous compris), sélectionnez-la, puis <span class="ui">Plaque de base</span>.</li>
+<li>Réglez l'<i>Épaisseur</i>, le <i>Rayon de pliage</i> (intérieur) et le <i>Coefficient K</i> (position de la fibre neutre : 0,44 par défaut, 0,33 à 0,5 selon la matière et l'outil).</li>
+<li>Cliquez une <b>arête droite</b> du contour : un bord tombé est ajouté (longueur droite 10 mm, 90°, vers le haut). Réglez sa <i>Longueur droite</i>, son <i>Angle</i> (1 à 180°) et son <i>Sens</i> (haut ou bas) dans le panneau ; <span class="ui">Retirer ce bord</span> ou un nouveau clic sur l'arête l'enlève.</li>
+<li>Pour revenir plus tard : sélectionnez la tôle puis <span class="ui">Bord tombé</span>, ou double-cliquez-la.</li>
+</ol>
+<p>Le contour de la plaque garde sa taille : les plis sont ajoutés à l'extérieur de ses arêtes. Une modification de l'esquisse (cote, paramètre) refait toute la tôle ; les bords tombés suivent l'arête la plus proche de leur position.</p>
+<h2>Mise à plat</h2>
+<ul>
+<li><span class="ui">Mise à plat</span> crée un dessin 2D (atelier Dessin) : contour développé sur le calque <i>Contours</i>, lignes de début et de fin de chaque pli sur le calque <i>Axes</i>. Longueur développée d'un pli = angle × (rayon + K × épaisseur).</li>
+<li><span class="ui">Développé DXF</span> enregistre directement le fichier DXF.</li>
+<li><span class="ui">Développé vers le laser</span> ouvre l'envoi vers <a href="cncstudio.html">CNC Studio</a> avec ce dessin.</li>
+</ul>
+<div class="note"><b>Limites.</b> Pas de dégagements de coin automatiques ni de bords tombés sur des arêtes courbes ; deux bords voisins se chevauchent dans l'angle (prévoir un dégagement dans l'esquisse).</div>

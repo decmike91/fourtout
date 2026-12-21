@@ -9,6 +9,8 @@ import { tenonMortise } from './joints.js';
 import { buildThread, METRIC } from './threads.js';
 import { unpackPart, packPart, weldMesh, orientMesh, thickenMesh, splitComponents, concatMeshes } from './meshio.js';
 import { evaluate } from './expr.js';
+import { filletMesh, shellMesh } from './edgeops.js';
+import { buildSheet } from './sheet.js';
 
 const DEG = Math.PI / 180;
 
@@ -20,6 +22,7 @@ export const LABELS = {
   'PartDesign::Subtractive': 'Primitive soustractive', 'PartDesign::Mirrored': 'Symétrie', 'PartDesign::LinearPattern': 'Répétition linéaire',
   'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé', 'App::Group': 'Groupe', 'Part::Tenon': 'Tenon', 'Part::Mortise': 'Mortaise', 'Part::Thread': 'Filetage',
   'Draft::Drawing': 'Dessin', 'CAM::Op': 'Opération d\'usinage', 'PartDesign::Hole': 'Perçage',
+  'PartDesign::Fillet': 'Congé', 'PartDesign::Chamfer': 'Chanfrein', 'PartDesign::Thickness': 'Coque', 'Sheet::Metal': 'Tôle', 'Part::Step': 'Pièce STEP',
 };
 
 export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection', xor: 'Différence symétrique' };
@@ -164,6 +167,19 @@ export const CLEARANCE = {
 };
 const CBORE = { M2: [4.4, 2.2], 'M2.5': [5.5, 2.7], M3: [6.5, 3.3], M4: [8, 4.4], M5: [10, 5.4], M6: [11, 6.4], M8: [15, 8.6], M10: [18, 10.6], M12: [20, 12.6], M14: [24, 14.6], M16: [26, 16.6], M20: [33, 20.6], M24: [40, 24.8] };
 const CSINK = { M2: 4.4, 'M2.5': 5.5, M3: 6.7, M4: 9, M5: 11.2, M6: 13.4, M8: 17.9, M10: 22.4, M12: 26.9, M14: 30.8, M16: 33.6, M20: 40.3, M24: 48 };
+// Congés, chanfreins, coques : arêtes (ou faces) désignées par des points du repère du corps.
+SCHEMAS['PartDesign::Fillet'] = [{ k: 'edges', label: 'Arêtes', type: 'edges' }, L('radius', 'Rayon', 2)];
+SCHEMAS['PartDesign::Chamfer'] = [{ k: 'edges', label: 'Arêtes', type: 'edges' }, L('size', 'Distance', 1)];
+SCHEMAS['PartDesign::Thickness'] = [{ k: 'faces', label: 'Faces ouvertes', type: 'faces' }, L('thickness', 'Épaisseur', 2)];
+// Tôle : plaque de base (profil d'une esquisse) + bords tombés sur ses arêtes droites, et sa mise à plat.
+SCHEMAS['Sheet::Metal'] = [
+  { k: 'sketch', label: 'Profil de la plaque', type: 'sketch' },
+  L('thickness', 'Épaisseur de tôle', 2), L('radius', 'Rayon intérieur de pliage', 2, 0),
+  { k: 'k', label: 'Coefficient K (fibre neutre)', type: 'num', unit: '', def: 0.44, min: 0 },
+  { k: 'flanges', label: 'Bords tombés', type: 'flanges' },
+  { k: 'placement', type: 'placement' },
+];
+export const EDGE_OPS = new Set(['PartDesign::Fillet', 'PartDesign::Chamfer', 'PartDesign::Thickness']);
 export function applyHolePreset(o) {
   const p = o.props;
   const c = CLEARANCE[p.size];
@@ -230,6 +246,7 @@ export function setProp(o, path, v) {
 export function defaultProps(type) {
   const p = {};
   for (const f of SCHEMAS[type] || []) {
+    if (f.type === 'edges' || f.type === 'faces' || f.type === 'flanges') p[f.k] = [];
     if (f.type === 'placement') p.placement = defaultPlacement();
     else if (f.def !== undefined && !f.k.includes('.')) p[f.k] = f.def;
   }
@@ -250,7 +267,10 @@ export class Doc {
     this.listeners = [];
     this.blobs = {}; // maillages importés (hors historique d'annulation) : clé -> base64
     this.meshCache = new Map(); // clé -> { raw, base, error }
+    this.occ = null; // moteur exact (Windows) : voir occ.js
+    this.occCache = new Map();
   }
+  setOcc(engine) { this.occ = engine; this.occCache = new Map(); }
   get objects() { return this.data.objects; }
   get(id) { return this.data.objects.find((o) => o.id === id); }
   on(fn) { this.listeners.push(fn); }
@@ -638,14 +658,15 @@ export class Doc {
   sketchProfile(id) {
     const s = this.get(id);
     const e2 = this.cache.get(id);
-    if (s && (s.type === 'Part::Boolean' || s.type === 'Draft::Drawing') && e2?.profile) return { loops: e2.profile.loops, matrix: e2.profile.matrix, sketch: s };
+    const polySegs = (loops) => loops.map((l) => l.map((a, i) => ({ t: 'line', a, b: l[(i + 1) % l.length] })));
+    if (s && (s.type === 'Part::Boolean' || s.type === 'Draft::Drawing') && e2?.profile) return { loops: e2.profile.loops, segLoops: polySegs(e2.profile.loops), matrix: e2.profile.matrix, sketch: s };
     if (s && s.type === 'Draft::Drawing') throw new Error(`${s.name} : ${e2?.error || 'aucun contour fermé (calques de géométrie en trait continu)'}`);
     if (s && s.type === 'Part::Boolean') throw new Error(`« ${s.name} » n'est pas une forme 2D${e2?.error ? ' : ' + e2.error : ''}`);
     if (!s || s.type !== 'Sketcher::Sketch') throw new Error('Esquisse manquante');
-    const { loops, error } = sketchLoops(s.props);
+    const { loops, segLoops, error } = sketchLoops(s.props);
     if (error) throw new Error(`${s.name} : ${error}`);
     if (!loops.length) throw new Error(`${s.name} : aucun contour fermé`);
-    return { loops, matrix: sketchMatrix(s.props.support), sketch: s };
+    return { loops, segLoops, matrix: sketchMatrix(s.props.support), sketch: s };
   }
 
   build(o, entry) {
@@ -684,6 +705,14 @@ export class Doc {
         break;
       }
       case 'CAM::Op': this.buildCam(o, entry); break;
+      case 'Sheet::Metal': {
+        const pr = this.sketchProfile(p.sketch);
+        const r = buildSheet(pr, p);
+        entry.shape = place(r.shape);
+        entry.flat = r.flat;
+        entry.edges = r.edges;
+        break;
+      }
       case 'Part::Tenon': {
         if (p.piece == null || p.other == null || p.piece === p.other) throw new Error('Choisir la pièce à tenon et la pièce à mortaise');
         const r = tenonMortise(this.shapeOf(p.piece), this.shapeOf(p.other), this.entryMesh(p.piece), this.entryMesh(p.other), p);
@@ -816,6 +845,198 @@ export class Doc {
     return G.transform(mk(), placementMatrix(p.placement).elements);
   }
 
+  // ---------- Congés, chanfreins, coques ----------
+  edgeOp(f, cur, ox) {
+    const p = f.props;
+    const kind = f.type === 'PartDesign::Fillet' ? 'fillet' : f.type === 'PartDesign::Chamfer' ? 'chamfer' : 'shell';
+    if (kind !== 'shell' && !(p.edges || []).length) throw new Error('Choisir les arêtes (clic sur les arêtes de la pièce)');
+    if (kind === 'shell' && !(p.faces || []).length) throw new Error('Choisir la ou les faces à ouvrir');
+    if (ox?.on && ox.shape) {
+      try {
+        ox.key += '|' + f.type + JSON.stringify(p);
+        const c = this.occEdge(f, ox, true);
+        const w = weldMesh(c.mesh.pos, c.mesh.idx, 1e-5);
+        const r = G.fromMesh(w.pos, w.idx);
+        if (!r.shape) throw new Error(r.error || 'maillage du moteur exact invalide');
+        let out = G.track(r.shape);
+        if (ox.threads.length) out = G.difference(out, G.unionAll(ox.threads));
+        this.cache.get(f.id).exact = true;
+        return out;
+      } catch (e) {
+        ox.on = false; ox.err = e.message;
+        this.cache.get(f.id).note = `Moteur exact : ${e.message} — calcul maillé utilisé`;
+      }
+    } else if (ox && !ox.on && ox.err) this.cache.get(f.id).note = `Moteur exact interrompu plus haut (${ox.err}) : calcul maillé`;
+    if (kind === 'shell') return shellMesh(cur, p.faces, Math.abs(p.thickness));
+    return filletMesh(cur, p.edges, kind === 'fillet' ? p.radius : p.size, kind);
+  }
+
+  // Congé, chanfrein ou coque dans le moteur exact (résultat mis en cache avec son maillage).
+  occEdge(f, ox, withMesh) {
+    const p = f.props;
+    let c = this.occCache.get(ox.key);
+    if (!c) {
+      const o = this.occ;
+      const shape = f.type === 'PartDesign::Fillet' ? o.fillet(ox.shape, p.edges, p.radius) : f.type === 'PartDesign::Chamfer' ? o.chamfer(ox.shape, p.edges, p.size) : o.shell(ox.shape, p.faces, Math.abs(p.thickness));
+      c = { shape };
+      this.occPut(ox.key, c);
+    }
+    if (withMesh && !c.mesh) {
+      const b = c.shape.boundingBox.bounds;
+      c.mesh = this.occ.mesh(c.shape, Math.max(0.005, Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]) * 4e-4));
+    }
+    ox.shape = c.shape;
+    return c;
+  }
+
+  // Forme exacte d'un objet affiché, pour l'export STEP (corps et primitives ; pas les maillages).
+  occShapeOf(id) {
+    const o = this.get(id), O = this.occ;
+    if (!O) throw new Error('moteur exact indisponible');
+    const pl = (sh) => (o.props.placement ? O.transform(sh, placementMatrix(o.props.placement).elements) : sh);
+    const prim = { 'Part::Box': ['box', 'length', 'width', 'height'], 'Part::Cylinder': ['cylinder', 'radius', 'height'], 'Part::Sphere': ['sphere', 'radius'], 'Part::Cone': ['cone', 'radius1', 'radius2', 'height'], 'Part::Torus': ['torus', 'radius1', 'radius2'] }[o?.type];
+    if (prim) return pl(O.primitive(prim[0], ...prim.slice(1).map((k) => o.props[k])));
+    if (o?.type !== 'PartDesign::Body') throw new Error(`« ${o?.name} » n'est pas exportable en STEP (seuls les corps et les primitives le sont)`);
+    const ox = { on: true, shape: null, tools: new Map(), threads: [], key: 'x' };
+    const sh = this.cache.get(id)?.shape;
+    const bb = sh ? sh.boundingBox() : { min: [0, 0, 0], max: [100, 100, 100] };
+    const diag = Math.hypot(...bb.max.map((v, i) => v - bb.min[i])) * 2 + Math.hypot(...bb.max) + Math.hypot(...bb.min) + 10;
+    for (const fid of o.props.features) {
+      const f = this.get(fid);
+      if (!f || f.type === 'Sketcher::Sketch' || this.off?.has(fid)) continue;
+      if (EDGE_OPS.has(f.type)) { ox.key += '|' + f.type + JSON.stringify(f.props); this.occEdge(f, ox, false); }
+      else { this.cache.set(fid, this.cache.get(fid) || {}); this.occStep(f, ox, () => diag); }
+      if (!ox.on) throw new Error(`${f.name} : ${ox.err}`);
+      if (fid === o.props.tip) break;
+    }
+    if (!ox.shape) throw new Error(`« ${o.name} » est vide`);
+    return pl(ox.shape);
+  }
+
+  occPut(key, val) {
+    if (!this.occCache) this.occCache = new Map();
+    this.occCache.set(key, val);
+    if (this.occCache.size > 120) {
+      const k = this.occCache.keys().next().value;
+      const v = this.occCache.get(k);
+      this.occCache.delete(k);
+      if (![...this.occCache.values()].some((x) => x.shape === v.shape)) this.occ?.free(v.shape);
+      if (v.tool && ![...this.occCache.values()].some((x) => x.tool === v.tool)) this.occ?.free(v.tool);
+    }
+  }
+
+  // Même fonction dans le moteur exact (outil + état du corps), mise en cache selon ses entrées.
+  occStep(f, ox, bbDiag) {
+    const p = f.props;
+    try {
+      const sk = p.sketch != null ? this.get(p.sketch) : null;
+      ox.key += '|' + f.type + JSON.stringify(p) + (sk ? JSON.stringify(sk.props) : '') + (f.type.includes('Pattern') || f.type === 'PartDesign::Mirrored' ? '' : '');
+      if (p.mode === 'through' || p.extent === 'through') ox.key += '@' + bbDiag().toFixed(3);
+      let c = this.occCache?.get(ox.key);
+      if (!c) {
+        const o = this.occ;
+        let tool, additive = ADDITIVE.has(f.type), common = false;
+        const M = () => this.sketchProfile(p.sketch);
+        switch (f.type) {
+          case 'PartDesign::Pad': case 'PartDesign::Pocket': {
+            const pr = M();
+            const prof = o.profile(pr.segLoops, pr.loops);
+            let len = p.length, z0 = 0;
+            if (f.type === 'PartDesign::Pad') {
+              if (p.mode === 'through') { len = bbDiag(); z0 = -len / 2; }
+              else if (p.mode === 'symmetric') z0 = -len / 2;
+              else if (p.mode === 'two') { len = p.length + p.length2; z0 = p.reversed ? -p.length : -p.length2; }
+              else z0 = p.reversed ? -len : 0;
+              common = p.op === 'common'; additive = !common;
+            } else {
+              if (p.mode === 'through') len = bbDiag();
+              if (p.mode === 'symmetric') z0 = -len / 2; else z0 = !p.reversed ? -len : 0;
+              additive = false;
+            }
+            tool = o.extrude(prof, pr.matrix.elements, z0, len);
+            o.free(prof);
+            break;
+          }
+          case 'PartDesign::Revolution': case 'PartDesign::Groove': {
+            const pr = M();
+            const prof = o.profile(pr.segLoops, pr.loops);
+            tool = o.revolve(prof, pr.matrix.elements, p.axis, p.angle, p.reversed);
+            o.free(prof);
+            additive = f.type === 'PartDesign::Revolution';
+            break;
+          }
+          case 'PartDesign::Hole': {
+            const { centers, matrix } = this.holeCenters(p.sketch);
+            const tapped = p.tap === 'tapped';
+            const th = METRIC[p.size];
+            const d = tapped ? (th ? th.d - 1.0825 * th.p : p.diameter * 0.85) : p.diameter;
+            const depth = p.extent === 'through' ? bbDiag() : p.depth;
+            const r = d / 2;
+            let half = [[0, -depth], [r, -depth], [r, 0.5], [0, 0.5]];
+            if (p.head === 'counterbore' && p.cbDiameter > d && p.cbDepth > 0) half = [[0, -depth], [r, -depth], [r, -p.cbDepth], [p.cbDiameter / 2, -p.cbDepth], [p.cbDiameter / 2, 0.5], [0, 0.5]];
+            if (p.head === 'countersink' && p.csDiameter > d) {
+              const a = Math.min(170, Math.max(10, p.csAngle || 90)) * DEG / 2;
+              const h = (p.csDiameter - d) / 2 / Math.tan(a);
+              half = [[0, -depth], [r, -depth], [r, -h], [p.csDiameter / 2, 0], [p.csDiameter / 2, 0.5], [0, 0.5]];
+            }
+            let t = o.holeTool(half, centers);
+            if (p.reversed) { const t2 = o.transform(t, new Matrix4().makeRotationX(Math.PI).elements); o.free(t); t = t2; }
+            tool = o.transform(t, matrix.elements);
+            o.free(t);
+            additive = false;
+            break;
+          }
+          case 'PartDesign::Additive': case 'PartDesign::Subtractive': {
+            const dims = { box: [p.a, p.b || p.a, p.c || p.a], cylinder: [p.a, p.b || p.a], sphere: [p.a], cone: [p.a, p.b, p.c || 10], torus: [p.a, p.b || 1] }[p.shape];
+            const t = o.primitive(p.shape, ...dims);
+            tool = o.transform(t, placementMatrix(p.placement).elements);
+            o.free(t);
+            break;
+          }
+          case 'PartDesign::Mirrored': case 'PartDesign::LinearPattern': case 'PartDesign::PolarPattern': {
+            const src = ox.tools.get(p.feature);
+            if (!src) throw new Error('fonction source non reproduite');
+            additive = src.additive;
+            const copies = [];
+            if (f.type === 'PartDesign::Mirrored') copies.push(o.mirror(src.tool, { XY: [0, 0, 1], XZ: [0, 1, 0], YZ: [1, 0, 0] }[p.plane]));
+            else if (f.type === 'PartDesign::LinearPattern') {
+              const n = Math.max(2, Math.round(p.count));
+              const dv = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] }[p.dir];
+              const st = (p.reversed ? -1 : 1) * p.length / (n - 1);
+              for (let i = 1; i < n; i++) copies.push(o.translate(src.tool, dv.map((v) => v * st * i)));
+            } else {
+              const n = Math.max(2, Math.round(p.count));
+              const full = Math.abs(Math.abs(p.angle) - 360) < 1e-9;
+              const step = p.angle / (full ? n : n - 1);
+              const ax = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] }[p.axis];
+              for (let i = 1; i < n; i++) copies.push(o.rotate(src.tool, step * i, ax));
+            }
+            tool = copies.reduce((a, b) => { const u = o.union(a, b); o.free(a); o.free(b); return u; });
+            break;
+          }
+          default: throw new Error('fonction non reprise par le moteur exact');
+        }
+        let shape;
+        if (!ox.shape) { if (!additive) throw new Error('pas de solide de départ'); shape = o.clone(tool); }
+        else shape = common ? o.common(ox.shape, tool) : additive ? o.union(ox.shape, tool) : o.cut(ox.shape, tool);
+        c = { shape, tool, additive };
+        this.occPut(ox.key, c);
+      }
+      ox.shape = c.shape;
+      ox.tools.set(f.id, { tool: c.tool, additive: c.additive });
+      // Filets (moteur maillé seulement) : perçage taraudé et ses copies, soustraits après chaque passage exact.
+      ox.threaded = ox.threaded || new Set();
+      if ((f.type === 'PartDesign::Hole' && p.tap === 'tapped') || (p.feature != null && ox.threaded.has(p.feature))) {
+        ox.threaded.add(f.id);
+        const mt = this.cache.get(f.id).tool;
+        if (mt && !ox.threads.includes(mt)) ox.threads.push(mt);
+      }
+    } catch (e) {
+      ox.on = false;
+      ox.err = e.message;
+    }
+  }
+
   // Positions d'un perçage : points isolés et centres des cercles de l'esquisse (repère de l'esquisse).
   holeCenters(sketchId) {
     const s = this.get(sketchId);
@@ -867,6 +1088,9 @@ export class Doc {
     };
     let reachedTip = tip == null;
     let active = 0;
+    // Moteur exact (Windows) : le corps est reconstruit en parallèle dans OpenCascade dès qu'il contient un congé,
+    // un chanfrein ou une coque ; ces fonctions prennent alors le résultat exact, sinon une méthode maillée.
+    const ox = this.occ && body.props.features.some((id) => EDGE_OPS.has(this.get(id)?.type) && !this.off?.has(id)) ? { on: true, shape: null, tools: new Map(), threads: [], key: 'b' } : null;
     for (const fid of body.props.features) {
       const f = this.get(fid);
       if (!f || f.type === 'Sketcher::Sketch') continue;
@@ -877,6 +1101,14 @@ export class Doc {
       active++;
       const p = f.props;
       try {
+        if (EDGE_OPS.has(f.type)) {
+          if (!cur) throw new Error('Aucun solide à modifier : placer cette fonction après une extrusion');
+          cur = this.edgeOp(f, cur, ox);
+          if (G.isEmpty(cur)) throw new Error('Le corps devient vide');
+          fe.shape = cur; fe.modifier = true;
+          if (fid === tip) reachedTip = true;
+          continue;
+        }
         let tool, additive;
         switch (f.type) {
           case 'PartDesign::Pad':
@@ -920,6 +1152,7 @@ export class Doc {
           default: throw new Error('Fonction inconnue');
         }
         fe.tool = tool; fe.additive = additive;
+        if (ox?.on) this.occStep(f, ox, bbDiag);
         if (fe.common) {
           if (!cur) throw new Error('Aucun solide à intersecter : commencer par une fonction additive');
           cur = G.intersection(cur, tool);

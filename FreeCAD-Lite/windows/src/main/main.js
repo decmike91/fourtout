@@ -18,7 +18,7 @@ const cnc = require('./cncstudio');
 const APP_ID = 'fr.fourtout.freecadlite';
 const UI = path.join(__dirname, '..', 'renderer');
 const MAX_FILE = 300 * 1048576;
-const OUVRABLES = /\.(fcl|json|obj|glb|gltf)$/i;
+const OUVRABLES = /\.(fcl|json|obj|glb|gltf|dxf|step|stp)$/i;
 
 /* ---------- Dossier de données : à côté du programme portable, sinon profil utilisateur ---------- */
 function pickDataDir() {
@@ -145,6 +145,12 @@ h('app:pret', () => {
   const l = enAttente; enAttente = [];
   for (const f of l) envoyerFichier(f);
   return true;
+});
+// Moteur exact OpenCascade (congés, chanfreins, coques, STEP) : fichier .wasm livré à côté de l'interface.
+h('occ:wasm', () => {
+  const f = path.join(UI, 'occ', 'replicad_single.wasm');
+  if (!fs.existsSync(f)) return null;
+  return fs.readFileSync(f);
 });
 h('app:openDataDir', () => shell.openPath(DATA_DIR));
 h('app:shortcut', () => {

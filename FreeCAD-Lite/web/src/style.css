@@ -375,3 +375,5 @@ body.wb-solid .fp { top: 108px; }
 .ptable .pr.bad .pv { color: #ff9b91; }
 .pdel { width: 30px; height: 30px; padding: 6px; border-radius: 6px; }
 .pdel:hover { background: #5a2626; }
+.fp-flange { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #22262e; }
+.fp-flange b { font-size: 12px; color: #cbd2de; }

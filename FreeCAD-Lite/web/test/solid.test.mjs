@@ -143,4 +143,50 @@ t('extrusion : intersection avec le corps', () => {
   near(volume(doc.cache.get(b.id).shape), 20 * 20 * 10, 1);
 });
 
+t('congé et chanfrein maillés : arêtes droites et circulaires, désignées par un point', () => {
+  const doc = new Doc();
+  const { b } = plate(doc, 60, 40, 10);
+  const pos = points(doc, [[20, 20]], 10);
+  const hole = doc.add('PartDesign::Hole', { sketch: pos.id, diameter: 10, extent: 'through' }, 'Perçage');
+  const fil = doc.add('PartDesign::Fillet', { edges: [[60, 40, 5], [0, 40, 5]], radius: 5 }, 'Congé');
+  const ch = doc.add('PartDesign::Chamfer', { edges: [[30, 0, 10], [25, 20, 10]], size: 1 }, 'Chanfrein');
+  b.props.features.push(pos.id, hole.id, fil.id, ch.id); b.props.tip = ch.id;
+  doc.recompute();
+  for (const o of [hole, fil, ch]) assert.ok(!doc.cache.get(o.id).error, o.name + ' : ' + doc.cache.get(o.id).error);
+  const v0 = 60 * 40 * 10 - Math.PI * 25 * 10;
+  const vf = 2 * 10 * 25 * (1 - Math.PI / 4);
+  const v = volume(doc.cache.get(b.id).shape);
+  near(v, v0 - vf - 0.5 * 60 - 0.5 * 2 * Math.PI * (5 + 1 / 3), 3, 'volume après congés et chanfreins');
+  // Un point hors de toute arête : message clair.
+  fil.props.edges = [[30, 20, 10]];
+  doc.recompute();
+  assert.match(doc.cache.get(fil.id).error, /Aucune arête vive/);
+});
+
+t('coque maillée : face du dessus ouverte', () => {
+  const doc = new Doc();
+  const { b } = plate(doc, 60, 40, 10);
+  const sh = doc.add('PartDesign::Thickness', { faces: [{ p: [30, 20, 10], n: [0, 0, 1] }], thickness: 2 }, 'Coque');
+  b.props.features.push(sh.id); b.props.tip = sh.id;
+  doc.recompute();
+  near(volume(doc.cache.get(b.id).shape), 60 * 40 * 10 - 56 * 36 * 8, 1);
+});
+
+t('tôlerie : plaque, deux bords tombés, développé', () => {
+  const doc = new Doc();
+  const sk = doc.add('Sketcher::Sketch', { ...rect(100, 50), support: { mode: 'XY', offset: 0 } }, 'Profil');
+  const tole = doc.add('Sheet::Metal', { sketch: sk.id, thickness: 2, radius: 2, k: 0.44, flanges: [{ mid: [50, 0], length: 20, angle: 90, up: true }, { mid: [100, 25], length: 15, angle: 90, up: false }] }, 'Tôle');
+  doc.recompute();
+  const e = doc.cache.get(tole.id);
+  assert.ok(!e.error, e.error);
+  const vBend = (L) => Math.PI / 2 * ((4 ** 2) - (2 ** 2)) / 2 * L;
+  const expect = 100 * 50 * 2 + vBend(100) + 2 * 20 * 100 + vBend(50) + 2 * 15 * 50;
+  near(volume(e.shape), expect, expect * 0.01);
+  const bb = e.shape.boundingBox();
+  near(bb.min[1], -(2 + 2 + 0), 0.05); near(bb.max[2], 2 + 2 + 20, 0.05); near(bb.min[2], -(2 + 15), 0.05);
+  const ba = Math.PI / 2 * (2 + 0.44 * 2);
+  near(e.flat.area, 100 * 50 + 100 * (ba + 20) + 50 * (ba + 15), 0.5);
+  assert.equal(e.flat.bends.length, 4);
+});
+
 console.log(`\n${n} tests réussis`);

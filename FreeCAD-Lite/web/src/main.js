@@ -23,9 +23,10 @@ import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSen
 import * as CNC from './cncstudio.js';
 import { projetFromOps } from './cncprojet.js';
 import { createSolidUI } from './solidui.js';
+import { offsetSelection, projectUnderlay, cornerAt } from './sketchtools.js';
 import { plainNumber, parseAssign, validName } from './expr.js';
 
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -44,7 +45,7 @@ const is2D = (o) => !!o && (o.type === 'Sketcher::Sketch' || o.type === 'Draft::
 const fmtMin = (m) => (m < 1 ? `${Math.max(1, Math.round(m * 60))} s` : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}`);
 const fileBase = (n) => String(n || 'dessin').replace(/[^\p{L}\p{N} _.-]+/gu, '_').trim() || 'dessin';
 // ---------- Réglages (page Configuration) ----------
-const SETTINGS_DEF = { startup: 'last', closeSave: 'ask', hand: 'right', boxSel: true };
+const SETTINGS_DEF = { startup: 'last', closeSave: 'ask', hand: 'right', boxSel: true, occ: true };
 const settings = Object.assign({}, SETTINGS_DEF);
 try { Object.assign(settings, JSON.parse(localStorage.getItem('fclite.settings') || '{}')); } catch (e) { /* */ }
 function saveSettings() { try { localStorage.setItem('fclite.settings', JSON.stringify(settings)); } catch (e) { /* */ } applySettings(); }
@@ -175,6 +176,7 @@ const MESH_EXT = /\.(obj|glb|gltf)$/i;
 
 // Ouvre un fichier : document .fcl, ou maillage .obj / .glb / .gltf (nouveau document ou import dans le document courant).
 function handleFile(name, buffer, opts = {}) {
+  if (/\.(step|stp)$/i.test(name)) { importStep(name, buffer, opts); return; }
   if (/\.dxf$/i.test(name)) { try { loadDXF(name, buffer, opts.drawing ?? null); } catch (e) { toast('DXF illisible : ' + e.message, true); } return; }
   const into = !!opts.into;
   try {
@@ -638,7 +640,7 @@ const TYPE_ICON = {
   'Part::Tenon': 'tenon', 'Part::Mortise': 'mortise', 'Part::Thread': 'thread',
   'Draft::Drawing': 'drawing', 'CAM::Op': 'cam',
   'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat', 'Mesh::Import': 'meshimp',
-  'PartDesign::Hole': 'hole',
+  'PartDesign::Hole': 'hole', 'PartDesign::Fillet': 'fillet', 'PartDesign::Chamfer': 'chamfer', 'PartDesign::Thickness': 'shell', 'Sheet::Metal': 'sheet',
 };
 const CAM_ICON = { contour: 'contour', pocket: 'pocket2', drill: 'drill', face: 'facing' };
 const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'CAM::Op' ? CAM_ICON[o.props.kind] || 'cam' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common', xor: 'xor' }[o.props.op]) : TYPE_ICON[o.type]);
@@ -1485,7 +1487,23 @@ function updateSketchStatus() {
   setStatus(`<b>${esc(o?.name)}</b> · ${s} · outil : ${TOOL_NAMES[editor.tool] || ''}${editor.construction ? ' · <span class="constr">construction</span>' : ''}`);
   solid?.updatePalette();
 }
-const TOOL_NAMES = { select: 'sélection', line: 'ligne', rect: 'rectangle', circle: 'cercle', arc: 'arc', point: 'point' };
+const TOOL_NAMES = { select: 'sélection', line: 'ligne', rect: 'rectangle', circle: 'cercle', arc: 'arc', point: 'point', trim: 'ajuster (cliquez le morceau à enlever)' };
+
+// Outils d'esquisse : décaler la sélection, projeter le contour du solide, congé / chanfrein d'un coin.
+async function sketchOffset() {
+  if (!editor.selected().geos.some((g) => g >= 0)) { toast('Décaler : sélectionnez d\'abord les lignes, arcs ou cercles (cadre ou clics).', true); return; }
+  const d = await askNumber('Décaler de (positif : vers l\'extérieur)', 2, 'mm');
+  if (d == null || Number.isNaN(d) || Math.abs(d) < 1e-9) return;
+  offsetSelection(editor, d);
+}
+function sketchProject() { projectUnderlay(editor); }
+async function sketchCorner(kind) {
+  const { pts } = editor.selected();
+  if (pts.length !== 1) { toast(`${kind === 'fillet' ? 'Congé' : 'Chanfrein'} : sélectionnez le point de coin entre deux lignes.`, true); return; }
+  const v = await askNumber(kind === 'fillet' ? 'Rayon du congé' : 'Distance du chanfrein', 2, 'mm');
+  if (v == null || !(v > 0)) return;
+  cornerAt(editor, pts[0], v, kind);
+}
 
 // ---------- Barres d'outils ----------
 function toolbarItems() {
@@ -1500,7 +1518,9 @@ function toolbarItems() {
         C('parallel', 'parallel', 'Parallèle'), C('perpendicular', 'perpendicular', 'Perpend.'), C('tangent', 'tangent', 'Tangent'), C('equal', 'equal', 'Égal'),
         C('symmetric', 'symmetric', 'Symétrique'), C('lock', 'lock', 'Bloquer')],
       [C('distance', 'distance', 'Distance'), C('distanceX', 'distx', 'Dist. X'), C('distanceY', 'disty', 'Dist. Y'), C('radius', 'radius', 'Rayon'), C('diameter', 'diameter', 'Diamètre'), C('angle', 'angle', 'Angle')],
-      [{ ic: 'trash', label: 'Supprimer', action: () => editor.deleteSelection() }, { ic: 'fit', label: 'Ajuster', action: () => editor.fit() },
+      [T('trim', 'trim', 'Ajuster'), { ic: 'offset', label: 'Décaler', action: sketchOffset }, { ic: 'views', label: 'Projeter', action: sketchProject },
+        { ic: 'fillet', label: 'Congé', action: () => sketchCorner('fillet') }, { ic: 'chamfer', label: 'Chanfrein', action: () => sketchCorner('chamfer') }],
+      [{ ic: 'trash', label: 'Supprimer', action: () => editor.deleteSelection() }, { ic: 'fit', label: 'Ajuster la vue', action: () => editor.fit() },
         { ic: 'grid', label: 'Magnétisme', on: editor.snapGrid, action: () => { editor.snapGrid = !editor.snapGrid; buildToolbar(); toast(editor.snapGrid ? 'Accrochage à la grille activé' : 'Accrochage à la grille désactivé'); } }],
     ];
   }
@@ -1620,6 +1640,7 @@ function openMenu() {
     ['Exporter en STL', () => exportMesh('stl')],
     ['Exporter en OBJ', () => exportMesh('obj')],
     ['Exporter en GLB (glTF)', () => exportMesh('glb')],
+    ...(occAvailable() ? [['Exporter en STEP (moteur exact)', exportStep], ['Importer un STEP…', () => (D ? desktopPick('step', { into: true }) : pickFile('.step,.stp', { into: true }))]] : []),
     ['Envoyer vers CNC Studio…', () => cncDialog()],
     ['Exemple : bride (Part Design)', () => loadExample(exampleFlange(), 'partdesign')],
     ['Exemple : booléens (Part)', () => loadExample(exampleBooleans(), 'part')],
@@ -1684,7 +1705,11 @@ function showHelp() {
   <p><b>Usinage (CAM)</b> : sélectionnez une esquisse, un dessin, une forme 2D ou un solide, puis Contournage (extérieur, intérieur ou sur le trait, pattes de maintien), Poche (avec îlots), Perçage (centres des cercles, débourrage) ou Surfaçage. Réglez la fraise, les profondeurs, l'avance et la broche. <i>Simuler</i> fait suivre le parcours à la fraise ; <i>G-code</i> crée le programme (.nc, G21/G90, M3/M5, pause M0 au changement d'outil). Vérifiez toujours un programme à vide avant d'usiner.</p>
   <p><b>CNC Studio (Windows)</b> : dans l'atelier Usinage, <i>Machine</i> lit les machines, profils et outils de CNC Studio dans son dossier de données (trouvé automatiquement à côté de FreeCAD Lite, sinon Configuration → CNC Studio). La simulation tient compte de la course (boîte verte, rouge si le programme dépasse), des vitesses et accélérations des axes et des limites de broche ; chaque opération peut prendre un outil de la bibliothèque. Dans la fenêtre <i>Envoyer vers CNC Studio</i>, l'adresse est lue dans les réglages de CNC Studio et le bouton « Lancer CNC Studio » le démarre s'il est fermé.</p>
   <p><b>Conception</b> (atelier à la manière de SolidCraft, même document que les autres ateliers) : interface sombre avec ruban à onglets (Modèle, Insérer, Inspecter, Fabriquer, Vue), navigateur à gauche, <i>historique</i> en bas et panneau de fonction à droite avec aperçu en direct. <i>Nouvelle esquisse</i> : cliquez un plan de l'origine ou une face plane ; L ligne, R rectangle, C cercle, D cote, X construction, puis <i>Terminer l'esquisse</i>. <b>E</b> Extrusion (Joindre, Couper, Intersection, Nouveau corps ; un côté, symétrique, deux côtés, à travers tout), Révolution, <b>H</b> Perçage sur la face cliquée (simple, passage de vis ISO, taraudé avec vrai filet, lamage, fraisure), répétitions, symétrie, Combiner, Plan décalé. <b>Paramètres</b> : tapez « nom = valeur » dans n'importe quel champ (ou une cote d'esquisse), puis des expressions (« largeur / 2 + 3 mm », « Extrusion.length »). Historique : glissez le marqueur pour revenir en arrière, double-clic pour modifier une étape, clic droit pour la désactiver. <b>S</b> : recherche de commandes. Souris : <b>bouton droit glissé = orbite</b>, bouton du milieu = déplacer, molette = zoom vers le curseur, bouton gauche = sélection (glissé : cadre), <b>appui long</b> = sélectionner ce qui est caché dessous, clic droit = menu. Clavier : Ctrl+1…7 vues, Ctrl+8 vue normale, Origine = accueil, F6 = ajuster, flèches = tourner de 15°, I mesurer, A apparence, V afficher/masquer, F2 renommer, Échap annuler.</p>
-  <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
+  <p><b>Congé, Chanfrein, Coque</b> (atelier Conception, onglet Modèle) : lancez la commande puis cliquez les arêtes (ou les faces à ouvrir pour la coque) ; un nouveau clic retire. Version Windows : moteur exact OpenCascade, toute arête et toute face. Ailleurs : calcul maillé pour les arêtes droites entre deux faces planes et les arêtes circulaires, coque approchée.</p>
+  <p><b>Tôlerie</b> (onglet Tôlerie) : <i>Plaque de base</i> à partir d'une esquisse fermée (épaisseur, rayon de pliage, coefficient K), <i>Bord tombé</i> au clic sur une arête droite (longueur, angle, vers le haut ou le bas), <i>Mise à plat</i> en dessin 2D (lignes de pliage sur le calque Axes), export DXF ou envoi au laser de CNC Studio.</p>
+  <p><b>Outils d'esquisse</b> : <i>Ajuster</i> (T, clic sur le morceau à enlever), <i>Décaler</i> (O, copie de la sélection à une distance), <i>Projeter</i> (P, contour du solide sous l'esquisse), <i>Congé</i> et <i>Chanfrein de coin</i> (point de coin sélectionné).</p>
+  <p><b>STEP</b> (version Windows) : menu ☰ → Importer un STEP / Exporter en STEP (corps et primitives).</p>
+  <p class="hint">Limites : solides maillés dans le moteur principal ; le moteur exact (Windows) sert aux congés, chanfreins, coques et au STEP. Pas d'import FCStd.</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
 }
 
@@ -2373,6 +2398,69 @@ function sketchContextMenu(x, y) {
   ]);
 }
 
+// ---------- Moteur exact (OpenCascade, version Windows) ----------
+let occLoading = null;
+function occAvailable() { return !!(D?.occWasm) || location.protocol.startsWith('http'); }
+function loadOcc() {
+  if (doc.occ) return Promise.resolve(doc.occ);
+  if (settings.occ === false) return Promise.resolve(null);
+  if (occLoading) return occLoading;
+  occLoading = (async () => {
+    let bytes = null;
+    if (D?.occWasm) bytes = await D.occWasm();
+    else if (location.protocol.startsWith('http')) { try { const r = await fetch('occ/replicad_single.wasm'); if (r.ok) bytes = new Uint8Array(await r.arrayBuffer()); } catch (e) { /* absent */ } }
+    if (!bytes) return null;
+    if (!window.FCLOcc) {
+      await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'occ/occ-engine.js'; sc.onload = res; sc.onerror = () => rej(new Error('occ-engine.js introuvable')); document.head.append(sc); });
+    }
+    const eng = await window.FCLOcc.init(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+    doc.setOcc(eng);
+    state.occReady = true;
+    refresh();
+    return eng;
+  })().catch((e) => { console.warn('Moteur exact indisponible', e); toast('Moteur exact indisponible : ' + e.message, true); occLoading = null; return null; });
+  return occLoading;
+}
+
+async function importStep(name, buffer, { into = false } = {}) {
+  const eng = await loadOcc();
+  if (!eng) { toast('Lecture STEP : moteur exact OpenCascade nécessaire (version Windows de FreeCAD Lite).', true); return; }
+  try {
+    toast('Lecture du fichier STEP…');
+    const shape = await eng.fromSTEP(new Uint8Array(buffer));
+    const b = shape.boundingBox.bounds;
+    const m = eng.mesh(shape, Math.max(0.005, Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]) * 4e-4));
+    eng.free(shape);
+    const base = name.replace(/\.[^.]+$/, '');
+    leaveSketch(false);
+    if (!into) { doc.checkpoint(); const undo = doc.undoStack.slice(); doc.load({ version: 1, name: base, nextId: 1, objects: [], activeBody: null }); doc.undoStack = undo; state.filePath = null; }
+    else doc.checkpoint();
+    const { key, b64 } = packPart({ pos: m.pos, idx: m.idx });
+    doc.addBlob(key, b64);
+    const o = doc.add('Mesh::Import', { blob: key, up: 'Z', scale: 1, origin: 'file', weld: 0.0001, simplify: 0 }, base.replace(/\s+/g, '_').slice(0, 40));
+    setSelection([o.id]);
+    refresh(true);
+    toast(`${name} : pièce STEP importée (${(m.idx.length / 3).toLocaleString('fr-FR')} triangles), utilisable dans les booléens, l'usinage et la mise en plan.`);
+  } catch (e) { toast('STEP illisible : ' + e.message, true); }
+}
+
+async function exportStep() {
+  const eng = await loadOcc();
+  if (!eng) { toast('Export STEP : moteur exact OpenCascade nécessaire (version Windows de FreeCAD Lite).', true); return; }
+  const shapes = doc.displayShapes();
+  const sel = state.sel != null && shapes.some((x) => x.id === displayIdOf(state.sel)) ? shapes.filter((x) => x.id === displayIdOf(state.sel)) : shapes;
+  const list = [], skipped = [];
+  for (const s0 of sel) {
+    try { list.push({ shape: doc.occShapeOf(s0.id), name: s0.name }); } catch (e) { skipped.push(e.message); }
+  }
+  if (!list.length) { toast('Rien à exporter en STEP' + (skipped.length ? ' : ' + skipped[0] : ''), true); return; }
+  try {
+    const bytes = await eng.toSTEP(list);
+    await saveFile(safeName() + '.step', 'application/step', bytes);
+    if (skipped.length) toast(`STEP enregistré ; non exportés : ${skipped.join(' ; ')}`, true);
+  } catch (e) { toast('Export STEP impossible : ' + e.message, true); }
+}
+
 // ---------- Configuration ----------
 function configDialog() {
   const pointerFine = !!D || window.matchMedia?.('(any-pointer: fine)').matches || !window.matchMedia?.('(pointer: coarse)').matches;
@@ -2390,6 +2478,9 @@ function configDialog() {
     pointerFine ? seg2([[true, 'Sélection par cadre'], [false, 'Déplacer la vue']], 'boxSel') : null,
     pointerFine ? el('p', { class: 'hint' }, 'Droitier : bouton gauche pour sélectionner et tourner la vue ; bouton droit : clic = menu contextuel, glisser = cadre de sélection (vers la droite : objets entièrement dans le cadre ; vers la gauche : objets touchés). Maj ou Ctrl + clic : ajouter ou retirer un objet de la sélection ; Maj ou Ctrl en relâchant le cadre : ajouter à la sélection. Arborescence : Ctrl + clic ajoute, Maj + clic prend toute la plage. Déplacer la vue : bouton du milieu, ou Maj + glisser. Molette : zoom. Gaucher : boutons gauche et droit inversés.') : null,
     !pointerFine ? el('p', { class: 'hint' }, 'Au doigt : un appui long sur une pièce ou une ligne de l\'arborescence ouvre le menu contextuel.') : null,
+    occAvailable() ? el('h4', {}, 'Moteur exact (OpenCascade)') : null,
+    occAvailable() ? seg2([[true, 'Activé'], [false, 'Désactivé']], 'occ') : null,
+    occAvailable() ? el('p', { class: 'hint' }, `Congés, chanfreins et coques exacts sur toute arête ou face, import et export STEP. ${doc.occ ? 'État : chargé.' : 'État : non chargé (le changement s\'applique au prochain lancement).'} Désactivé : méthodes maillées (arêtes droites et circulaires, coque approchée).`) : null,
     D?.cncEtat ? el('h4', {}, 'CNC Studio') : null,
     D?.cncEtat ? cncConfigBlock() : null,
     D ? el('div', { class: 'actions tight' },
@@ -2444,8 +2535,8 @@ async function boot() {
     return;
   }
   try { viewer = new Viewer3D($('#view3d'), {
-    onPick: (hit, { add = false } = {}) => {
-      if (solid?.onPick(hit)) return;
+    onPick: (hit, { add = false, x, y } = {}) => {
+      if (solid?.onPick(hit, { add, x, y })) return;
       if (!hit) { if (!state.multi && !add) state.face = null; select(null, { fromView: true, toggle: add }); return; }
       state.face = hit;
       select(hit.id, { fromView: true, toggle: add });
@@ -2487,6 +2578,8 @@ async function boot() {
     openSketch, leaveSketch, openDrawing, openDialog, closeDialog, askText, showContextMenu, contextMenuFor, typeIcon, displayIdOf, buildForm,
     exportMesh, importMesh, importDXF, threadTool, tenonMortiseTool, alignDialog, newDrawingDialog, viewsDialog, camOp, camSimulate, camExport, cncDialog,
     deleteSelection, create, setGizmo, duplicateSelected, setWorkbench, saveDocument, openFile, configDialog, showHelp, primitiveAtFace, meshOf, autosave,
+    openStep: () => (D ? desktopPick('step', { into: true }) : pickFile('.step,.stp', { into: true })),
+    sketchOffset, sketchProject, sketchCorner, loadOcc, exportStep, importStep, newDrawing, saveFile, cncDialogFor: (id) => cncDialog(id),
     isPickable: (o) => o.type !== 'App::Group' && !doc.isOff(o.id) && (is2D(o) || !doc.consumed(o.id)),
     viewer: () => viewer, editor: () => editor,
   });
@@ -2555,6 +2648,8 @@ async function boot() {
   $('#splash').remove();
   window.fcReady = true;
   if (pendingExternal) { const [n, b] = pendingExternal; pendingExternal = null; handleFile(n, b); }
+  // Moteur exact chargé en arrière-plan (Windows) : il sert dès qu'un congé, un chanfrein, une coque ou un STEP apparaît.
+  if (D?.occWasm && settings.occ !== false) setTimeout(() => loadOcc(), 1500);
   // Glisser-déposer un fichier sur la fenêtre.
   document.addEventListener('dragover', (e) => { e.preventDefault(); });
   document.addEventListener('drop', (e) => {
@@ -2589,6 +2684,6 @@ function setTab(tab) {
 }
 
 // Exposé pour les tests automatisés.
-window.fcApp = { doc, state, select, selectMany, refresh, exampleFlange, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, get draft() { return draft; }, get solid() { return solid; }, newSketch, create, openDrawing, newDrawing, layoutViewsFor, camOp, camExport, handleFile, cncDialog };
+window.fcApp = { doc, state, select, selectMany, refresh, exampleFlange, loadOcc, exportStep, importStep, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, get draft() { return draft; }, get solid() { return solid; }, newSketch, create, openDrawing, newDrawing, layoutViewsFor, camOp, camExport, handleFile, cncDialog };
 
 boot();

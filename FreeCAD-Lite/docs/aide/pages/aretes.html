@@ -1,0 +1,17 @@
+<!-- titre: Congés, chanfreins et coques | mots: congé, chanfrein, coque, arrondi, arête, face ouverte, épaisseur, OpenCascade, moteur exact, fillet, chamfer, shell -->
+<p>Dans l'atelier <a href="conception.html">Conception</a>, onglet <span class="ui">Modèle</span>, groupe <i>Modifier</i>. Ces fonctions s'ajoutent à la fin d'un corps (ou au marqueur de l'historique) et restent modifiables (double-clic).</p>
+<div class="capture"><img src="images/f19_conge_coque.png" alt=""><div class="legende">Plaque avec un congé vertical R5, un chanfrein sur l'arête avant et une coque de 2 mm ouverte sur le dessus.</div></div>
+<h2>Utilisation</h2>
+<ol class="etapes">
+<li>Sélectionnez le corps (ou une de ses fonctions), puis <span class="ui">Congé</span> (<kbd>F</kbd>), <span class="ui">Chanfrein</span> ou <span class="ui">Coque</span>.</li>
+<li><b>Congé / Chanfrein</b> : cliquez les arêtes dans la vue (les traits noirs) ; l'arête choisie est surlignée en orange. Un nouveau clic sur la même arête la retire. Une arête droite prolongée par une courbe est prise sur sa partie droite.</li>
+<li><b>Coque</b> : cliquez la ou les faces à ouvrir (point orange) ; l'épaisseur est prise vers l'intérieur.</li>
+<li>Réglez le <i>Rayon</i>, la <i>Distance</i> ou l'<i>Épaisseur</i> (expressions et paramètres acceptés), puis <span class="ui">OK</span>.</li>
+</ol>
+<h2>Moteur exact (Windows) et calcul maillé</h2>
+<ul>
+<li><b>Version Windows</b> : le moteur exact <b>OpenCascade</b> (celui de FreeCAD) est livré avec le programme et chargé en arrière-plan au démarrage. Dès qu'un corps contient un congé, un chanfrein ou une coque, il est reconstruit en parallèle dans ce moteur (extrusions, révolutions, perçages, primitives, répétitions) : toute arête — droite, en arc, sur une face courbe — et toute face conviennent. Le panneau indique « Calcul exact ». Les filets taraudés sont repris après coup par le moteur maillé.</li>
+<li><b>Navigateur et Android</b>, ou moteur désactivé (Configuration) : calcul maillé, exact pour les arêtes <b>droites entre deux faces planes</b> et les arêtes <b>circulaires</b> entre une face plane et une face cylindrique (bords de trous, dessus de fûts) ; la coque est obtenue par érosion du solide (approchée, un peu plus lente). Une autre arête donne un message clair.</li>
+<li>Si le moteur exact échoue (par exemple coque plus épaisse que le rayon d'un congé), le panneau l'indique et le calcul maillé prend le relais quand c'est possible.</li>
+</ul>
+<div class="astuce"><b>Ordre conseillé.</b> Placez les congés et chanfreins après les extrusions et perçages, et la coque en dernier : c'est l'ordre où les arêtes sont les plus simples à reconnaître.</div>

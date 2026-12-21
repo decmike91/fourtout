@@ -62,6 +62,23 @@ async function lancer(args = []) {
 
   ok(await win.evaluate(() => !!window.fcDesktop), 'pont Windows présent (fcDesktop)');
   ok(await win.evaluate(() => window.fcApp.doc.objects.length > 5), 'premier lancement : exemple de la bride chargé');
+  // Moteur exact OpenCascade livré avec la version Windows : chargé en arrière-plan, congé exact sur la bride.
+  const occOk = await win.evaluate(() => window.fcApp.loadOcc().then((e) => !!e));
+  ok(occOk, 'moteur exact OpenCascade chargé (occ/replicad_single.wasm)');
+  const exact = await win.evaluate(() => {
+    const a = window.fcApp, d = a.doc;
+    const b = d.objects.find((o) => o.type === 'PartDesign::Body');
+    const bb = d.cache.get(b.id).shape.boundingBox();
+    d.checkpoint();
+    const f = d.add('PartDesign::Fillet', { edges: [[bb.max[0], bb.max[1], bb.min[2] + 4]], radius: 3 }, 'CongéTest');
+    b.props.features.push(f.id); b.props.tip = f.id;
+    a.refresh();
+    const e = d.cache.get(f.id);
+    const r = !!e.exact && !e.error;
+    d.undo(); a.refresh();
+    return r;
+  });
+  ok(exact, 'congé calculé par le moteur exact');
   ok(/FreeCAD Lite/.test(await win.title()), 'titre de fenêtre : ' + await win.title());
   await shot('01_demarrage');
 

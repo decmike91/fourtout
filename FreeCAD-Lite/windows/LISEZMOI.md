@@ -1,10 +1,19 @@
-# FreeCAD Lite 1.12.0 pour Windows
+# FreeCAD Lite 1.13.0 pour Windows
 
 Application de bureau portable (sans installateur) : modeleur 3D paramétrique léger inspiré de FreeCAD, avec les
 ateliers **Part**, **Part Design**, **Sketcher**, **Dessin** (façon AutoCAD, DXF) et **Usinage** (G-code), l'ouverture et la modification de fichiers **.obj / .glb / .gltf**,
 les booléens (y compris sur surfaces ouvertes et esquisses), l'alignement et l'uniformisation des épaisseurs, les
 assemblages **tenon-mortaise** et un générateur de **filetages** ISO. C'est la même application que la version
 Android (même code, mêmes fichiers `.fcl`), adaptée au clavier, à la souris et aux fichiers de Windows.
+
+## Moteur exact, congés, tôlerie, STEP (1.13)
+
+Le dossier `resources` contient maintenant le **moteur exact OpenCascade** (via replicad, licences LGPL 2.1 et MIT,
+voir `occ/LICENCE.txt` dans l'application) : congés, chanfreins et coques sur n'importe quelle arête ou face, et
+**import / export STEP** (menu ☰). Il se charge en arrière-plan au démarrage (désactivable dans Configuration).
+Nouvel onglet **Tôlerie** (plaque, bords tombés, mise à plat en DXF ou vers le laser de CNC Studio) et outils
+d'esquisse **Ajuster**, **Décaler**, **Projeter**, congé et chanfrein de coin. La mise à jour par zip reste possible
+(le zip est plus gros, environ 8 Mo).
 
 ## Atelier Conception (1.12)
 

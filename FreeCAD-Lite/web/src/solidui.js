@@ -9,6 +9,9 @@ import {
 } from './model.js';
 import { parseAssign, plainNumber, refsOf, renameRef, validName } from './expr.js';
 import { METRIC } from './threads.js';
+import { edgeChainAt } from './edgeops.js';
+import { flatEntities } from './sheet.js';
+import * as DR from './draft.js';
 import { Vector3 } from 'three';
 
 const fmtN = (v, d = 3) => { const r = Math.round(v * 10 ** d) / 10 ** d; return (Object.is(r, -0) ? 0 : r).toLocaleString('fr-FR', { maximumFractionDigits: d }); };
@@ -51,9 +54,19 @@ export function createSolidUI(app) {
   cmd('revolve', 'Révolution', 'revolve', () => revolveCmd());
   cmd('hole', 'Perçage', 'hole', () => holeCmd(), { key: 'H', tip: 'Cliquez une face plane du corps à l\'endroit du trou, ou choisissez une esquisse de points' });
   cmd('thread', 'Filetage', 'thread', () => app.threadTool());
-  cmd('fillet', 'Congé', 'fillet', notInMesh('Congé'), { key: 'F', disabled: true });
-  cmd('chamfer', 'Chanfrein', 'chamfer', notInMesh('Chanfrein'), { disabled: true });
-  cmd('shell', 'Coque', 'shell', notInMesh('Coque'), { disabled: true });
+  cmd('fillet', 'Congé', 'fillet', () => edgeCmd('PartDesign::Fillet'), { key: 'F', tip: 'Puis cliquez les arêtes' });
+  cmd('chamfer', 'Chanfrein', 'chamfer', () => edgeCmd('PartDesign::Chamfer'), { tip: 'Puis cliquez les arêtes' });
+  cmd('shell', 'Coque', 'shell', () => edgeCmd('PartDesign::Thickness'), { tip: 'Puis cliquez la ou les faces à ouvrir' });
+  void notInMesh;
+  // Tôlerie
+  cmd('sheet_base', 'Plaque de base', 'sheet', () => sheetCmd(), { tip: 'Tôle à partir de l\'esquisse sélectionnée' });
+  cmd('sheet_flange', 'Bord tombé', 'flange', () => flangeCmd(), { tip: 'Puis cliquez une arête droite de la tôle' });
+  cmd('sheet_flat', 'Mise à plat', 'flat', () => flatCmd('drawing'), { tip: 'Développé en dessin 2D (DXF, laser)' });
+  cmd('sheet_dxf', 'Développé DXF', 'dxfout', () => flatCmd('dxf'));
+  cmd('sheet_laser', 'Développé vers le laser', 'send', () => flatCmd('laser'), { tip: 'Envoi du développé à CNC Studio' });
+  // STEP (moteur exact)
+  cmd('step_in', 'Importer un STEP', 'meshimp', () => app.openStep());
+  cmd('step_out', 'Exporter en STEP', 'dxfout', () => app.exportStep());
   cmd('combine', 'Combiner', 'union', () => combineCmd());
   cmd('move', 'Déplacer / Copier', 'move', () => app.setGizmo('translate'), { key: 'M', on: () => state.gizmo === 'translate' });
   cmd('rotate', 'Tourner', 'rotate', () => app.setGizmo('rotate'), { on: () => state.gizmo === 'rotate' });
@@ -112,9 +125,11 @@ export function createSolidUI(app) {
   cmd('s_select', 'Sélection', 'select', T('select'), { on: () => E()?.tool === 'select' });
   cmd('s_constr', 'Construction', 'construction', () => { E().toggleConstruction(); app.buildToolbar(); app.updateSketchStatus(); updatePalette(); }, { key: 'X', on: () => !!E()?.construction });
   cmd('s_dim', 'Cote', 'distance', () => smartDimension(), { key: 'D' });
-  cmd('s_trim', 'Ajuster', 'trim', () => toast('Ajuster (T) : non disponible dans l\'éditeur d\'esquisse de FreeCAD Lite ; supprimez le segment et redessinez-le.', true), { key: 'T', disabled: true });
-  cmd('s_offset', 'Décaler', 'offset', () => toast('Décaler (O) : non disponible dans l\'éditeur d\'esquisse ; utilisez l\'atelier Dessin (commande O).', true), { key: 'O', disabled: true });
-  cmd('s_project', 'Projeter', 'views', () => toast('Projeter (P) : le contour du solide est déjà affiché en fond d\'esquisse pour s\'y accrocher.', true), { key: 'P', disabled: true });
+  cmd('s_trim', 'Ajuster', 'trim', T('trim'), { key: 'T', on: () => E()?.tool === 'trim', tip: 'Cliquez le morceau à enlever' });
+  cmd('s_offset', 'Décaler', 'offset', () => app.sketchOffset(), { key: 'O', tip: 'Copie décalée de la sélection' });
+  cmd('s_project', 'Projeter', 'views', () => app.sketchProject(), { key: 'P', tip: 'Contour du solide sous l\'esquisse' });
+  cmd('s_fillet', 'Congé de coin', 'fillet', () => app.sketchCorner('fillet'), { tip: 'Sélectionnez le point de coin' });
+  cmd('s_chamfer', 'Chanfrein de coin', 'chamfer', () => app.sketchCorner('chamfer'), { tip: 'Sélectionnez le point de coin' });
   for (const [t, lab, ic] of [['coincident', 'Coïncident', 'coincident'], ['pointOnObject', 'Sur objet', 'pointon'], ['horizontal', 'Horizontal', 'horizontal'], ['vertical', 'Vertical', 'vertical'],
     ['parallel', 'Parallèle', 'parallel'], ['perpendicular', 'Perpendiculaire', 'perpendicular'], ['tangent', 'Tangent', 'tangent'], ['equal', 'Égal', 'equal'], ['symmetric', 'Symétrique', 'symmetric'], ['lock', 'Fixe', 'lock'],
     ['distanceX', 'Cote horizontale', 'distx'], ['distanceY', 'Cote verticale', 'disty'], ['radius', 'Cote de rayon', 'radius'], ['diameter', 'Cote de diamètre', 'diameter'], ['angle', 'Cote d\'angle', 'angle']]) {
@@ -143,17 +158,18 @@ export function createSolidUI(app) {
       ['Modifier', ['fillet', 'chamfer', 'shell', 'combine']], ['Disposer', ['move', 'mirror', 'rectpat', 'circpat'], ['rotate', 'copy', 'align']],
       ['Configurer', ['params']], ['Construire', ['plane', 'body']],
     ],
-    insert: [['Primitives', ['p_box', 'p_cylinder', 'p_sphere', 'p_cone', 'p_torus']], ['Fichiers', ['importmesh', 'importdxf']], ['Assemblage', ['tenon', 'thread']], ['Dessin', ['drawing']]],
+    insert: [['Primitives', ['p_box', 'p_cylinder', 'p_sphere', 'p_cone', 'p_torus']], ['Fichiers', ['importmesh', 'importdxf', 'step_in']], ['Assemblage', ['tenon', 'thread']], ['Dessin', ['drawing']]],
     inspect: [['Inspecter', ['measure', 'physprops', 'interf']], ['Affichage', ['section', 'appearance', 'vis']]],
-    make: [['Usinage', ['cam_contour', 'cam_pocket', 'cam_drill', 'cam_face']], ['Programme', ['cam_sim', 'cam_gcode', 'cnc']], ['Plans', ['views', 'drawing']], ['Exporter', ['stl', 'obj', 'glb']]],
+    make: [['Usinage', ['cam_contour', 'cam_pocket', 'cam_drill', 'cam_face']], ['Programme', ['cam_sim', 'cam_gcode', 'cnc']], ['Plans', ['views', 'drawing']], ['Exporter', ['stl', 'step_out'], ['obj', 'glb']]],
+    sheet: [['Tôle', ['sheet_base', 'sheet_flange']], ['Développé', ['sheet_flat', 'sheet_dxf', 'sheet_laser']], ['Modifier', ['hole', 'mirror']]],
     view: [['Vue', ['home', 'fit', 'normal']], ['Orientation', ['v_front', 'v_top', 'v_right', 'v_iso'], ['v_back', 'v_left', 'v_bottom']], ['Navigation', ['orbitmode', 'panmode']], ['Visibilité', ['vis', 'showall', 'section']]],
     sketch: [
-      ['Créer', ['s_line', 's_rect', 's_circle', 's_arc', 's_point']], ['Modifier', ['s_select', 's_constr', 's_delete'], ['s_trim', 's_offset']],
+      ['Créer', ['s_line', 's_rect', 's_circle', 's_arc', 's_point']], ['Modifier', ['s_select', 's_trim', 's_offset', 's_project', 's_fillet', 's_chamfer', 's_constr', 's_delete']],
       ['Contraindre', ['s_dim'], null, ['c_coincident', 'c_horizontal', 'c_vertical', 'c_parallel', 'c_perpendicular', 'c_tangent', 'c_equal', 'c_symmetric', 'c_lock', 'c_pointOnObject', 'c_radius', 'c_angle']],
       ['Vue', ['s_fit', 's_snap']], ['Configurer', ['params']], ['Quitter', ['s_finish', 's_cancel']],
     ],
   };
-  const TABS = [['model', 'Modèle'], ['insert', 'Insérer'], ['inspect', 'Inspecter'], ['make', 'Fabriquer'], ['view', 'Vue']];
+  const TABS = [['model', 'Modèle'], ['sheet', 'Tôlerie'], ['insert', 'Insérer'], ['inspect', 'Inspecter'], ['make', 'Fabriquer'], ['view', 'Vue']];
 
   function run(id) {
     const c = CMDS[id];
@@ -702,10 +718,202 @@ export function createSolidUI(app) {
     });
   }
 
+  // ---------- Congé, chanfrein, coque : choix des arêtes / faces à la souris ----------
+  const bodyInv = (body) => (body?.props.placement ? placementMatrix(body.props.placement).invert() : null);
+  const toBody = (body, p) => { const m = bodyInv(body); return m ? new Vector3(...p).applyMatrix4(m).toArray() : p.slice(); };
+  const toWorld = (body, p) => (body?.props.placement ? new Vector3(...p).applyMatrix4(placementMatrix(body.props.placement)).toArray() : p.slice());
+  const dirToBody = (body, n) => { const m = bodyInv(body); return m ? new Vector3(...n).transformDirection(m).toArray() : n.slice(); };
+  const rnd = (p) => p.map((v) => +v.toFixed(5));
+  function edgeCmd(type) {
+    if (state.editing) finishSketch();
+    const s = sel1();
+    let body = s ? (s.type === 'PartDesign::Body' ? s : doc.bodyOf(s.id)) : null;
+    if (!body) { const a = doc.get(doc.data.activeBody); body = a?.type === 'PartDesign::Body' ? a : null; }
+    if (!body) body = bodies().filter((b) => doc.cache.get(b.id)?.shape).pop() || null;
+    if (!body || !doc.cache.get(body.id)?.shape) { toast('Congé, chanfrein, coque : il faut un corps (créé par Extrusion ou dans Part Design). Pour une pièce de l\'atelier Part, combinez-la d\'abord dans un corps.', true); return; }
+    if (S.panel) acceptPanel();
+    doc.checkpoint();
+    const props = type === 'PartDesign::Thickness' ? { faces: [], thickness: 2 } : type === 'PartDesign::Fillet' ? { edges: [], radius: 2 } : { edges: [], size: 1 };
+    const o = addObject(type, props, { 'PartDesign::Fillet': 'Congé', 'PartDesign::Chamfer': 'Chanfrein', 'PartDesign::Thickness': 'Coque' }[type]);
+    insertFeature(body, o);
+    app.setSelection([o.id]);
+    app.refresh();
+    edgePanel(o, { isNew: true });
+  }
+  function showFeaturePicks(o) {
+    const body = doc.bodyOf(o.id);
+    const v = V();
+    const lines = [], marks = [];
+    if (o.type === 'PartDesign::Thickness') for (const f of o.props.faces || []) marks.push(toWorld(body, f.p));
+    else {
+      const segs = body ? v.edgeSegments(body.id) : [];
+      for (const p of o.props.edges || []) {
+        const w = toWorld(body, p);
+        const ch = segs.length ? edgeChainAt(segs, w, Math.max(0.05, (v.size || 50) * 0.01)) : null;
+        if (ch) lines.push(ch.pts); else marks.push(w);
+      }
+    }
+    v.showPicks(lines, marks);
+  }
+  function edgePanel(o, { isNew = false } = {}) {
+    const shell = o.type === 'PartDesign::Thickness';
+    const label = { 'PartDesign::Fillet': 'CONGÉ', 'PartDesign::Chamfer': 'CHANFREIN', 'PartDesign::Thickness': 'COQUE' }[o.type];
+    const P = openPanel({
+      title: () => (isNew ? label : 'MODIFIER : ' + label), ic: app.typeIcon(o) || 'fillet', o, isNew,
+      build: (body) => {
+        const p = o.props;
+        const list = shell ? p.faces : p.edges;
+        const e = doc.cache.get(o.id);
+        put(body,
+          el('div', { class: 'fp-hint' }, shell ? 'Cliquez la ou les faces à ouvrir (clic à nouveau : retirer).' : 'Cliquez les arêtes dans la vue (clic à nouveau sur une arête : la retirer).'),
+          row(shell ? 'Faces' : 'Arêtes', el('span', { class: 'fp-val' }, `${list.length} choisie${list.length > 1 ? 's' : ''} `, list.length ? el('button', { type: 'button', class: 'fp-btn', onclick: () => { list.length = 0; live(true); } }, 'Vider') : null)),
+          row('Nom', nameCtrl(o)),
+          shell ? row('Épaisseur', exprInput(o, 'thickness', { min: 0.01, onChange: () => live() }))
+            : o.type === 'PartDesign::Fillet' ? row('Rayon', exprInput(o, 'radius', { min: 0.001, onChange: () => live() })) : row('Distance', exprInput(o, 'size', { min: 0.001, onChange: () => live() })),
+          el('div', { class: 'fp-hint' }, e?.exact ? 'Calcul exact (moteur OpenCascade).' : doc.occ ? (e?.note || 'Moteur exact chargé.') : 'Calcul maillé : arêtes droites entre deux faces planes et arêtes circulaires ; coque approchée. Le moteur exact (version Windows) prend toutes les arêtes.'),
+        );
+      },
+      onOk: () => { S.pick = null; V().showPicks(); },
+      onCancel: () => { S.pick = null; V().showPicks(); },
+    });
+    void P;
+    S.pick = {
+      onClick: (hit, x, y) => {
+        const body = doc.bodyOf(o.id);
+        const p = o.props;
+        if (shell) {
+          if (!hit?.isFace || !hit.normal) { toast('Cliquez une face de la pièce.'); return; }
+          const q = toBody(body, hit.point), n = dirToBody(body, hit.normal);
+          const i = p.faces.findIndex((f) => { const d = f.n[0] * n[0] + f.n[1] * n[1] + f.n[2] * n[2]; return d > 0.999 && Math.abs((q[0] - f.p[0]) * n[0] + (q[1] - f.p[1]) * n[1] + (q[2] - f.p[2]) * n[2]) < 1e-3; });
+          if (i >= 0) p.faces.splice(i, 1); else p.faces.push({ p: rnd(q), n: rnd(n) });
+        } else {
+          const eh = V().edgeHitAt(x, y);
+          if (!eh) { toast('Cliquez sur une arête (trait noir) de la pièce.'); return; }
+          const segs = V().edgeSegments(eh.id);
+          const ch = edgeChainAt(segs, eh.point, 1);
+          const near = (w) => ch && ch.pts.some((a, k) => k && distSeg(w, ch.pts[k - 1], a) < 0.05 + (V().size || 50) * 2e-3);
+          const i = p.edges.findIndex((q) => near(toWorld(body, q)));
+          if (i >= 0) p.edges.splice(i, 1); else p.edges.push(rnd(toBody(body, eh.point)));
+        }
+        live(true);
+        setTimeout(() => showFeaturePicks(o), 150);
+      },
+    };
+    showFeaturePicks(o);
+  }
+  function distSeg(p, a, b) {
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2 || 1e-30;
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / L2));
+    return Math.hypot(a[0] + ab[0] * t - p[0], a[1] + ab[1] * t - p[1], a[2] + ab[2] * t - p[2]);
+  }
+
+  // ---------- Tôlerie ----------
+  function sheetCmd() {
+    if (state.editing) finishSketch();
+    const prof = pickProfile();
+    if (prof == null) { toast('Plaque de base : sélectionnez une esquisse fermée (contour de la tôle), ou créez-en une.', true); return; }
+    if (S.panel) acceptPanel();
+    doc.checkpoint();
+    const o = addObject('Sheet::Metal', { sketch: prof, thickness: 2, radius: 2, k: 0.44, flanges: [] }, 'Tôle');
+    doc.get(prof).visible = false;
+    app.setSelection([o.id]);
+    app.refresh();
+    sheetPanel(o, { isNew: true });
+  }
+  function flangeCmd() {
+    const s = sel1();
+    const o = s?.type === 'Sheet::Metal' ? s : doc.objects.filter((x) => x.type === 'Sheet::Metal').pop();
+    if (!o) { toast('Bord tombé : créez d\'abord une Plaque de base (onglet Tôlerie).', true); return; }
+    app.setSelection([o.id]);
+    sheetPanel(o);
+  }
+  const sheetLocal = (o, w) => new Vector3(...w).applyMatrix4(placementMatrix(o.props.placement).multiply(sketchMatrix(doc.get(o.props.sketch)?.props.support)).invert());
+  function showSheetPicks(o) {
+    const e = doc.cache.get(o.id);
+    if (!e?.edges) { V().showPicks(); return; }
+    const M = placementMatrix(o.props.placement).multiply(sketchMatrix(doc.get(o.props.sketch)?.props.support));
+    const W = (q) => new Vector3(q[0], q[1], 0).applyMatrix4(M).toArray();
+    const lines = [];
+    for (const f of o.props.flanges || []) { let best = null, bd = Infinity; for (const g of e.edges) { const d = Math.hypot(g.mid[0] - f.mid[0], g.mid[1] - f.mid[1]); if (d < bd) { bd = d; best = g; } } if (best) lines.push([W(best.a), W(best.b)]); }
+    V().showPicks(lines, []);
+  }
+  function sheetPanel(o, { isNew = false } = {}) {
+    openPanel({
+      title: () => (isNew ? 'TÔLE' : 'MODIFIER LA TÔLE'), ic: 'sheet', o, isNew,
+      build: (body) => {
+        const p = o.props;
+        const e = doc.cache.get(o.id);
+        put(body,
+          row('Profil', selectCtrl(profileCands().map((x) => [x.id, x.name]), p.sketch, (v) => { p.sketch = Number(v); live(true); })),
+          row('Nom', nameCtrl(o)),
+          row('Épaisseur', exprInput(o, 'thickness', { min: 0.01, onChange: () => live() })),
+          row('Rayon de pliage', exprInput(o, 'radius', { min: 0, onChange: () => live() })),
+          row('Coefficient K', exprInput(o, 'k', { unit: '', min: 0, onChange: () => live() })),
+          el('div', { class: 'fp-hint' }, 'Bords tombés : cliquez une arête droite de la plaque (à nouveau : retirer).'),
+          ...(p.flanges || []).map((f, i) => el('div', { class: 'fp-flange' },
+            el('b', {}, `Bord ${i + 1}`),
+            row('Longueur droite', numCtrl(f.length ?? 10, (v) => { f.length = v; live(); })),
+            row('Angle', numCtrl(f.angle ?? 90, (v) => { f.angle = v; live(); }, '°')),
+            row('Sens', selectCtrl([['up', 'Vers le haut'], ['down', 'Vers le bas']], f.up === false ? 'down' : 'up', (v) => { f.up = v === 'up'; live(); })),
+            el('button', { type: 'button', class: 'fp-btn', onclick: () => { p.flanges.splice(i, 1); live(true); setTimeout(() => showSheetPicks(o), 150); } }, 'Retirer ce bord'))),
+          e?.flat ? el('div', { class: 'fp-hint' }, `Développé : ${fmtN(e.flat.area, 1)} mm² · ${e.flat.bends.length / 2} pli(s).`) : null,
+        );
+      },
+      onOk: () => { S.pick = null; V().showPicks(); },
+      onCancel: () => { S.pick = null; V().showPicks(); },
+    });
+    S.pick = {
+      onClick: (hit, x, y) => {
+        const eh = V().edgeHitAt(x, y);
+        const e = doc.cache.get(o.id);
+        if (!eh || eh.id !== o.id || !e?.edges) { toast('Cliquez une arête droite de la plaque.'); return; }
+        const q = sheetLocal(o, eh.point);
+        let best = null, bd = Infinity;
+        for (const g of e.edges) {
+          const d = distSeg([q.x, q.y, 0], [...g.a, 0], [...g.b, 0]);
+          if (d < bd) { bd = d; best = g; }
+        }
+        if (!best || bd > Math.max(1, o.props.thickness * 2)) { toast('Ce n\'est pas une arête du contour de la plaque.'); return; }
+        const p = o.props;
+        const i = p.flanges.findIndex((f) => Math.hypot(f.mid[0] - best.mid[0], f.mid[1] - best.mid[1]) < 1e-6);
+        if (i >= 0) p.flanges.splice(i, 1); else p.flanges.push({ mid: best.mid.map((v) => +v.toFixed(5)), length: 10, angle: 90, up: true });
+        live(true);
+        setTimeout(() => showSheetPicks(o), 150);
+      },
+    };
+    showSheetPicks(o);
+  }
+  function numCtrl(v, onChange, unit = 'mm') {
+    const i = el('input', { type: 'text', class: 'expr', value: String(v).replace('.', ',') });
+    i.addEventListener('change', () => { const n = plainNumber(i.value); if (n == null) { i.value = String(v); return; } onChange(n); });
+    return el('div', { class: 'inp exprwrap' }, i, el('em', {}, unit));
+  }
+  function flatCmd(mode) {
+    const s = sel1();
+    const o = s?.type === 'Sheet::Metal' ? s : doc.objects.filter((x) => x.type === 'Sheet::Metal').pop();
+    const e = o && doc.cache.get(o.id);
+    if (!e?.flat) { toast('Mise à plat : sélectionnez une tôle (onglet Tôlerie).', true); return; }
+    const ents = flatEntities(e.flat);
+    if (mode === 'dxf') {
+      const data = DR.newDrawingData();
+      let id = 1;
+      data.entities = ents.map((x) => ({ ...x, id: id++ }));
+      data.nextId = id;
+      app.saveFile(`${o.name}_developpe.dxf`, 'application/dxf', DR.toDXF(data));
+      return;
+    }
+    const sk = doc.get(o.props.sketch);
+    const d = app.newDrawing(ents, { name: o.name + '_développé', support: { ...(sk?.props.support || { mode: 'XY', offset: 0 }) }, hidden: true, open: mode === 'drawing' });
+    if (mode === 'laser') app.cncDialogFor(d.id);
+    else toast(`Développé créé : « ${d.name} » (lignes de pliage sur le calque Axes).`);
+  }
+
   // Modifier une fonction (double-clic dans l'historique ou le navigateur).
   function edit(id) {
     const o = doc.get(id);
     if (!o) return;
+    if (['PartDesign::Fillet', 'PartDesign::Chamfer', 'PartDesign::Thickness'].includes(o.type)) { edgePanel(o); return; }
+    if (o.type === 'Sheet::Metal') { sheetPanel(o); return; }
     if (o.type === 'Sketcher::Sketch') { app.openSketch(id); return; }
     if (o.type === 'Draft::Drawing') { app.openDrawing(id); return; }
     if (o.type === 'PartDesign::Pad' || o.type === 'PartDesign::Pocket') { extrudePanel(o); return; }
@@ -1440,6 +1648,8 @@ export function createSolidUI(app) {
     setTimeout(() => { v.resize(); E()?.resize(); renderAxis(); }, 30);
   }
   function leave() {
+    S.pick = null;
+    V()?.showPicks?.();
     if (S.panel) { if (S.panel.ic === 'sketch') { S.panel = null; renderPanel(); } else acceptPanel(); }
     if (S.measure) measureCmd();
     document.body.classList.remove('wb-solid');
@@ -1458,9 +1668,10 @@ export function createSolidUI(app) {
   }
 
   // Clic dans la vue pendant une commande qui attend une face.
-  function onPick(hit) {
+  function onPick(hit, { x, y } = {}) {
     if (!active()) return false;
     if (S.measure) return onMeasurePick(hit);
+    if (S.pick && S.panel) { S.pick.onClick(hit, x, y); return true; }
     if (S.pickFace && hit?.isFace && hit.normal && doc.get(hit.id)) { S.pickFace = false; S.panel = null; renderPanel(); state.face = hit; sketchOnFace(hit); return true; }
     if (S.plane) { S.plane = null; V().showPlane?.(null); }
     return false;

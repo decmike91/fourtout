@@ -3,7 +3,7 @@
 <div class="capture"><img src="images/f14_conception.png" alt=""><div class="legende">Atelier Conception : ruban à onglets, navigateur à gauche, panneau de la fonction à droite, historique en bas, repère d'axes en haut à droite.</div></div>
 <h2>La fenêtre</h2>
 <ul>
-<li><b>Ruban</b> : onglets <span class="ui">Modèle</span>, <span class="ui">Insérer</span>, <span class="ui">Inspecter</span>, <span class="ui">Fabriquer</span>, <span class="ui">Vue</span> ; pendant l'édition d'une esquisse, l'onglet vert <span class="ui">Esquisse</span> remplace les autres et se termine par <span class="ui">Terminer l'esquisse</span>. Les boutons sont rangés par groupe (Esquisse, Créer, Modifier, Disposer, Configurer, Construire) ; un clic sur le nom d'un groupe marqué ▾ montre ses autres commandes.</li>
+<li><b>Ruban</b> : onglets <span class="ui">Modèle</span>, <span class="ui">Tôlerie</span>, <span class="ui">Insérer</span>, <span class="ui">Inspecter</span>, <span class="ui">Fabriquer</span>, <span class="ui">Vue</span> ; pendant l'édition d'une esquisse, l'onglet vert <span class="ui">Esquisse</span> remplace les autres et se termine par <span class="ui">Terminer l'esquisse</span>. Les boutons sont rangés par groupe (Esquisse, Créer, Modifier, Disposer, Configurer, Construire) ; un clic sur le nom d'un groupe marqué ▾ montre ses autres commandes.</li>
 <li><b>Rechercher des commandes</b> (en haut à droite, ou touche <kbd>S</kbd>) : tapez quelques lettres (« perç », « coupe », « atelier part »), flèches pour choisir, <kbd>Entrée</kbd> pour lancer.</li>
 <li style="list-style:none"><div class="capture"><img src="images/f17_recherche.png" alt=""><div class="legende">Recherche de commandes (touche S) : « per » propose Perçage, Perçage CNC, Propriétés…</div></div></li>
 <li><b>Navigateur</b> (à gauche) : le document, ses <i>Paramètres</i>, puis les dossiers <i>Origine</i> (plans XY, XZ, YZ), <i>Corps</i>, <i>Esquisses</i>, <i>Fonctions</i> et <i>Usinage</i>. L'œil affiche ou masque ; double-clic = modifier ; clic droit = menu ; <kbd>Ctrl</kbd> + clic et <kbd>Maj</kbd> + clic sélectionnent plusieurs lignes. Le badge <i>ƒx</i> signale une valeur pilotée par une expression.</li>
@@ -41,6 +41,7 @@
 <ul>
 <li><span class="ui">Nouvelle esquisse</span> : si une face plane est sélectionnée (clic sur la pièce), l'esquisse se pose dessus ; si un plan de l'<i>Origine</i> est sélectionné dans le navigateur, sur ce plan ; sinon le panneau propose <i>Dessus (XY)</i>, <i>Face (XZ)</i>, <i>Côté (YZ)</i> ou un clic sur une face.</li>
 <li>Une esquisse posée sur le <b>dessus d'une extrusion</b> reste collée à cette face : son plan suit la longueur de l'extrusion (expression <code>Extrusion.length</code>).</li>
+<li>Outils de modification : <span class="ui">Ajuster</span> (T), <span class="ui">Décaler</span> (O), <span class="ui">Projeter</span> (P), congé et chanfrein de coin ; voir <a href="esquisse_outils.html">Outils d'esquisse</a>.</li>
 <li>Outils : <span class="ui">Ligne</span> (L, en continu), <span class="ui">Rectangle</span> (R), <span class="ui">Cercle</span> (C), <span class="ui">Arc</span>, <span class="ui">Point</span>, <span class="ui">Construction</span> (X). <span class="ui">Cote</span> (D) choisit seule la bonne cote : diamètre pour un cercle, rayon pour un arc, angle pour deux lignes, distance sinon. Les petites icônes du groupe <i>Contraindre</i> posent les contraintes géométriques.</li>
 <li>Bouton gauche glissé dans le vide : cadre de sélection ; bouton droit glissé ou milieu : déplacer la vue.</li>
 <li>Une cote accepte une <b>expression</b> ou « <code>nom = valeur</code> » qui crée le paramètre ; elle s'affiche alors <code>ƒx: 60</code>. Double-cliquez une cote pour la modifier.</li>
@@ -56,10 +57,11 @@
 <li><b>Combiner</b> : sélectionnez le corps cible puis les corps outils ; Joindre, Couper ou Intersection.</li>
 <li><b>Déplacer / Copier</b> (M), Tourner, Copier à côté, <b>Symétrie</b>, <b>Répétition rectangulaire</b> et <b>circulaire</b> (de la fonction sélectionnée ou de la dernière), Aligner.</li>
 <li><b>Paramètres</b> (voir plus bas), <b>Plan décalé</b> (un plan de l'origine ou la face cliquée, décalé d'une valeur ou d'une expression : crée et ouvre une esquisse sur ce plan), <b>Nouveau corps</b>.</li>
-<li><b>Congé, Chanfrein, Coque</b> sont grisés : le moteur de FreeCAD Lite travaille sur des solides maillés et ne connaît pas les arêtes exactes. Arrondissez ou chanfreinez dans l'esquisse (arcs, lignes inclinées) avant d'extruder.</li>
+<li><b>Congé</b> (F), <b>Chanfrein</b>, <b>Coque</b> : voir <a href="aretes.html">Congés, chanfreins et coques</a>.</li>
 </ul>
 <h2>Autres onglets</h2>
 <ul>
+<li><b>Tôlerie</b> : plaque de base, bords tombés, mise à plat ; voir <a href="tolerie.html">Tôlerie</a>.</li>
 <li><b>Insérer</b> : primitives (boîte, cylindre, sphère, cône, tore, posées sur la face cliquée), import d'un maillage ou d'un DXF, tenon-mortaise, filetage, nouveau dessin 2D.</li>
 <li><b>Inspecter</b> : <b>Mesurer</b> (I : deux clics, distance et ΔX ΔY ΔZ), <b>Propriétés physiques</b> (volume, surface, masse selon la matière choisie, centre de gravité, encombrement), <b>Interférence</b> (volume commun entre des corps sélectionnés), <b>Vue en coupe</b> (plan X, Y ou Z, curseur de position), <b>Apparence</b> (A : couleur).</li>
 <li><b>Fabriquer</b> : les opérations de l'atelier Usinage (contournage, poche, perçage, surfaçage) sur la sélection, <b>Simuler</b>, <b>G-code</b>, <b>Envoyer vers CNC Studio</b>, <b>Mise en plan</b>, exports STL, OBJ et GLB.</li>
