@@ -1,23 +1,24 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Installation et premier lancement — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<title>Installation et premier lancement — AstroForge 3.4.1</title><link rel="stylesheet" href="aide.css"></head>
 <body><div class="page">
-<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Bien démarrer</div>
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.1</a> &rsaquo; Bien démarrer</div>
 <h1>Installation et premier lancement</h1>
 <div class="toc"><b>Sur cette page</b><ul><li><a href="#windows">Installer sous Windows</a></li><li><a href="#dossier">Ce que contient le dossier</a></li><li><a href="#config-mini">Configuration conseillée</a></li><li><a href="#premier">Premier lancement</a></li><li><a href="#aide-chm">Ouvrir cette aide</a></li><li><a href="#verifier">Vérifier l'installation</a></li><li><a href="#android">Sur Android</a></li></ul></div>
 <h2 id="windows">Installer sous Windows</h2>
 <p>AstroForge est une application <b>portable</b> : pas d'installateur, pas de droits d'administrateur, rien d'écrit dans le registre.</p>
 <ol class="etapes">
-<li>Téléchargez <code>AstroForge-3.4.0-windows-x64.zip</code> dans les <i>Releases</i> du dépôt GitHub <code>decmike91/fourtout</code> (celles dont le nom commence par « AstroForge »).</li>
+<li>Téléchargez <code>AstroForge-3.4.1-windows-x64.zip</code> dans les <i>Releases</i> du dépôt GitHub <code>decmike91/fourtout</code> (celles dont le nom commence par « AstroForge »).</li>
 <li>Décompressez le zip dans un dossier où vous avez le droit d'écrire, par exemple <code>C:\Outils\AstroForge</code> ou <code>D:\Astro\AstroForge</code>. Évitez <code>C:\Program Files</code> : AstroForge enregistre ses réglages à côté du programme.</li>
-<li>Lancez <code>AstroForge\AstroForge.exe</code>. Créez au besoin un raccourci sur le bureau (clic droit › <i>Envoyer vers</i> › <i>Bureau</i>).</li>
+<li>Lancez <code>AstroForge\AstroForge.exe</code>, puis <span class="onglet">Configuration</span> › <span class="ui">Créer un raccourci sur le Bureau</span> : le raccourci porte l'icône d'AstroForge.</li>
 </ol>
-<div class="attention"><b>SmartScreen ou l'antivirus bloque le programme</b>Le programme n'est pas encore signé par un certificat reconnu. Dans la fenêtre bleue de SmartScreen, cliquez <i>Informations complémentaires</i> puis <i>Exécuter quand même</i>. Si votre antivirus met le fichier en quarantaine, ajoutez une exception pour le dossier d'AstroForge.</div>
+<div class="attention"><b>Antivirus (Norton « Unproven.Insight ») et SmartScreen</b><code>AstroForge.exe</code> est l'<code>electron.exe</code> officiel d'Electron, <b>non modifié</b> (sans icône ni numéro de version propres) : c'est octet pour octet le même fichier que SPRE_Terrain, CNC Studio et FreeCAD Lite, et il ne change pas d'une version d'AstroForge à l'autre. Les antivirus qui jugent un programme sur sa réputation (Norton Insight) le reconnaissent donc comme déjà connu, et une exclusion faite une fois reste valable. Tout le code d'AstroForge est dans <code>resources\app.asar</code>. Si SmartScreen affiche une fenêtre bleue, cliquez <i>Informations complémentaires</i> puis <i>Exécuter quand même</i>.</div>
 
 <h2 id="dossier">Ce que contient le dossier</h2>
 <table>
 <tr><th>Élément</th><th>Rôle</th></tr>
-<tr><td class="c">AstroForge.exe</td><td>Le programme. Il n'est jamais modifié par une mise à jour.</td></tr>
+<tr><td class="c">AstroForge.exe</td><td>Le programme : l'electron.exe officiel, non modifié. Il n'est jamais remplacé par une mise à jour.</td></tr>
+<tr><td class="c">AstroForge.ico</td><td>L'icône, utilisée par le raccourci du Bureau (le programme lui-même n'a pas d'icône propre, pour rester identique au fichier officiel).</td></tr>
 <tr><td class="c">resources\app.asar</td><td>Tout le code d'AstroForge, le décodeur RAW, le catalogue OpenNGC et cette aide. C'est le seul fichier remplacé par une mise à jour.</td></tr>
 <tr><td class="c">AstroForge_donnees\</td><td>Créé au premier lancement : réglages, profils d'instrument, préréglages et recettes, catalogues Gaia téléchargés, fichiers temporaires d'empilement, journal (<code>journal.log</code>).</td></tr>
 </table>

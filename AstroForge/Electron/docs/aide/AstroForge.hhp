@@ -8,10 +8,10 @@ Default Window=main
 Display compile progress=No
 Full-text search=Yes
 Language=0x40c Français (France)
-Title=Aide d'AstroForge 3.4.0
+Title=Aide d'AstroForge 3.4.1
 
 [WINDOWS]
-main="Aide d'AstroForge 3.4.0","AstroForge.hhc","AstroForge.hhk","index.html","index.html",,,,,0x63520,250,0x10384e,[60,40,1260,880],,,,,,,0
+main="Aide d'AstroForge 3.4.1","AstroForge.hhc","AstroForge.hhk","index.html","index.html",,,,,0x63520,250,0x10384e,[60,40,1260,880],,,,,,,0
 
 [FILES]
 aide.css

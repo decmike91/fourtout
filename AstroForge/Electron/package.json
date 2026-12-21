@@ -1,7 +1,7 @@
 {
   "name": "astroforge",
   "productName": "AstroForge",
-  "version": "3.4.0",
+  "version": "3.4.1",
   "description": "AstroForge — traitement d'images astronomiques (application Electron autonome)",
   "main": "src/main/main.js",
   "author": {
@@ -41,11 +41,11 @@
       "src/**/*",
       "data/**/*",
       "build/icon.png",
-    "docs/AstroForge.chm",
-    "docs/aide/*.html",
-    "docs/aide/*.js",
-    "docs/aide/*.css",
-    "docs/aide/images/**/*",
+      "docs/AstroForge.chm",
+      "docs/aide/*.html",
+      "docs/aide/*.js",
+      "docs/aide/*.css",
+      "docs/aide/images/**/*",
       "package.json"
     ],
     "win": {
@@ -58,7 +58,7 @@
         }
       ],
       "icon": "build/icon.ico",
-      "signAndEditExecutable": true
+      "signAndEditExecutable": false
     },
     "linux": {
       "target": [
@@ -76,12 +76,6 @@
     "electronLanguages": [
       "fr",
       "en-US"
-    ],
-    "electronFuses": {
-      "runAsNode": false,
-      "enableNodeOptionsEnvironmentVariable": false,
-      "enableNodeCliInspectArguments": false,
-      "onlyLoadAppFromAsar": true
-    }
+    ]
   }
 }

@@ -1,6 +1,7 @@
 <!-- titre: Dépannage et questions fréquentes | section: Annexes | motscles: problème, erreur, dépannage, FAQ, mémoire, couleurs, vert, magenta, noir, lent, carte graphique, NOAA, internet, chm, bloqué, journal, selftest -->
 <h2 id="general">Généralités</h2>
 <dl class="params">
+<dt>Norton met AstroForge.exe en quarantaine (« Unproven.Insight »)</dt><dd>Depuis la version 3.4.1, AstroForge.exe est l'electron.exe officiel non modifié, le même fichier que SPRE_Terrain, CNC Studio et FreeCAD Lite. Remplacez une ancienne installation par le zip complet de la 3.4.1 ou plus récente (une mise à jour légère ne remplace pas le programme), puis restaurez le fichier depuis la quarantaine de Norton s'il y est encore, ou ajoutez une exclusion : elle restera valable aux versions suivantes.</dd>
 <dt>Où voir ce qui s'est passé ?</dt><dd>Dans le <b>Journal</b> (colonne de droite) ; le fichier complet <code>journal.log</code> s'ouvre par le menu <i>Aide › Journal</i>. Joignez-le à toute demande d'aide.</dd>
 <dt>Vérifier l'installation</dt><dd><code>AstroForge.exe --selftest</code> dans une invite de commandes : tous les contrôles internes s'exécutent et le résultat est écrit dans le journal.</dd>
 <dt>« Le moteur de calcul s'est arrêté »</dt><dd>Mémoire insuffisante. Fermez des images (chaque image 24 Mpx couleur occupe environ 300 Mo en 32 bits), réduisez la taille de la zone ou le nombre d'images, évitez la haute résolution ×2 sur de grands champs.</dd>

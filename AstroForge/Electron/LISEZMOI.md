@@ -1,4 +1,4 @@
-# AstroForge 3.4.0 — application Electron pour Windows
+# AstroForge 3.4.1 — application Electron pour Windows
 
 AstroForge traite les images astronomiques : ciel profond, planétaire, solaire, astrométrie, finition. Depuis la version 3, il est **entièrement écrit en JavaScript dans Electron**, comme Vecto Plans : un seul programme `AstroForge.exe`, sans Python ni autre programme lancé à côté. Il est livré en **dossier portable zippé**, sans installateur, et se met à jour depuis l'application avec un **petit fichier .zip**.
 
@@ -19,6 +19,7 @@ Il est compilé et publié par GitHub Actions sur une machine Windows, dans le d
 
 **Depuis une version 2.x** : supprimez l'ancien dossier `AstroForge` (ou renommez-le) et décompressez le nouveau zip. La mise à jour légère d'une 2.x vers la 3 est techniquement acceptée, mais elle laisserait le dossier `resources\python` inutile : préférez le zip complet. Les réglages de la 2.x ne sont pas repris.
 
+**Antivirus** : `AstroForge.exe` est l'`electron.exe` officiel d'Electron 45.6.0, **non modifié** (ni icône, ni version, ni fusibles) — le même fichier que SPRE_Terrain, CNC Studio et FreeCAD Lite, identique d'une version à l'autre : la réputation Norton (« Unproven.Insight ») et une exclusion déjà faite restent valables. L'icône est dans `AstroForge.ico` ; *Configuration → Créer un raccourci sur le Bureau* crée le raccourci avec cette icône. Seul `resources\app.asar` change aux mises à jour.
 SmartScreen : *Informations complémentaires* → *Exécuter quand même* (le programme n'est pas signé).
 
 ## Utilisation

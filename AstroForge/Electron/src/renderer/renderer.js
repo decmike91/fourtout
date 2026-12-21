@@ -745,7 +745,7 @@ const Config = (() => {
     const lang = el('div', { class: 'carte' }, el('h3', {}, T('Langue')),
       dropdown([['fr', 'Français'], ['en', 'English']], CONFIG.lang, async v => { CONFIG = await af.setConfig({ lang: v }); LANG = v; rebuild(); }));
     const data = el('div', { class: 'carte' }, el('h3', {}, T('Dossier des données')), el('p', {}, INFO.data),
-      el('div', { class: 'ligne' }, el('button', { onclick: () => af.openPath(INFO.data) }, T('Ouvrir le dossier'))),
+      el('div', { class: 'ligne' }, el('button', { onclick: () => af.openPath(INFO.data) }, T('Ouvrir le dossier')), INFO.platform === 'win32' ? el('button', { onclick: async () => { const r = await af.shortcut(); toast(r.ok ? T('Raccourci créé sur le Bureau') : (r.msg || T('Création du raccourci impossible'))); } }, T('Créer un raccourci sur le Bureau')) : ''),
       el('p', {}, `AstroForge ${INFO.version} · Electron ${INFO.electron} · ${INFO.cpus} CPU · ${(INFO.mem / 1073741824).toFixed(1)} Go`));
     const gst = el('div', { class: 'doux' }, '…'), bench = el('div', { class: 'doux' });
     const gpu = el('div', { class: 'carte' }, el('h3', {}, T('Carte graphique (WebGPU)')),

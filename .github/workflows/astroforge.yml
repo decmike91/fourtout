@@ -88,6 +88,36 @@ jobs:
         run: node test/test_installation_windows.js
       - name: Compilation (electron-builder, dossier portable)
         run: npm run build:win
+      - name: Programme = electron.exe officiel non modifié (même principe que SPRE_Terrain, CNC Studio, FreeCAD Lite)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Ni icône, ni version, ni fusibles : AstroForge.exe est octet pour octet l'electron.exe du zip officiel,
+          # identique d'une version à l'autre et aux autres applications Electron 45.6.0 : la réputation / l'exclusion
+          # Norton (« Unproven.Insight ») reste acquise. Seul resources\app.asar change.
+          $ev = (Get-Content node_modules/electron/package.json | ConvertFrom-Json).version
+          gh release download "v$ev" -R electron/electron -p "electron-v$ev-win32-x64.zip" -p SHASUMS256.txt -D $env:RUNNER_TEMP --clobber
+          $zip = Join-Path $env:RUNNER_TEMP "electron-v$ev-win32-x64.zip"
+          $attendu = ((Get-Content (Join-Path $env:RUNNER_TEMP SHASUMS256.txt)) | Where-Object { $_ -match "electron-v$ev-win32-x64.zip$" }).Split(' ')[0].ToLower()
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $attendu) { throw "zip Electron officiel : empreinte inattendue" }
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP electron-officiel) -Force
+          $officiel = Join-Path $env:RUNNER_TEMP electron-officiel/electron.exe
+          Copy-Item $officiel dist/win-unpacked/AstroForge.exe -Force
+          $off = (Get-FileHash $officiel -Algorithm SHA256).Hash.ToLower()
+          $exe = (Get-FileHash dist/win-unpacked/AstroForge.exe -Algorithm SHA256).Hash.ToLower()
+          if ($off -ne $exe) { throw "AstroForge.exe différent de electron.exe officiel" }
+          $diff = @()
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP electron-officiel) -File | Where-Object { $_.Extension -in '.dll', '.bin', '.dat', '.pak' } | ForEach-Object {
+            $cible = Join-Path dist/win-unpacked $_.Name
+            if ((Test-Path $cible) -and ((Get-FileHash $cible).Hash -ne (Get-FileHash $_.FullName).Hash)) { $diff += $_.Name }
+          }
+          if ($diff.Count) { throw "Fichiers du moteur modifiés : $($diff -join ', ')" }
+          if (-not (Test-Path dist/win-unpacked/resources/app.asar)) { throw "resources/app.asar absent" }
+          Copy-Item build/icon.ico dist/win-unpacked/AstroForge.ico
+          "EXE_SHA=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "ELECTRON_V=$ev" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "AstroForge.exe = electron.exe officiel v$ev ($exe)"
       - name: Auto-test sur Windows (AstroForge.exe --selftest, interface comprise)
         shell: pwsh
         run: |
@@ -174,6 +204,8 @@ jobs:
             ## AstroForge ${{ env.VERSION }} — application Electron pour Windows
 
             AstroForge est désormais entièrement écrit en JavaScript/Electron : un seul programme, `AstroForge.exe`, sans Python ni bibliothèque externe (même structure que Vecto Plans).
+
+            **AstroForge.exe est l'electron.exe officiel d'Electron ${{ env.ELECTRON_V }}, non modifié** (SHA-256 `${{ env.EXE_SHA }}`) : c'est le même fichier que SPRE_Terrain, CNC Studio et FreeCAD Lite, donc l'exclusion Norton déjà faite pour eux s'applique (« Unproven.Insight »). L'icône est dans `AstroForge.ico` ; le bouton *Configuration → Créer un raccourci sur le Bureau* crée un raccourci avec cette icône. Les mises à jour ne remplacent que `resources\app.asar`.
 
             Nouveautés 3.4 : aide complète en français — fichier **AstroForge.chm** (sommaire, index, recherche plein texte ; aussi dans le zip) et nouvel onglet Aide (même contenu, recherche, F1 contextuel) : référence de chaque onglet et des 35 filtres, 14 tutoriels pas à pas, 12 exemples de traitement complets (M42 au reflex, bande étroite HOO/SHO, galaxie LRGB, Jupiter, Lune en mosaïque, Soleil Hα et lumière blanche, éclipse, timelapse solaire, comète, étoile variable, empilement en direct), dépannage et glossaire. Les recettes rejouent désormais l'orientation solaire de l'image modèle.
 

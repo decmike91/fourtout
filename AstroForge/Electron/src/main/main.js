@@ -205,6 +205,16 @@ function h(ch, fn) { ipcMain.handle(ch, async (e, ...a) => { try { return await 
 h('engine', (cmd, args) => { if (cmd === 'cancel') videoCancel = true; return callEngine(cmd, args); });
 h('gpu:status', () => Object.assign({ setting: CONFIG.gpu }, gpuStatus));
 h('gpu:set', async (v) => { CONFIG.gpu = v; saveConfig(); if (v === 'off') { await callEngine('gpuEnable', { enabled: false }); gpuStatus = { ok: false, reason: 'désactivée dans la configuration' }; } else { await callEngine('gpuEnable', { enabled: true }); await connectGpu(); } return true; });
+/* raccourci sur le Bureau : le programme est l'electron.exe officiel non modifié (sans icône propre, pour garder la
+   même empreinte et donc la réputation antivirus — Norton « Unproven.Insight ») ; l'icône vient de AstroForge.ico */
+h('app:shortcut', () => {
+  if (!IS_WIN) return { ok: false, msg: 'Disponible uniquement sous Windows.' };
+  const lnk = path.join(app.getPath('desktop'), 'AstroForge.lnk');
+  const ico = path.join(path.dirname(process.execPath), 'AstroForge.ico');
+  const ok = shell.writeShortcutLink(lnk, 'create', { target: process.execPath, cwd: path.dirname(process.execPath), description: 'AstroForge', icon: fs.existsSync(ico) ? ico : process.execPath, iconIndex: 0, appUserModelId: 'fr.astroforge.app' });
+  log(ok ? 'Raccourci créé : ' + lnk : 'Création du raccourci impossible.');
+  return { ok, path: lnk };
+});
 h('app:info', () => ({ version: VERSION, electron: ELECTRON_V, data: DATA_DIR, program: path.dirname(process.execPath), platform: process.platform,
   config: CONFIG, log: LOG.slice(-80), cpus: os.cpus().length, mem: os.totalmem(), tmp: TMP_DIR, catDir: CAT_DIR, home: os.homedir() }));
 h('config:set', (c) => { Object.assign(CONFIG, c || {}); saveConfig(); if (c && c.lang) buildMenu(); return CONFIG; });

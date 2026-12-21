@@ -1,12 +1,13 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dépannage et questions fréquentes — AstroForge 3.4.0</title><link rel="stylesheet" href="aide.css"></head>
+<title>Dépannage et questions fréquentes — AstroForge 3.4.1</title><link rel="stylesheet" href="aide.css"></head>
 <body><div class="page">
-<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.0</a> &rsaquo; Annexes</div>
+<div class="ariane"><a href="index.html">Aide d'AstroForge 3.4.1</a> &rsaquo; Annexes</div>
 <h1>Dépannage et questions fréquentes</h1>
 <div class="toc"><b>Sur cette page</b><ul><li><a href="#general">Généralités</a></li><li><a href="#affichage">Images et couleurs</a></li><li><a href="#empilement">Empilements</a></li><li><a href="#solaire">Solaire</a></li><li><a href="#aide-chm">Aide Windows (.chm)</a></li><li><a href="#maj">Mises à jour</a></li></ul></div>
 <h2 id="general">Généralités</h2>
 <dl class="params">
+<dt>Norton met AstroForge.exe en quarantaine (« Unproven.Insight »)</dt><dd>Depuis la version 3.4.1, AstroForge.exe est l'electron.exe officiel non modifié, le même fichier que SPRE_Terrain, CNC Studio et FreeCAD Lite. Remplacez une ancienne installation par le zip complet de la 3.4.1 ou plus récente (une mise à jour légère ne remplace pas le programme), puis restaurez le fichier depuis la quarantaine de Norton s'il y est encore, ou ajoutez une exclusion : elle restera valable aux versions suivantes.</dd>
 <dt>Où voir ce qui s'est passé ?</dt><dd>Dans le <b>Journal</b> (colonne de droite) ; le fichier complet <code>journal.log</code> s'ouvre par le menu <i>Aide › Journal</i>. Joignez-le à toute demande d'aide.</dd>
 <dt>Vérifier l'installation</dt><dd><code>AstroForge.exe --selftest</code> dans une invite de commandes : tous les contrôles internes s'exécutent et le résultat est écrit dans le journal.</dd>
 <dt>« Le moteur de calcul s'est arrêté »</dt><dd>Mémoire insuffisante. Fermez des images (chaque image 24 Mpx couleur occupe environ 300 Mo en 32 bits), réduisez la taille de la zone ou le nombre d'images, évitez la haute résolution ×2 sur de grands champs.</dd>
