@@ -12,7 +12,8 @@
    { "titre": "Sketcher : esquisses contraintes", "page": "sketcher.html" },
    { "titre": "Dessin : dessin industriel 2D", "page": "dessin.html" },
    { "titre": "Mise en plan d'un solide", "page": "mise_en_plan.html" },
-   { "titre": "Usinage : FAO et G-code", "page": "usinage.html" } ] },
+   { "titre": "Usinage : FAO et G-code", "page": "usinage.html" },
+   { "titre": "Conception : à la manière de SolidCraft", "page": "conception.html" } ] },
  { "titre": "Outils de modélisation", "enfants": [
    { "titre": "Maillages OBJ / GLB / glTF", "page": "maillages.html" },
    { "titre": "Modifier des pièces", "page": "modifier.html" },
@@ -32,7 +33,8 @@
    { "titre": "5. Une pièce de tour", "page": "tuto_tour.html" },
    { "titre": "6. Un dessin pour le graveur laser", "page": "tuto_laser.html" },
    { "titre": "7. Percer un modèle GLB", "page": "tuto_maillage.html" },
-   { "titre": "8. Vis et écrou à imprimer", "page": "tuto_vis.html" } ] },
+   { "titre": "8. Vis et écrou à imprimer", "page": "tuto_vis.html" },
+   { "titre": "9. Plaque percée paramétrique (Conception)", "page": "tuto_conception.html" } ] },
  { "titre": "Référence", "enfants": [
    { "titre": "Commandes de l'atelier Dessin", "page": "commandes_dessin.html" },
    { "titre": "Raccourcis clavier et menu", "page": "raccourcis.html" },

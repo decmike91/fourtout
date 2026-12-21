@@ -1,0 +1,16 @@
+<!-- titre: Tutoriel 9 : une plaque percée paramétrique (Conception) | mots: tutoriel, conception, SolidCraft, plaque, perçage, paramètre, expression, historique, marqueur -->
+<p><b>Objectif</b> : dans l'atelier <a href="conception.html">Conception</a>, une plaque de 60 × 40 × 8 mm percée d'un trou de passage M6 lamé, dont la largeur et l'épaisseur sont des <b>paramètres</b>. Durée : 5 minutes.</p>
+<ol class="etapes">
+<li>Menu ☰ → <span class="ui">Nouveau document</span>, puis atelier <span class="ui">Conception</span> dans la liste en haut.</li>
+<li><span class="ui">Nouvelle esquisse</span> → <span class="ui">Dessus (XY)</span>. L'onglet vert <i>Esquisse</i> apparaît.</li>
+<li>Touche <kbd>R</kbd>, cliquez sur l'origine puis un point en haut à droite : un rectangle. <kbd>Échap</kbd> revient à la sélection.</li>
+<li>Cliquez l'arête du bas, <kbd>D</kbd>, tapez <code>largeur = 60</code>, <kbd>Entrée</kbd> : la cote affiche <code>ƒx: 60</code> et le paramètre <i>largeur</i> existe. Cliquez l'arête de droite, <kbd>D</kbd>, tapez <code>largeur * 2/3</code> (40 mm).</li>
+<li><span class="ui">Terminer l'esquisse</span>. Le message rappelle : profil fermé, appuyez sur <kbd>E</kbd>.</li>
+<li><kbd>E</kbd> : le panneau <i>Extrusion</i> s'ouvre, opération <i>Nouveau corps</i>. Dans <i>Distance</i>, tapez <code>ep = 8</code> puis <kbd>Entrée</kbd> : la plaque est créée.</li>
+<li>Cliquez la face du dessus à l'endroit du trou, puis <kbd>H</kbd>. Dans le panneau <i>Perçage</i> : <i>Type</i> = <span class="ui">Passage de vis</span>, <i>Vis</i> = M6, <i>Forme</i> = <span class="ui">Lamage</span>, <i>Limite</i> = <span class="ui">À travers tout</span>, <span class="ui">OK</span>.</li>
+<li>Pour placer le trou exactement : double-cliquez l'esquisse <i>Positions</i> dans le navigateur, cotez le point (<kbd>D</kbd> entre le point et l'origine, ou contraintes), <span class="ui">Terminer l'esquisse</span>.</li>
+<li><span class="ui">Paramètres</span> : passez <i>ep</i> à <code>12</code> et <i>largeur</i> à <code>80</code>. La plaque, son esquisse de perçage (collée au dessus) et le lamage suivent.</li>
+<li>Glissez le <b>marqueur</b> de l'historique avant le perçage pour voir la plaque brute, puis remettez-le à la fin (⏭).</li>
+<li><kbd>I</kbd> pour mesurer, <span class="ui">Inspecter</span> → <span class="ui">Propriétés physiques</span> pour la masse en aluminium, puis <span class="ui">Fabriquer</span> → <span class="ui">Contournage</span> pour préparer l'usinage, ou <span class="ui">Exporter STL</span> pour l'imprimer.</li>
+</ol>
+<div class="astuce"><b>Et dans Part Design ?</b> Passez à l'atelier Part Design : vous y retrouvez le corps, l'extrusion (Protrusion), l'esquisse <i>Positions</i> et le perçage, modifiables avec les outils habituels.</div>

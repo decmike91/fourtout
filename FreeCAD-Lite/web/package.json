@@ -1,14 +1,15 @@
 {
   "name": "freecad-lite",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "FreeCAD Lite : ateliers Part, Part Design et Sketcher pour Android",
   "scripts": {
-    "test": "node test/core.test.mjs && node test/mesh.test.mjs && node test/nonsolid.test.mjs && node test/arrange.test.mjs && node test/joints.test.mjs && node test/draft.test.mjs && node test/cnclink.test.mjs && node test/cnc.test.mjs && node test/cncprojet.test.mjs",
+    "test": "node test/core.test.mjs && node test/solid.test.mjs && node test/mesh.test.mjs && node test/nonsolid.test.mjs && node test/arrange.test.mjs && node test/joints.test.mjs && node test/draft.test.mjs && node test/cnclink.test.mjs && node test/cnc.test.mjs && node test/cncprojet.test.mjs",
     "embed": "node scripts/embed-wasm.mjs",
     "build": "node scripts/embed-wasm.mjs && vite build",
     "dev": "node scripts/embed-wasm.mjs && vite",
     "test:ui": "node test/ui.test.mjs",
     "test:ui-selection": "node test/uisel.test.mjs",
+    "test:ui-conception": "node test/uisolid.test.mjs",
     "android": "npm run build && node -e \"require('fs').mkdirSync('../android/app/src/main/assets',{recursive:true});require('fs').copyFileSync('dist/index.html','../android/app/src/main/assets/index.html')\""
   },
   "dependencies": {

@@ -1,8 +1,8 @@
-# FreeCAD Lite 1.7 — modeleur 3D paramétrique pour Android et Windows
+# FreeCAD Lite 1.12 — modeleur 3D paramétrique pour Android et Windows
 
 Version allégée inspirée de [FreeCAD](https://www.freecad.org), pensée pour le téléphone (tactile, portrait ou paysage),
-avec cinq ateliers : **Part**, **Part Design**, **Sketcher**, **Dessin** (dessin industriel façon AutoCAD,
-atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de maillages **.obj** et **.glb**. Tout le calcul est fait sur l'appareil, sans connexion.
+avec six ateliers : **Part**, **Part Design**, **Sketcher**, **Dessin** (dessin industriel façon AutoCAD,
+atelier Draft), **Usinage** (FAO, G-code) et **Conception** (interface et souris à la manière de SolidCraft), et l'ouverture / modification de maillages **.obj** et **.glb**. Tout le calcul est fait sur l'appareil, sans connexion.
 
 | Vue 3D (exemple « bride ») | Esquisse posée sur une face |
 |---|---|
@@ -22,6 +22,42 @@ atelier Draft) et **Usinage** (FAO, G-code), et l'ouverture / modification de ma
   officiel non modifié, mises à jour par `app.asar` seul, données à côté du programme. Voir
   [`windows/LISEZMOI.md`](windows/LISEZMOI.md).
 - **Navigateur, hors ligne** : ouvrez `FreeCAD-Lite.html` (ce dossier) avec Chrome, Edge ou Firefox.
+
+## Nouveautés 1.12 : atelier Conception (à la manière de SolidCraft)
+
+![Atelier Conception](docs/capture-conception.png)
+
+Un nouvel onglet d'atelier, **Conception**, reprend la façon de travailler de [SolidCraft](https://solidcraft.io)
+(modeleur paramétrique libre) sur le moteur de FreeCAD Lite, et partage le **même document** que Part, Part Design,
+Sketcher, Dessin et Usinage : on passe d'un atelier à l'autre sans rien convertir.
+
+- **Interface** : thème sombre, ruban à onglets (*Modèle*, *Insérer*, *Inspecter*, *Fabriquer*, *Vue*, et *Esquisse*
+  pendant l'édition), **navigateur** à gauche (Origine, Corps, Esquisses, Fonctions, Usinage, Paramètres),
+  **historique** en bas, **panneau de fonction** à droite avec aperçu en direct, repère d'axes cliquable, barre de
+  navigation, messages en bas à gauche.
+- **Fonctions** : Nouvelle esquisse (plan de l'origine ou face cliquée), **Extrusion** (Joindre, Couper,
+  Intersection, Nouveau corps ; un côté, symétrique, deux côtés, à travers tout), **Révolution**, **Perçage** sur la
+  face cliquée (simple, passage de vis ISO 273, **taraudé avec vrai filet**, lamage ISO 4762, fraisure ISO 10642),
+  Filetage, Combiner, Symétrie, Répétitions rectangulaire et circulaire, Déplacer / Copier, Plan décalé, Mesurer,
+  Propriétés physiques (volume, surface, masse selon la matière, centre de gravité), Interférence, Vue en coupe,
+  Apparence. L'onglet *Fabriquer* donne l'usinage, la simulation, le G-code, l'envoi vers CNC Studio, la mise en plan
+  et les exports.
+- **Paramètres et expressions** : « `largeur = 60` » tapé dans une cote ou un champ crée le paramètre ; ensuite
+  « `largeur / 2 + 3 mm` », « `Extrusion.length` », `sin`, `max`, `if(…)`, unités mm, cm, in, deg… Tableau des
+  paramètres (utilisateur et modèle) ; un changement reconstruit tout ce qui en dépend. Une esquisse posée sur le dessus
+  d'une extrusion suit sa longueur.
+- **Historique** : marqueur à glisser pour revenir en arrière (les nouvelles fonctions s'insèrent au marqueur),
+  lecture pas à pas, double-clic = modifier, clic droit = désactiver / réactiver une étape.
+- **Souris comme SolidCraft** : bouton droit glissé = **orbite**, bouton du milieu = déplacer (double-clic = vue
+  d'accueil), molette = zoom vers le curseur, bouton gauche = sélection (glissé = cadre), nouveau clic au même endroit
+  = objet suivant dessous, **appui long** = « Sélectionner un autre… », clic droit = menu contextuel.
+- **Clavier** : `S` recherche de commandes, `E` extrusion, `H` perçage, `L` `R` `C` `D` `X` en esquisse (hors esquisse,
+  L / R / C créent l'esquisse sur la face cliquée), `I` mesurer, `A` apparence, `V` afficher / masquer, `M` déplacer,
+  `F2` renommer, `Ctrl+1…7` vues, `Ctrl+8` vue normale, `Origine` accueil, `F6` ajuster, flèches = tourner de 15°.
+- Limites : le moteur maillé ne fait pas de congés, chanfreins ni coques (boutons grisés), ni tôlerie.
+- Part Design reçoit aussi le bouton **Perçage**.
+
+Le nom et le logo SolidCraft ne sont pas repris dans l'application (projet indépendant, non affilié).
 
 ## Nouveautés 1.11 : sélection multiple à la souris
 

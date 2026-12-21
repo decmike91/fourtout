@@ -1,0 +1,86 @@
+<!-- titre: Conception : modélisation à la manière de SolidCraft | mots: conception, SolidCraft, ruban, historique, timeline, chronologie, navigateur, extrusion, perçage, trou, lamage, fraisure, taraudé, passage de vis, révolution, combiner, plan décalé, mesurer, coupe, apparence, propriétés physiques, masse, interférence, recherche de commandes, orbite, appui long, sélectionner un autre -->
+<p>L'atelier <b>Conception</b> reprend l'interface et la façon de travailler de <b>SolidCraft</b> (modeleur paramétrique libre, <code>solidcraft.io</code>) sur le moteur de FreeCAD Lite. Il travaille sur <b>le même document</b> que les autres ateliers : une pièce commencée ici se termine dans Part Design, s'usine dans Usinage ou se met en plan dans Dessin, et inversement. FreeCAD Lite n'est pas affilié au projet SolidCraft ; son nom et son logo ne sont pas repris.</p>
+<div class="capture"><img src="images/f14_conception.png" alt=""><div class="legende">Atelier Conception : ruban à onglets, navigateur à gauche, panneau de la fonction à droite, historique en bas, repère d'axes en haut à droite.</div></div>
+<h2>La fenêtre</h2>
+<ul>
+<li><b>Ruban</b> : onglets <span class="ui">Modèle</span>, <span class="ui">Insérer</span>, <span class="ui">Inspecter</span>, <span class="ui">Fabriquer</span>, <span class="ui">Vue</span> ; pendant l'édition d'une esquisse, l'onglet vert <span class="ui">Esquisse</span> remplace les autres et se termine par <span class="ui">Terminer l'esquisse</span>. Les boutons sont rangés par groupe (Esquisse, Créer, Modifier, Disposer, Configurer, Construire) ; un clic sur le nom d'un groupe marqué ▾ montre ses autres commandes.</li>
+<li><b>Rechercher des commandes</b> (en haut à droite, ou touche <kbd>S</kbd>) : tapez quelques lettres (« perç », « coupe », « atelier part »), flèches pour choisir, <kbd>Entrée</kbd> pour lancer.</li>
+<li style="list-style:none"><div class="capture"><img src="images/f17_recherche.png" alt=""><div class="legende">Recherche de commandes (touche S) : « per » propose Perçage, Perçage CNC, Propriétés…</div></div></li>
+<li><b>Navigateur</b> (à gauche) : le document, ses <i>Paramètres</i>, puis les dossiers <i>Origine</i> (plans XY, XZ, YZ), <i>Corps</i>, <i>Esquisses</i>, <i>Fonctions</i> et <i>Usinage</i>. L'œil affiche ou masque ; double-clic = modifier ; clic droit = menu ; <kbd>Ctrl</kbd> + clic et <kbd>Maj</kbd> + clic sélectionnent plusieurs lignes. Le badge <i>ƒx</i> signale une valeur pilotée par une expression.</li>
+<li><b>Panneau de fonction</b> (à droite) : s'ouvre à la création ou à la modification d'une fonction. Le résultat se recalcule à chaque changement ; <span class="ui">OK</span> (ou <kbd>Entrée</kbd>) garde, <span class="ui">Annuler</span> (ou <kbd>Échap</kbd>) revient exactement à l'état d'avant.</li>
+<li><b>Historique</b> (en bas) : une icône par étape, dans l'ordre de construction (voir plus bas).</li>
+<li><b>Repère d'axes</b> (en haut à droite) : cliquez une boule colorée pour regarder dans l'axe (X rouge, Y vert, Z bleu ; les boules creuses sont les côtés négatifs), la maison pour la vue d'accueil, le cadre pour ajuster. <b>Barre de navigation</b> (en bas) : orbite ou déplacement au bouton gauche (pratique au pavé tactile), zoom, ajuster, vue normale, accueil, coupe, paramètres.</li>
+<li>Les <b>messages</b> s'affichent quelques secondes en bas à gauche ; la ligne d'état donne l'objet sélectionné et son volume.</li>
+</ul>
+<h2>Souris et clavier</h2>
+<table>
+<tr><th>Action</th><th>Souris</th></tr>
+<tr><td>Tourner autour de la pièce (orbite)</td><td><b>Bouton droit glissé</b></td></tr>
+<tr><td>Déplacer la vue</td><td>Bouton du milieu glissé (double-clic du milieu : vue d'accueil)</td></tr>
+<tr><td>Zoomer</td><td>Molette, vers le point sous le curseur</td></tr>
+<tr><td>Sélectionner</td><td>Clic gauche ; <kbd>Maj</kbd> ou <kbd>Ctrl</kbd> + clic ajoute ; nouveau clic au même endroit : l'objet suivant, dessous</td></tr>
+<tr><td>Sélectionner par cadre</td><td>Bouton gauche glissé dans la vue (vers la droite : entièrement dedans ; vers la gauche : touché)</td></tr>
+<tr><td>Sélectionner un objet caché</td><td><b>Appui long</b> (½ seconde) du bouton gauche, ou clic droit → <span class="ui">Sélectionner un autre…</span> : liste de tout ce qui est sous le curseur</td></tr>
+<tr><td>Menu contextuel</td><td>Clic droit sans glisser</td></tr>
+</table>
+<p>Ces boutons ne valent que dans l'atelier Conception ; les autres ateliers gardent leur souris habituelle (bouton droit = cadre). Le réglage <i>Gaucher</i> inverse les boutons gauche et droit.</p>
+<table>
+<tr><th>Touche</th><th>Commande</th><th>Touche</th><th>Commande</th></tr>
+<tr><td><kbd>S</kbd></td><td>Rechercher une commande</td><td><kbd>E</kbd></td><td>Extrusion</td></tr>
+<tr><td><kbd>H</kbd></td><td>Perçage (sur la face cliquée)</td><td><kbd>M</kbd></td><td>Déplacer / Copier</td></tr>
+<tr><td><kbd>I</kbd></td><td>Mesurer</td><td><kbd>A</kbd></td><td>Apparence</td></tr>
+<tr><td><kbd>V</kbd></td><td>Afficher / masquer la sélection</td><td><kbd>F2</kbd></td><td>Renommer</td></tr>
+<tr><td><kbd>L</kbd> <kbd>R</kbd> <kbd>C</kbd></td><td>Ligne, rectangle, cercle (hors esquisse : crée l'esquisse sur la face cliquée)</td><td><kbd>D</kbd> <kbd>X</kbd></td><td>Cote, construction (en esquisse)</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>7</kbd></td><td>Face, arrière, gauche, droite, dessus, dessous, isométrique</td><td><kbd>Ctrl</kbd>+<kbd>8</kbd></td><td>Vue normale à la face ou à l'esquisse</td></tr>
+<tr><td><kbd>Origine</kbd></td><td>Vue d'accueil</td><td><kbd>Fin</kbd> / <kbd>F6</kbd></td><td>Ajuster</td></tr>
+<tr><td>Flèches</td><td>Tourner la vue de 15° (<kbd>Maj</kbd> : 90°)</td><td><kbd>Ctrl</kbd> + flèches</td><td>Déplacer la vue</td></tr>
+<tr><td><kbd>Pg↑</kbd> / <kbd>+</kbd></td><td>Zoom avant</td><td><kbd>Pg↓</kbd> / <kbd>−</kbd></td><td>Zoom arrière</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Tout sélectionner</td><td><kbd>Échap</kbd></td><td>Annuler la commande, puis vider la sélection</td></tr>
+</table>
+<h2>Esquisses</h2>
+<ul>
+<li><span class="ui">Nouvelle esquisse</span> : si une face plane est sélectionnée (clic sur la pièce), l'esquisse se pose dessus ; si un plan de l'<i>Origine</i> est sélectionné dans le navigateur, sur ce plan ; sinon le panneau propose <i>Dessus (XY)</i>, <i>Face (XZ)</i>, <i>Côté (YZ)</i> ou un clic sur une face.</li>
+<li>Une esquisse posée sur le <b>dessus d'une extrusion</b> reste collée à cette face : son plan suit la longueur de l'extrusion (expression <code>Extrusion.length</code>).</li>
+<li>Outils : <span class="ui">Ligne</span> (L, en continu), <span class="ui">Rectangle</span> (R), <span class="ui">Cercle</span> (C), <span class="ui">Arc</span>, <span class="ui">Point</span>, <span class="ui">Construction</span> (X). <span class="ui">Cote</span> (D) choisit seule la bonne cote : diamètre pour un cercle, rayon pour un arc, angle pour deux lignes, distance sinon. Les petites icônes du groupe <i>Contraindre</i> posent les contraintes géométriques.</li>
+<li>Bouton gauche glissé dans le vide : cadre de sélection ; bouton droit glissé ou milieu : déplacer la vue.</li>
+<li>Une cote accepte une <b>expression</b> ou « <code>nom = valeur</code> » qui crée le paramètre ; elle s'affiche alors <code>ƒx: 60</code>. Double-cliquez une cote pour la modifier.</li>
+<li>La palette à droite indique l'état (<i>Entièrement contrainte</i> en vert), l'accrochage et le mode construction. <span class="ui">Terminer l'esquisse</span> garde, <span class="ui">Annuler l'esquisse</span> rejette toutes les modifications (et l'esquisse elle-même si elle venait d'être créée).</li>
+</ul>
+<div class="capture"><img src="images/f15_conception_esquisse.png" alt=""><div class="legende">Édition d'une esquisse : onglet Esquisse, palette d'état à droite.</div></div>
+<h2>Fonctions de l'onglet Modèle</h2>
+<ul>
+<li><b>Extrusion</b> (E) : profil = l'esquisse sélectionnée ou la dernière esquisse libre. <i>Direction</i> : un côté, symétrique (épaisseur totale) ou deux côtés ; <i>Type de limite</i> : distance ou à travers tout ; <span class="ui">⇅ Inverser</span> ; <i>Opération</i> : <b>Joindre</b> (ajoute au corps), <b>Couper</b> (enlève), <b>Intersection</b> (garde la partie commune), <b>Nouveau corps</b> ; <i>Corps cible</i>. En Part Design, cela correspond à une Protrusion ou une Cavité.</li>
+<li><b>Révolution</b> : le profil tourne autour de l'axe vertical ou horizontal de son esquisse ; Joindre, Couper (rainure) ou Nouveau corps.</li>
+<li><b>Perçage</b> (H) : cliquez la face à l'endroit du trou puis H. Une esquisse <i>Positions</i> est créée (un point) ; ajoutez-y des points ou des cercles pour percer plusieurs trous d'un coup. <i>Type</i> : <b>Simple</b> (diamètre libre), <b>Passage de vis</b> (M2 à M24, ajustement serré, normal ou large selon ISO 273), <b>Taraudé</b> (vrai filet ISO, jeu réglable pour l'impression 3D, pas à gauche). <i>Forme</i> : droit, <b>lamage</b> (cotes des vis CHC ISO 4762) ou <b>fraisure</b> (vis FHC ISO 10642). <i>Limite</i> : profondeur ou à travers tout.</li>
+<li><b>Filetage</b> : vis, tige, écrou ou taraudage (voir <a href="filetage.html">Filetage</a>).</li>
+<li><b>Combiner</b> : sélectionnez le corps cible puis les corps outils ; Joindre, Couper ou Intersection.</li>
+<li><b>Déplacer / Copier</b> (M), Tourner, Copier à côté, <b>Symétrie</b>, <b>Répétition rectangulaire</b> et <b>circulaire</b> (de la fonction sélectionnée ou de la dernière), Aligner.</li>
+<li><b>Paramètres</b> (voir plus bas), <b>Plan décalé</b> (un plan de l'origine ou la face cliquée, décalé d'une valeur ou d'une expression : crée et ouvre une esquisse sur ce plan), <b>Nouveau corps</b>.</li>
+<li><b>Congé, Chanfrein, Coque</b> sont grisés : le moteur de FreeCAD Lite travaille sur des solides maillés et ne connaît pas les arêtes exactes. Arrondissez ou chanfreinez dans l'esquisse (arcs, lignes inclinées) avant d'extruder.</li>
+</ul>
+<h2>Autres onglets</h2>
+<ul>
+<li><b>Insérer</b> : primitives (boîte, cylindre, sphère, cône, tore, posées sur la face cliquée), import d'un maillage ou d'un DXF, tenon-mortaise, filetage, nouveau dessin 2D.</li>
+<li><b>Inspecter</b> : <b>Mesurer</b> (I : deux clics, distance et ΔX ΔY ΔZ), <b>Propriétés physiques</b> (volume, surface, masse selon la matière choisie, centre de gravité, encombrement), <b>Interférence</b> (volume commun entre des corps sélectionnés), <b>Vue en coupe</b> (plan X, Y ou Z, curseur de position), <b>Apparence</b> (A : couleur).</li>
+<li><b>Fabriquer</b> : les opérations de l'atelier Usinage (contournage, poche, perçage, surfaçage) sur la sélection, <b>Simuler</b>, <b>G-code</b>, <b>Envoyer vers CNC Studio</b>, <b>Mise en plan</b>, exports STL, OBJ et GLB.</li>
+<li><b>Vue</b> : accueil, ajuster, vue normale, orientations, orbite ou déplacement au bouton gauche, afficher / masquer, tout afficher, coupe.</li>
+</ul>
+<h2>Historique</h2>
+<div class="capture"><img src="images/f18_historique.png" alt=""><div class="legende">Clic droit sur une étape de l'historique.</div></div>
+<ul>
+<li>Chaque esquisse, fonction, opération d'usinage… a son icône, dans l'ordre de création (y compris ce qui a été fait dans les autres ateliers). Clic = sélectionner ; <b>double-clic</b> = modifier ; une étape en erreur est soulignée de rouge.</li>
+<li>Le <b>marqueur</b> (trait bleu) se glisse pour <b>revenir en arrière</b> : les étapes situées après sont grisées et ne sont plus calculées. Une nouvelle fonction créée à ce moment s'insère au marqueur. Boutons ⏮ ◀ ▶| ⏭ : début, étape précédente, suivante, fin ; ▶ rejoue toute la construction.</li>
+<li>Clic droit : <span class="ui">Modifier la fonction</span>, <span class="ui">Modifier l'esquisse du profil</span>, <span class="ui">Renommer</span>, <span class="ui">Supprimer l'étape (désactiver)</span> / <span class="ui">Réactiver</span> (l'étape reste dans l'historique, hachurée), placer le marqueur avant ou après, <span class="ui">Supprimer</span>.</li>
+</ul>
+<h2>Paramètres et expressions</h2>
+<div class="capture"><img src="images/f16_parametres.png" alt=""><div class="legende">Tableau des paramètres : paramètres utilisateur en haut, paramètres du modèle (valeurs des fonctions) en dessous.</div></div>
+<ul>
+<li>Dans <b>tout champ de valeur</b> (distance, profondeur, diamètre, angle, nombre d'occurrences, décalage, cote d'esquisse…), tapez un nombre, une <b>expression</b> ou « <code>nom = valeur</code> ». Exemple : <code>ep = 8</code> crée le paramètre <i>ep</i> et l'utilise ; plus loin, <code>ep / 2</code> ou <code>2 * ep + 1 mm</code>.</li>
+<li>Syntaxe : <code>+ − * / ^ %</code>, parenthèses ; unités <code>mm cm m in ft</code> (et <code>"</code> pour les pouces, <code>2 1/8"</code>), <code>deg rad</code> ; fonctions <code>sin cos tan</code> (en degrés), <code>asin acos atan atan2 sqrt abs min max round floor ceil mod pow hypot exp ln log</code> ; conditions <code>if(condition, alors, sinon)</code> avec <code>lt le gt ge eq ne</code> ou <code>&lt; &gt; &lt;= &gt;= == !=</code> ; constante <code>pi</code> ; virgule décimale acceptée (<code>2,5</code>). Un nombre seul est en mm (ou en degrés dans un champ d'angle).</li>
+<li>On peut utiliser la valeur d'une fonction : <code>Extrusion.length</code>, <code>Perçage.diameter</code>…</li>
+<li><span class="ui">Paramètres</span> (onglet Modèle, ou ligne <i>Paramètres</i> du navigateur) : ajouter, renommer (les expressions suivent), modifier l'expression, commenter, supprimer (refusé tant qu'il est utilisé). Les <i>paramètres du modèle</i> listent toutes les valeurs des fonctions, modifiables sur place. Un changement reconstruit tout ce qui en dépend.</li>
+<li>Une expression en erreur est encadrée de rouge, avec le message ; la dernière valeur valide est gardée.</li>
+</ul>
+<h2>Passer aux autres ateliers</h2>
+<p>Changez d'atelier dans la liste en haut à gauche : Part Design affiche les mêmes corps et fonctions (une extrusion « Couper » y est une Cavité, un perçage y garde son panneau de propriétés), Usinage reprend les corps pour le contournage ou la poche, Dessin en fait la mise en plan. Le document <code>.fcl</code> garde les paramètres, les expressions, le marqueur et les étapes désactivées.</p>
+<div class="note"><b>Sur téléphone.</b> L'atelier fonctionne aussi au doigt (un doigt : orbite ; deux doigts : zoom et déplacement ; appui long : menu), mais il est pensé pour la souris et le clavier de Windows.</div>

@@ -8,6 +8,7 @@ import { camPath, holesOf, CAM_DEFAULTS, CAM_KINDS, CAM_SIDES } from './cam.js';
 import { tenonMortise } from './joints.js';
 import { buildThread, METRIC } from './threads.js';
 import { unpackPart, packPart, weldMesh, orientMesh, thickenMesh, splitComponents, concatMeshes } from './meshio.js';
+import { evaluate } from './expr.js';
 
 const DEG = Math.PI / 180;
 
@@ -18,7 +19,7 @@ export const LABELS = {
   'PartDesign::Revolution': 'Révolution', 'PartDesign::Groove': 'Rainure', 'PartDesign::Additive': 'Primitive additive',
   'PartDesign::Subtractive': 'Primitive soustractive', 'PartDesign::Mirrored': 'Symétrie', 'PartDesign::LinearPattern': 'Répétition linéaire',
   'PartDesign::PolarPattern': 'Répétition circulaire', 'Mesh::Import': 'Maillage importé', 'App::Group': 'Groupe', 'Part::Tenon': 'Tenon', 'Part::Mortise': 'Mortaise', 'Part::Thread': 'Filetage',
-  'Draft::Drawing': 'Dessin', 'CAM::Op': 'Opération d\'usinage',
+  'Draft::Drawing': 'Dessin', 'CAM::Op': 'Opération d\'usinage', 'PartDesign::Hole': 'Perçage',
 };
 
 export const BOOL_NAMES = { fuse: 'Union', cut: 'Soustraction', common: 'Intersection', xor: 'Différence symétrique' };
@@ -129,7 +130,8 @@ export const SCHEMAS = {
     { k: 'spindle', label: 'Vitesse de broche', type: 'num', unit: 'tr/min', def: 12000, min: 0 },
   ],
   'PartDesign::Body': [{ k: 'placement', type: 'placement' }],
-  'PartDesign::Pad': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'mode', label: 'Type', type: 'select', options: [['length', 'Dimension'], ['symmetric', 'Symétrique au plan'], ['two', 'Deux dimensions']], def: 'length' }, L('length', 'Longueur', 10), L('length2', 'Longueur 2', 0, 0), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
+  'PartDesign::Pad': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'mode', label: 'Type', type: 'select', options: [['length', 'Dimension'], ['symmetric', 'Symétrique au plan'], ['two', 'Deux dimensions'], ['through', 'À travers tout']], def: 'length' }, L('length', 'Longueur', 10), L('length2', 'Longueur 2', 0, 0), { k: 'reversed', label: 'Inversée', type: 'bool', def: false },
+    { k: 'op', label: 'Opération', type: 'select', options: [['join', 'Ajouter au corps'], ['common', 'Garder l\'intersection']], def: 'join' }],
   'PartDesign::Pocket': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'mode', label: 'Type', type: 'select', options: [['length', 'Dimension'], ['through', 'À travers tout'], ['symmetric', 'Symétrique au plan']], def: 'length' }, L('length', 'Longueur', 5), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
   'PartDesign::Revolution': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'axis', label: 'Axe', type: 'select', options: [['V', 'Axe V de l\'esquisse'], ['H', 'Axe H de l\'esquisse']], def: 'V' }, A('angle', 'Angle', 360), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
   'PartDesign::Groove': [{ k: 'sketch', label: 'Esquisse', type: 'sketch' }, { k: 'axis', label: 'Axe', type: 'select', options: [['V', 'Axe V de l\'esquisse'], ['H', 'Axe H de l\'esquisse']], def: 'V' }, A('angle', 'Angle', 360), { k: 'reversed', label: 'Inversée', type: 'bool', def: false }],
@@ -139,6 +141,36 @@ export const SCHEMAS = {
   'PartDesign::PolarPattern': [{ k: 'feature', label: 'Fonction', type: 'feature' }, { k: 'axis', label: 'Axe', type: 'select', options: [['Z', 'Z'], ['X', 'X'], ['Y', 'Y']], def: 'Z' }, A('angle', 'Angle', 360), { k: 'count', label: 'Occurrences', type: 'int', def: 4, min: 2 }],
 };
 SCHEMAS['PartDesign::Subtractive'] = SCHEMAS['PartDesign::Additive'];
+// Perçage : un trou par point et par centre de cercle de l'esquisse des positions, vers l'intérieur de la matière.
+SCHEMAS['PartDesign::Hole'] = [
+  { k: 'sketch', label: 'Positions (points et centres de cercles d\'une esquisse)', type: 'sketch' },
+  { k: 'tap', label: 'Type', type: 'select', options: [['simple', 'Simple'], ['clearance', 'Passage de vis'], ['tapped', 'Taraudé']], def: 'simple' },
+  { k: 'size', label: 'Vis', type: 'select', options: Object.keys(METRIC).map((k) => [k, k]), def: 'M6' },
+  { k: 'fit', label: 'Ajustement', type: 'select', options: [['close', 'Serré'], ['normal', 'Normal'], ['loose', 'Large']], def: 'normal' },
+  L('diameter', 'Diamètre', 6),
+  { k: 'head', label: 'Forme', type: 'select', options: [['none', 'Droit'], ['counterbore', 'Lamage (vis CHC ISO 4762)'], ['countersink', 'Fraisure (vis FHC ISO 10642)']], def: 'none' },
+  L('cbDiameter', 'Diamètre du lamage', 11), L('cbDepth', 'Profondeur du lamage', 6.5, 0),
+  L('csDiameter', 'Diamètre de la fraisure', 13.4), A('csAngle', 'Angle de la fraisure', 90),
+  { k: 'extent', label: 'Limite', type: 'select', options: [['depth', 'Profondeur'], ['through', 'À travers tout']], def: 'depth' },
+  L('depth', 'Profondeur', 10),
+  { k: 'clearance', label: 'Jeu du taraudage (impression 3D)', type: 'num', unit: 'mm', def: 0.1, min: 0 },
+  { k: 'left', label: 'Pas à gauche', type: 'bool', def: false },
+  { k: 'reversed', label: 'Percer dans l\'autre sens', type: 'bool', def: false },
+];
+// Trous de passage ISO 273 (serré, normal, large) et têtes de vis pour lamages et fraisures.
+export const CLEARANCE = {
+  M2: [2.2, 2.4, 2.6], 'M2.5': [2.7, 2.9, 3.1], M3: [3.2, 3.4, 3.6], M4: [4.3, 4.5, 4.8], M5: [5.3, 5.5, 5.8], M6: [6.4, 6.6, 7],
+  M8: [8.4, 9, 10], M10: [10.5, 11, 12], M12: [13, 13.5, 14.5], M14: [15, 15.5, 16.5], M16: [17, 17.5, 18.5], M20: [21, 22, 24], M24: [25, 26, 28],
+};
+const CBORE = { M2: [4.4, 2.2], 'M2.5': [5.5, 2.7], M3: [6.5, 3.3], M4: [8, 4.4], M5: [10, 5.4], M6: [11, 6.4], M8: [15, 8.6], M10: [18, 10.6], M12: [20, 12.6], M14: [24, 14.6], M16: [26, 16.6], M20: [33, 20.6], M24: [40, 24.8] };
+const CSINK = { M2: 4.4, 'M2.5': 5.5, M3: 6.7, M4: 9, M5: 11.2, M6: 13.4, M8: 17.9, M10: 22.4, M12: 26.9, M14: 30.8, M16: 33.6, M20: 40.3, M24: 48 };
+export function applyHolePreset(o) {
+  const p = o.props;
+  const c = CLEARANCE[p.size];
+  if (p.tap === 'clearance' && c) p.diameter = c[{ close: 0, normal: 1, loose: 2 }[p.fit] ?? 1];
+  if (p.tap === 'tapped' && METRIC[p.size]) p.diameter = METRIC[p.size].d;
+  if (p.tap !== 'simple' && CBORE[p.size]) { p.cbDiameter = CBORE[p.size][0]; p.cbDepth = CBORE[p.size][1]; p.csDiameter = CSINK[p.size]; p.csAngle = 90; }
+}
 SCHEMAS['App::Group'] = [];
 SCHEMAS['Part::Tenon'] = [
   { k: 'piece', label: 'Pièce à tenon', type: 'shape' }, { k: 'other', label: 'Pièce à mortaise', type: 'shape' },
@@ -205,7 +237,7 @@ export function defaultProps(type) {
 }
 
 export const ADDITIVE = new Set(['PartDesign::Pad', 'PartDesign::Revolution', 'PartDesign::Additive']);
-export const SUBTRACTIVE = new Set(['PartDesign::Pocket', 'PartDesign::Groove', 'PartDesign::Subtractive']);
+export const SUBTRACTIVE = new Set(['PartDesign::Pocket', 'PartDesign::Groove', 'PartDesign::Subtractive', 'PartDesign::Hole']);
 export const TRANSFORMED = new Set(['PartDesign::Mirrored', 'PartDesign::LinearPattern', 'PartDesign::PolarPattern']);
 
 // ---------- Document ----------
@@ -224,7 +256,8 @@ export class Doc {
   on(fn) { this.listeners.push(fn); }
   emit(what) { for (const f of this.listeners) f(what); }
 
-  snapshot() { return JSON.stringify(this.data, (k, v) => (k.startsWith('_') ? undefined : v)); }
+  // Les clés « _… » sont transitoires ; une liste de paramètres vide n'est pas écrite (document inchangé).
+  snapshot() { return JSON.stringify(this.data, (k, v) => (k.startsWith('_') || (k === 'params' && Array.isArray(v) && !v.length) ? undefined : v)); }
   checkpoint() {
     this.undoStack.push(this.snapshot());
     if (this.undoStack.length > 60) this.undoStack.shift();
@@ -353,20 +386,115 @@ export class Doc {
   // Objets dont on affiche le solide (non consommés par un autre objet).
   consumed(id) {
     for (const o of this.objects) {
-      if (o.id === id || o.type === 'App::Group') continue;
+      if (o.id === id || o.type === 'App::Group' || this.off?.has(o.id)) continue;
       if (o.type === 'PartDesign::Body' && o.props.features.includes(id)) return true;
       if (this.childrenOf(o).includes(id) && !is2DType(this.get(id)?.type)) return true;
     }
     return false;
   }
 
+  // ---------- Historique (barre chronologique de l'atelier Conception) ----------
+  // Étapes dans l'ordre de création : tout sauf les corps et les groupes (simples conteneurs).
+  historyItems() { return this.objects.filter((o) => o.type !== 'App::Group' && o.type !== 'PartDesign::Body'); }
+  // Étapes désactivées : supprimées (o.suppressed) ou situées après le marqueur de retour arrière.
+  offIds() {
+    const off = new Set();
+    const items = this.historyItems();
+    const rb = this.data.rollback;
+    let after = rb === 0;
+    for (const o of items) {
+      if (after || o.suppressed) off.add(o.id);
+      if (rb != null && o.id === rb) after = true;
+    }
+    if (rb != null && rb !== 0 && !items.some((o) => o.id === rb)) return new Set(items.filter((o) => o.suppressed).map((o) => o.id));
+    return off;
+  }
+  isOff(id) { return !!this.off?.has(id); }
+
+  // ---------- Paramètres et expressions ----------
+  // doc.data.params : [{ name, expr, comment }] ; o.exprs : { chemin de propriété: expression } ;
+  // contraintes d'esquisse : c.expr. Les valeurs sont recalculées avant chaque reconstruction.
+  get params() { if (!Array.isArray(this.data.params)) this.data.params = []; return this.data.params; }
+  objectByName(n) { return this.objects.find((o) => o.name === n); }
+  // « Objet.propriété » (ex. Extrusion1.length, Esquisse.support.offset).
+  refValue(name) {
+    const i = name.indexOf('.');
+    if (i < 0) return undefined;
+    const o = this.objectByName(name.slice(0, i));
+    if (!o) return undefined;
+    const v = getProp(o, name.slice(i + 1));
+    return typeof v === 'number' ? v : undefined;
+  }
+  resolver() {
+    const ps = new Map(this.params.map((p) => [p.name, p]));
+    const vals = new Map();
+    const busy = new Set();
+    const get = (name) => {
+      if (vals.has(name)) return vals.get(name);
+      const p = ps.get(name);
+      if (!p) return this.refValue(name);
+      if (busy.has(name)) throw new Error(`Référence circulaire : ${name}`);
+      busy.add(name);
+      try { const v = evaluate(p.expr, get); vals.set(name, v); return v; } finally { busy.delete(name); }
+    };
+    return get;
+  }
+  evalExpr(expr) { return evaluate(expr, this.resolver()); }
+  applyParams() {
+    const get = this.resolver();
+    this.paramVals = new Map();
+    this.paramErrs = new Map();
+    for (const p of this.params) {
+      try { this.paramVals.set(p.name, get(p.name)); } catch (e) { this.paramErrs.set(p.name, e.message); }
+    }
+    this.exprErrs = new Map();
+    const err = (o, k, m) => { if (!this.exprErrs.has(o.id)) this.exprErrs.set(o.id, {}); this.exprErrs.get(o.id)[k] = m; };
+    for (const o of this.objects) {
+      if (o.exprs) {
+        for (const [k, ex] of Object.entries(o.exprs)) {
+          try {
+            let v = evaluate(ex, get);
+            const f = (SCHEMAS[o.type] || []).find((x) => x.k === k);
+            if (f?.type === 'int') v = Math.round(v);
+            if (f && f.min !== undefined && v < f.min) { err(o, k, `Valeur ${+v.toFixed(4)} inférieure au minimum ${f.min}`); v = f.min; }
+            setProp(o, k, v);
+          } catch (e) { err(o, k, e.message); }
+        }
+      }
+      if (o.type === 'Sketcher::Sketch') {
+        for (const c of o.props.constraints || []) {
+          if (!c.expr) continue;
+          try {
+            const v = evaluate(c.expr, get);
+            const signed = ['distanceX', 'distanceY', 'angle'].includes(c.type);
+            if (!signed && v <= 0) throw new Error('La cote doit être positive');
+            c.value = signed && c.value < 0 ? -Math.abs(v) : signed ? v : v;
+          } catch (e) { err(o, 'c' + c.id, e.message); }
+        }
+      }
+    }
+  }
+  // Objets dont une expression utilise ce nom (paramètre ou Objet.propriété).
+  usersOf(name, refs) {
+    const out = [];
+    for (const p of this.params) if (p.name !== name && refs(p.expr).includes(name)) out.push(`paramètre ${p.name}`);
+    for (const o of this.objects) {
+      if (o.exprs && Object.values(o.exprs).some((ex) => refs(ex).includes(name))) out.push(o.name);
+      else if (o.type === 'Sketcher::Sketch' && (o.props.constraints || []).some((c) => c.expr && refs(c.expr).includes(name))) out.push(o.name);
+    }
+    return out;
+  }
+
   // ---------- Recalcul ----------
   recompute() {
     const old = G.beginRecompute();
     this.cache = new Map();
+    try { this.applyParams(); } catch (e) { /* expressions illisibles : valeurs conservées */ }
+    this.off = this.offIds();
     const order = this.topoOrder();
     for (const o of order) {
       const entry = { shape: null, error: null };
+      if (this.off.has(o.id)) { entry.off = true; entry.inactive = true; this.cache.set(o.id, entry); continue; }
       try { this.build(o, entry); } catch (e) { entry.error = e.message || String(e); entry.shape = null; }
       this.cache.set(o.id, entry);
     }
@@ -407,7 +535,8 @@ export class Doc {
   // Booléen entre solides, surfaces ouvertes (épaissies pour le calcul) ou esquisses 2D coplanaires.
   buildBoolean(o, entry) {
     const p = o.props;
-    const tools = boolTools(p).filter((t) => t !== p.base);
+    const tools = boolTools(p).filter((t) => t !== p.base && !this.off?.has(t));
+    if (p.base != null && this.off?.has(p.base)) throw new Error('La base est désactivée dans l\'historique');
     if (p.base == null || !tools.length) throw new Error('Choisir la base et au moins un outil');
     const ids = [p.base, ...tools];
     const is2D = (id) => { const x = this.get(id); return is2DType(x?.type) || (x?.type === 'Part::Boolean' && this.cache.get(id)?.profile); };
@@ -687,6 +816,47 @@ export class Doc {
     return G.transform(mk(), placementMatrix(p.placement).elements);
   }
 
+  // Positions d'un perçage : points isolés et centres des cercles de l'esquisse (repère de l'esquisse).
+  holeCenters(sketchId) {
+    const s = this.get(sketchId);
+    if (!s || s.type !== 'Sketcher::Sketch') throw new Error('Choisir l\'esquisse des positions (points ou cercles)');
+    const pm = new Map(s.props.points.map((q) => [q.id, q]));
+    const out = [];
+    for (const g of s.props.geo) {
+      const q = g.type === 'point' ? pm.get(g.p) : g.type === 'circle' ? pm.get(g.c) : null;
+      if (q && !out.some((o) => Math.hypot(o[0] - q.x, o[1] - q.y) < 1e-6)) out.push([q.x, q.y]);
+    }
+    if (!out.length) throw new Error(`${s.name} : aucun point ni cercle où percer`);
+    return { centers: out, matrix: sketchMatrix(s.props.support) };
+  }
+
+  holeTool(p, diag) {
+    const { centers, matrix } = this.holeCenters(p.sketch);
+    const d = p.tap === 'tapped' ? (METRIC[p.size]?.d || p.diameter) : p.diameter;
+    if (!(d > 0)) throw new Error('Diamètre invalide');
+    const depth = p.extent === 'through' ? diag : p.depth;
+    if (!(depth > 0)) throw new Error('Profondeur invalide');
+    const T = (m, x, y, z) => G.transform(m, new Matrix4().makeTranslation(x, y, z).elements);
+    const flip = new Matrix4().makeRotationX(Math.PI).elements;
+    const parts = [];
+    let base;
+    if (p.tap === 'tapped') {
+      const th = METRIC[p.size] || { d, p: 1 };
+      base = G.transform(buildThread({ kind: 'tap', d: th.d, P: th.p, L: depth, clearance: p.clearance || 0, left: !!p.left }).shape, flip);
+    } else base = T(G.cylinder(d / 2, depth + 0.5), 0, 0, -depth);
+    parts.push(base);
+    if (p.head === 'counterbore' && p.cbDiameter > d && p.cbDepth > 0) parts.push(T(G.cylinder(p.cbDiameter / 2, p.cbDepth + 0.5), 0, 0, -p.cbDepth));
+    if (p.head === 'countersink' && p.csDiameter > d) {
+      const a = Math.min(170, Math.max(10, p.csAngle || 90)) * DEG / 2;
+      const h = (p.csDiameter - d) / 2 / Math.tan(a);
+      parts.push(T(G.cone(d / 2, p.csDiameter / 2, h), 0, 0, -h), G.cylinder(p.csDiameter / 2, 0.5));
+    }
+    const one = parts.length > 1 ? G.unionAll(parts) : parts[0];
+    let tool = G.unionAll(centers.map(([x, y]) => T(one, x, y, 0)));
+    if (p.reversed) tool = G.transform(tool, flip);
+    return G.transform(tool, matrix.elements);
+  }
+
   buildBody(body, entry) {
     let cur = null;
     const tip = body.props.tip;
@@ -696,17 +866,25 @@ export class Doc {
       return Math.hypot(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) * 2 + Math.hypot(...b.max) + Math.hypot(...b.min) + 10;
     };
     let reachedTip = tip == null;
+    let active = 0;
     for (const fid of body.props.features) {
       const f = this.get(fid);
       if (!f || f.type === 'Sketcher::Sketch') continue;
       const fe = { shape: null, error: null };
       this.cache.set(fid, fe);
       if (reachedTip) { fe.error = null; fe.inactive = true; continue; }
+      if (this.off?.has(fid)) { fe.inactive = true; fe.off = true; if (fid === tip) reachedTip = true; continue; }
+      active++;
       const p = f.props;
       try {
         let tool, additive;
         switch (f.type) {
-          case 'PartDesign::Pad': tool = this.extrudeTool(p.sketch, p.length, p.mode, p.reversed, p.length2); additive = true; break;
+          case 'PartDesign::Pad':
+            tool = p.mode === 'through' ? this.extrudeTool(p.sketch, bbDiag(), 'symmetric', false) : this.extrudeTool(p.sketch, p.length, p.mode, p.reversed, p.length2);
+            additive = p.op !== 'common';
+            if (p.op === 'common') fe.common = true;
+            break;
+          case 'PartDesign::Hole': tool = this.holeTool(p, bbDiag()); additive = false; break;
           case 'PartDesign::Pocket': {
             const len = p.mode === 'through' ? bbDiag() : p.length;
             tool = this.extrudeTool(p.sketch, len, p.mode === 'symmetric' ? 'symmetric' : 'length', !p.reversed);
@@ -742,7 +920,10 @@ export class Doc {
           default: throw new Error('Fonction inconnue');
         }
         fe.tool = tool; fe.additive = additive;
-        if (additive) cur = cur ? G.union(cur, tool) : tool;
+        if (fe.common) {
+          if (!cur) throw new Error('Aucun solide à intersecter : commencer par une fonction additive');
+          cur = G.intersection(cur, tool);
+        } else if (additive) cur = cur ? G.union(cur, tool) : tool;
         else {
           if (!cur) throw new Error('Aucun solide à enlever : commencer par une fonction additive');
           cur = G.difference(cur, tool);
@@ -755,7 +936,8 @@ export class Doc {
       if (fid === tip) reachedTip = true;
     }
     entry.shape = cur;
-    if (!cur && body.props.features.some((f) => this.get(f) && this.get(f).type !== 'Sketcher::Sketch')) entry.error = 'Corps sans solide';
+    if (!cur && active) entry.error = 'Corps sans solide';
+    if (!cur && !active) entry.empty = true;
   }
 
   // Découpe un objet affiché en pièces séparées (composantes connexes). Renvoie les nouveaux objets.
@@ -803,7 +985,7 @@ export class Doc {
   displayShapes() {
     const out = [];
     for (const o of this.objects) {
-      if (!o.visible || o.type === 'Sketcher::Sketch') continue;
+      if (!o.visible || o.type === 'Sketcher::Sketch' || this.off?.has(o.id)) continue;
       if (this.consumed(o.id)) continue;
       const e = this.cache.get(o.id);
       if (e && (e.shape || e.mesh)) out.push({ id: o.id, shape: e.shape, mesh: e.mesh, name: o.name });

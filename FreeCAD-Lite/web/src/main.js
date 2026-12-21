@@ -6,7 +6,7 @@ import { parseMeshFile, writeOBJ, writeGLB, packPart, splitComponents } from './
 import { Matrix4, Quaternion, Euler, Vector2, ShapeUtils } from 'three';
 import {
   Doc, LABELS, matrixToPlacement, placementMatrix, boolTools, applyThreadSize, SCHEMAS, PRIM_DIMS, ADDITIVE, SUBTRACTIVE, BOOL_NAMES, sketchMatrix, faceSupport,
-  newSketchData, getProp, setProp,
+  newSketchData, getProp, setProp, applyHolePreset,
 } from './model.js';
 import { Viewer3D } from './viewer3d.js';
 import { SketchEditor, fmt } from './sketcher.js';
@@ -22,8 +22,10 @@ import { toGcode, CAM_KINDS, CAM_DEFAULTS } from './cam.js';
 import { cncConfig, saveCncConfig, polylinesToSVG, latheProfile, cncInfo, cncSend, baseUrl, CNC_DEFAULTS as CNC_LINK_DEFAULTS } from './cnclink.js';
 import * as CNC from './cncstudio.js';
 import { projetFromOps } from './cncprojet.js';
+import { createSolidUI } from './solidui.js';
+import { plainNumber, parseAssign, validName } from './expr.js';
 
-const VERSION = '1.11.0';
+const VERSION = '1.12.0';
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -52,7 +54,7 @@ function applySettings() {
   if (editor) { editor.hand = settings.hand; editor.boxSel = settings.boxSel; }
 }
 const state = { wb: 'partdesign', sel: null, sels: [], anchor: null, multi: false, gizmo: null, filter: '', history: [], face: null, editing: null, tab: 'tree', panelOpen: true };
-let viewer, editor, draft;
+let viewer, editor, draft, solid;
 
 // ---------- Messages ----------
 let toastTimer;
@@ -89,17 +91,40 @@ function openDialog({ title, body, buttons, onClose, wide }) {
 }
 function closeDialog() { dialogClose?.(); }
 
+// Saisie d'une valeur. Dans l'atelier Conception : expressions et paramètres (« largeur * 2 », « ep = 8 ») ;
+// l'expression retenue est lue ensuite par takeExpr().
+let lastExpr = null;
+function evalField(txt) {
+  const asg = parseAssign(txt);
+  let ex = txt.trim();
+  if (asg) {
+    if (!validName(asg.name)) throw new Error(`Nom de paramètre invalide : « ${asg.name} »`);
+    const p = doc.params.find((x) => x.name === asg.name);
+    if (p) p.expr = asg.expr; else doc.params.push({ name: asg.name, expr: asg.expr, comment: '' });
+    ex = asg.name;
+  }
+  const n = plainNumber(ex);
+  return n != null ? { v: n, expr: null } : { v: doc.evalExpr(ex), expr: ex };
+}
 function askNumber(title, value, unit) {
+  const exprs = state.wb === 'conception';
+  lastExpr = null;
   return new Promise((resolve) => {
-    const inp = el('input', { type: 'number', step: 'any', inputmode: 'decimal', value: String(value) });
+    const inp = el('input', exprs ? { type: 'text', class: 'expr', spellcheck: 'false', value: String(value).replace('.', ',') } : { type: 'number', step: 'any', inputmode: 'decimal', value: String(value) });
+    const err = el('small', { class: 'exprval' });
     let done = false;
-    const finish = (v) => { if (done) return; done = true; closeDialog(); resolve(v); };
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(parseFloat(inp.value)); });
+    const read = () => {
+      if (!exprs) return parseFloat(String(inp.value).replace(',', '.'));
+      try { const r = evalField(inp.value); lastExpr = r.expr; return r.v; } catch (e) { err.textContent = e.message; err.classList.add('bad'); return undefined; }
+    };
+    const finish = (v) => { if (done || v === undefined) return; done = true; closeDialog(); resolve(v); };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(read()); });
     openDialog({
-      title, body: el('label', { class: 'field' }, el('span', {}, unit === '°' ? 'Valeur (°)' : 'Valeur (mm)'), inp),
-      buttons: [{ label: 'Annuler', action: () => finish(null) }, { label: 'OK', primary: true, action: () => finish(parseFloat(inp.value.replace(',', '.'))) }],
+      title, body: el('label', { class: 'field' }, el('span', {}, (unit === '°' ? 'Valeur (°)' : 'Valeur (mm)') + (exprs ? ' — expression ou paramètre accepté' : '')), inp, exprs ? err : null),
+      buttons: [{ label: 'Annuler', action: () => finish(null) }, { label: 'OK', primary: true, action: () => finish(read()) }],
       onClose: () => { if (!done) { done = true; resolve(null); } },
     });
+    if (exprs) setTimeout(() => { inp.focus(); inp.select(); }, 60);
   });
 }
 
@@ -364,6 +389,7 @@ function select(id, { fromView = false, toggle = false } = {}) {
   renderProps();
   updateStatus();
   updateGizmo();
+  if (solid?.active()) solid.renderTimeline();
 }
 
 // ---------- Poignée de manipulation ----------
@@ -442,6 +468,7 @@ function selectMany(ids, { add = false, quiet = false } = {}) {
   else if (o && doc.bodyOf(o.id)) doc.data.activeBody = doc.bodyOf(o.id).id;
   viewer?.setSelection(viewIds());
   renderTree(); renderProps(); updateStatus(); updateGizmo();
+  if (solid?.active()) solid.renderTimeline();
   if (!quiet) toast(state.sels.length ? `${state.sels.length} objet${state.sels.length > 1 ? 's' : ''} sélectionné${state.sels.length > 1 ? 's' : ''}` : 'Aucun objet dans le cadre');
 }
 
@@ -515,6 +542,7 @@ function refresh(fit = false) {
   renderTree();
   renderProps();
   updateStatus();
+  if (solid?.active()) solid.renderTimeline();
   if (state.markSaved) { state.markSaved = false; savedHash = docHash(); }
   updateUndo();
   autosave();
@@ -577,9 +605,10 @@ function updateViewer(fit) {
       shapes.push({ id: s.id, sig: sig + '|' + color, open: !!s.mesh, color, mesh: s.mesh, getMesh: () => meshOf(s.shape) });
     } catch (e) { console.warn(e); }
   }
-  const sketches = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && o.visible).map((o) => ({ id: o.id, ...sketchSegments(o) }));
+  const sketches = doc.objects.filter((o) => o.type === 'Sketcher::Sketch' && o.visible && !doc.isOff(o.id)).map((o) => ({ id: o.id, ...sketchSegments(o) }));
   for (const o of doc.objects) {
     const e = doc.cache.get(o.id);
+    if (doc.isOff(o.id)) continue;
     if (o.type === 'Part::Boolean' && e?.profile && o.visible && !doc.consumed(o.id)) sketches.push({ id: o.id, ...profileDisplay(e.profile) });
     if (o.type === 'Draft::Drawing' && o.visible) sketches.push({ id: o.id, ...drawingSegments(o) });
   }
@@ -609,12 +638,14 @@ const TYPE_ICON = {
   'Part::Tenon': 'tenon', 'Part::Mortise': 'mortise', 'Part::Thread': 'thread',
   'Draft::Drawing': 'drawing', 'CAM::Op': 'cam',
   'PartDesign::Mirrored': 'mirrored', 'PartDesign::LinearPattern': 'linpat', 'PartDesign::PolarPattern': 'polpat', 'Mesh::Import': 'meshimp',
+  'PartDesign::Hole': 'hole',
 };
 const CAM_ICON = { contour: 'contour', pocket: 'pocket2', drill: 'drill', face: 'facing' };
 const typeIcon = (o) => (o.type === 'App::Group' ? 'folder' : o.type === 'CAM::Op' ? CAM_ICON[o.props.kind] || 'cam' : o.type === 'Part::Boolean' ? ({ fuse: 'union', cut: 'cut', common: 'common', xor: 'xor' }[o.props.op]) : TYPE_ICON[o.type]);
 
 function renderTree() {
   const host = $('#tree');
+  if (solid?.active()) { solid.renderNavigator(host); return; }
   host.innerHTML = '';
   host.append(el('div', { class: 'tree-doc' }, el('span', { class: 'ico', html: icon('folder') }), doc.data.name || 'Sans nom'));
   // Recherche par nom quand le document est grand.
@@ -731,6 +762,7 @@ function buildForm(o, onChange) {
   const fields = SCHEMAS[o.type] || [];
   const apply = (k, v) => {
     setProp(o, k, v);
+    if (o.type === 'PartDesign::Hole' && ['tap', 'size', 'fit', 'head'].includes(k)) applyHolePreset(o);
     if (o.type === 'Part::Thread') {
       if (k === 'size') applyThreadSize(o);
       const names = { screw: 'Vis', rod: 'Tige_filetée', nut: 'Écrou', tap: 'Taraudage' };
@@ -765,8 +797,22 @@ function buildForm(o, onChange) {
       if (f.k === 'stepDown' && k === 'drill') continue;
     }
     if (o.type === 'PartDesign::Pocket' && f.k === 'length' && o.props.mode === 'through') continue;
+    if (o.type === 'PartDesign::Pad' && (f.k === 'length' || f.k === 'length2') && o.props.mode === 'through') continue;
+    if (o.type === 'PartDesign::Hole') {
+      const p = o.props;
+      if ((f.k === 'size') && p.tap === 'simple') continue;
+      if (f.k === 'fit' && p.tap !== 'clearance') continue;
+      if (f.k === 'diameter' && p.tap !== 'simple') continue;
+      if ((f.k === 'cbDiameter' || f.k === 'cbDepth') && p.head !== 'counterbore') continue;
+      if ((f.k === 'csDiameter' || f.k === 'csAngle') && p.head !== 'countersink') continue;
+      if (f.k === 'depth' && p.extent === 'through') continue;
+      if ((f.k === 'clearance' || f.k === 'left') && p.tap !== 'tapped') continue;
+    }
     const val = getProp(o, f.k);
-    if (f.type === 'num' || f.type === 'int') {
+    if ((f.type === 'num' || f.type === 'int') && solid?.active()) {
+      // Atelier Conception : expressions et paramètres dans tous les champs de valeur.
+      form.append(el('label', { class: 'field' }, el('span', {}, label), solid.exprInput(o, f.k, { unit: f.unit ?? '', min: f.min, int: f.type === 'int', onChange: () => apply(f.k, getProp(o, f.k)) })));
+    } else if (f.type === 'num' || f.type === 'int') {
       const inp = el('input', { type: 'number', step: f.type === 'int' ? '1' : 'any', inputmode: 'decimal', value: val ?? '' });
       inp.addEventListener('change', () => {
         let v = parseFloat(String(inp.value).replace(',', '.'));
@@ -881,7 +927,7 @@ function renderProps() {
   host.append(buildForm(o, (k) => {
     if (first) { /* point de reprise pour annuler */ }
     first = false;
-    if (['shape', 'mode', 'support.mode', 'kind', 'size', 'diameter', 'pitch', 'through', 'tabs'].includes(k)) renderProps();
+    if (['shape', 'mode', 'support.mode', 'kind', 'size', 'diameter', 'pitch', 'through', 'tabs', 'tap', 'head', 'extent', 'fit'].includes(k)) renderProps();
     refresh();
   }));
   // Le point de reprise est pris au premier focus d'un champ.
@@ -1007,11 +1053,12 @@ function insertInBody(body, o) {
 
 // Ouvre le panneau de tâche d'un objet avec aperçu en direct.
 function taskDialog(o, { isNew = false } = {}) {
+  if (solid?.active()) { solid.genericPanel(o, { isNew }); return; }
   const snapshot = isNew ? null : doc.snapshot();
   if (!isNew) doc.checkpoint();
   let accepted = false;
   const body = el('div');
-  const rebuild = () => { body.innerHTML = ''; body.append(buildForm(o, (k) => { if (['shape', 'mode', 'kind', 'size', 'diameter', 'pitch', 'through'].includes(k)) rebuild(); live(); })); body.append(errLine); };
+  const rebuild = () => { body.innerHTML = ''; body.append(buildForm(o, (k) => { if (['shape', 'mode', 'kind', 'size', 'diameter', 'pitch', 'through', 'tap', 'head', 'extent', 'fit'].includes(k)) rebuild(); live(); })); body.append(errLine); };
   const errLine = el('div', { class: 'error', hidden: true });
   let liveTimer;
   const live = () => {
@@ -1059,6 +1106,7 @@ function create(type, props = {}, { body = null, dialog = true, name } = {}) {
 function editObject(id) {
   const o = doc.get(id);
   if (!o) return;
+  if (solid?.active()) { solid.edit(id); return; }
   if (o.type === 'Sketcher::Sketch') { openSketch(id); return; }
   if (o.type === 'Draft::Drawing') { openDrawing(id); return; }
   if (!SCHEMAS[o.type]?.length) return;
@@ -1330,6 +1378,7 @@ function thicknessDialog() {
 
 // Choix du plan d'une nouvelle esquisse.
 function newSketch() {
+  if (solid?.active()) { solid.run('sketch'); return; }
   const inPD = state.wb !== 'part';
   const body = inPD ? activeBody(state.wb === 'partdesign') : null;
   const face = state.face && state.face.normal && state.face.isFace ? state.face : null;
@@ -1406,6 +1455,7 @@ function openSketch(id) {
   $('#viewBtns').hidden = true;
   $('#sketchCanvas').hidden = false;
   editor.open(sketchUnderlay(o));
+  if (solid?.active()) solid.onSketchOpen(id);
   buildToolbar();
   renderTree();
   renderProps();
@@ -1421,6 +1471,7 @@ function leaveSketch(doRefresh = true) {
   $('#view3d').hidden = false;
   $('#viewBtns').hidden = false;
   toast('');
+  solid?.onSketchLeave();
   buildToolbar();
   if (doRefresh) refresh();
   viewer.resize();
@@ -1432,6 +1483,7 @@ function updateSketchStatus() {
   const r = editor.info || {};
   const s = r.ok === false ? '<span class="bad">Conflit de contraintes</span>' : r.dof === 0 ? '<span class="good">Entièrement contrainte</span>' : `${r.dof} degré(s) de liberté`;
   setStatus(`<b>${esc(o?.name)}</b> · ${s} · outil : ${TOOL_NAMES[editor.tool] || ''}${editor.construction ? ' · <span class="constr">construction</span>' : ''}`);
+  solid?.updatePalette();
 }
 const TOOL_NAMES = { select: 'sélection', line: 'ligne', rect: 'rectangle', circle: 'cercle', arc: 'arc', point: 'point' };
 
@@ -1527,7 +1579,8 @@ function toolbarItems() {
     [{ ic: 'pad', label: 'Protrusion', action: () => pdSketchFeature('PartDesign::Pad') }, { ic: 'pdrevolution', label: 'Révolution', action: () => pdSketchFeature('PartDesign::Revolution') },
       { ic: 'addprim', label: 'Primitive +', action: body((b) => create('PartDesign::Additive', {}, { body: b || activeBody() })) }],
     [{ ic: 'pocket', label: 'Cavité', action: () => pdSketchFeature('PartDesign::Pocket') }, { ic: 'groove', label: 'Rainure', action: () => pdSketchFeature('PartDesign::Groove') },
-      { ic: 'subprim', label: 'Primitive −', action: body((b) => { if (!b || !doc.cache.get(b.id)?.shape) { toast('Le corps n\'a pas encore de solide.', true); return; } create('PartDesign::Subtractive', { shape: 'cylinder', a: 3, b: 30, c: 0 }, { body: b }); }) }],
+      { ic: 'subprim', label: 'Primitive −', action: body((b) => { if (!b || !doc.cache.get(b.id)?.shape) { toast('Le corps n\'a pas encore de solide.', true); return; } create('PartDesign::Subtractive', { shape: 'cylinder', a: 3, b: 30, c: 0 }, { body: b }); }) },
+      { ic: 'hole', label: 'Perçage', action: () => pdSketchFeature('PartDesign::Hole') }],
     [{ ic: 'mirrored', label: 'Symétrie', action: () => pdTransformed('PartDesign::Mirrored') }, { ic: 'linpat', label: 'Rép. linéaire', action: () => pdTransformed('PartDesign::LinearPattern') },
       { ic: 'polpat', label: 'Rép. circulaire', action: () => pdTransformed('PartDesign::PolarPattern') }],
   ];
@@ -1537,6 +1590,13 @@ function buildToolbar() {
   const bar = $('#toolbar');
   const scroll = bar.scrollLeft;
   bar.innerHTML = '';
+  if (solid?.active()) {
+    solid.ribbon(bar);
+    $('#wb').value = state.wb;
+    $('#wb').disabled = !!state.editing;
+    return;
+  }
+  bar.classList.remove('ribbon');
   toolbarItems().filter(Boolean).forEach((group, gi) => {
     if (gi) bar.append(el('span', { class: 'sep' }));
     for (const it of group) {
@@ -1570,7 +1630,7 @@ function openMenu() {
       ['Créer un raccourci sur le Bureau', async () => { const r = await D.shortcut(); toast(r.ok ? 'Raccourci créé sur le Bureau.' : (r.msg || 'Création du raccourci impossible.'), !r.ok); }],
       ['Ouvrir le dossier des données', () => D.openDataDir()],
     ] : []),
-    ['À propos', async () => openDialog({ title: 'FreeCAD Lite ' + VERSION, body: el('div', {}, el('p', {}, `Version allégée inspirée de FreeCAD pour ${D ? 'Windows' : 'Android et navigateur'} : ateliers Part, Part Design, Sketcher, Dessin (Draft) et Usinage (CAM).`), D ? el('p', { class: 'hint' }, await D.info().then((i) => `Application ${i.version} · moteur Electron ${i.electron} · données : ${i.dataDir}`)) : null, el('p', {}, 'Moteur géométrique : Manifold (maillages exacts et robustes). Affichage : Three.js. Tout le calcul est fait sur l\'appareil.'), el('p', { class: 'hint' }, 'Projet indépendant, non affilié à l\'équipe FreeCAD.')), buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] })],
+    ['À propos', async () => openDialog({ title: 'FreeCAD Lite ' + VERSION, body: el('div', {}, el('p', {}, `Version allégée inspirée de FreeCAD pour ${D ? 'Windows' : 'Android et navigateur'} : ateliers Part, Part Design, Sketcher, Dessin (Draft), Usinage (CAM) et Conception (interface inspirée de SolidCraft).`), D ? el('p', { class: 'hint' }, await D.info().then((i) => `Application ${i.version} · moteur Electron ${i.electron} · données : ${i.dataDir}`)) : null, el('p', {}, 'Moteur géométrique : Manifold (maillages exacts et robustes). Affichage : Three.js. Tout le calcul est fait sur l\'appareil.'), el('p', { class: 'hint' }, 'Projet indépendant, non affilié à l\'équipe FreeCAD ni au projet SolidCraft.')), buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] })],
   ];
   const m = $('#menu');
   const list = $('#menuList');
@@ -1623,15 +1683,20 @@ function showHelp() {
   <p><b>Dessin (Draft)</b> : dessin industriel 2D à la manière d'AutoCAD. Tapez les commandes dans la ligne du bas (L ligne, PL polyligne, REC rectangle, C cercle, A arc, POL polygone, T texte, H hachures, DLI/DAL/DRA/DDI cotes, M déplacer, CO copier, RO rotation, SC échelle, MI miroir, O décaler, TR ajuster, EX prolonger, F raccord, CHA chanfrein, AR réseau, X décomposer, J joindre, E effacer, AIDE) ou utilisez les boutons. Coordonnées : <i>x,y</i>, <i>@dx,dy</i>, <i>@distance&lt;angle</i>, ou une distance seule dans la direction du curseur. Accrochages (F3) : extrémité, milieu, centre, quadrant, intersection, perpendiculaire ; Ortho (F8), grille (F7). Calques avec couleur, type de ligne (continu, caché, axe) et épaisseur ; cadre et cartouche A4 à A1 ; import et export DXF, export SVG. <i>Mise en plan</i> : vues de face, dessus, côtés et isométrique d'un solide, en projection européenne, avec arêtes cachées et axes. Les contours fermés d'un dessin s'extrudent ou se tournent comme une esquisse.</p>
   <p><b>Usinage (CAM)</b> : sélectionnez une esquisse, un dessin, une forme 2D ou un solide, puis Contournage (extérieur, intérieur ou sur le trait, pattes de maintien), Poche (avec îlots), Perçage (centres des cercles, débourrage) ou Surfaçage. Réglez la fraise, les profondeurs, l'avance et la broche. <i>Simuler</i> fait suivre le parcours à la fraise ; <i>G-code</i> crée le programme (.nc, G21/G90, M3/M5, pause M0 au changement d'outil). Vérifiez toujours un programme à vide avant d'usiner.</p>
   <p><b>CNC Studio (Windows)</b> : dans l'atelier Usinage, <i>Machine</i> lit les machines, profils et outils de CNC Studio dans son dossier de données (trouvé automatiquement à côté de FreeCAD Lite, sinon Configuration → CNC Studio). La simulation tient compte de la course (boîte verte, rouge si le programme dépasse), des vitesses et accélérations des axes et des limites de broche ; chaque opération peut prendre un outil de la bibliothèque. Dans la fenêtre <i>Envoyer vers CNC Studio</i>, l'adresse est lue dans les réglages de CNC Studio et le bouton « Lancer CNC Studio » le démarre s'il est fermé.</p>
+  <p><b>Conception</b> (atelier à la manière de SolidCraft, même document que les autres ateliers) : interface sombre avec ruban à onglets (Modèle, Insérer, Inspecter, Fabriquer, Vue), navigateur à gauche, <i>historique</i> en bas et panneau de fonction à droite avec aperçu en direct. <i>Nouvelle esquisse</i> : cliquez un plan de l'origine ou une face plane ; L ligne, R rectangle, C cercle, D cote, X construction, puis <i>Terminer l'esquisse</i>. <b>E</b> Extrusion (Joindre, Couper, Intersection, Nouveau corps ; un côté, symétrique, deux côtés, à travers tout), Révolution, <b>H</b> Perçage sur la face cliquée (simple, passage de vis ISO, taraudé avec vrai filet, lamage, fraisure), répétitions, symétrie, Combiner, Plan décalé. <b>Paramètres</b> : tapez « nom = valeur » dans n'importe quel champ (ou une cote d'esquisse), puis des expressions (« largeur / 2 + 3 mm », « Extrusion.length »). Historique : glissez le marqueur pour revenir en arrière, double-clic pour modifier une étape, clic droit pour la désactiver. <b>S</b> : recherche de commandes. Souris : <b>bouton droit glissé = orbite</b>, bouton du milieu = déplacer, molette = zoom vers le curseur, bouton gauche = sélection (glissé : cadre), <b>appui long</b> = sélectionner ce qui est caché dessous, clic droit = menu. Clavier : Ctrl+1…7 vues, Ctrl+8 vue normale, Origine = accueil, F6 = ajuster, flèches = tourner de 15°, I mesurer, A apparence, V afficher/masquer, F2 renommer, Échap annuler.</p>
   <p class="hint">Limites de cette version légère : pas de congés ni de chanfreins, pas d'import STEP/FCStd, solides maillés (pas de B-rep).</p>`;
   openDialog({ title: 'Aide', body: b, wide: true, buttons: [{ label: 'Fermer', primary: true, action: closeDialog }] });
 }
 
 function setWorkbench(wb) {
+  const was = state.wb;
+  if (was === 'conception' && wb !== 'conception') { state.wb = wb; solid?.leave(); }
   state.wb = wb;
+  if (wb === 'conception' && was !== 'conception' && solid) solid.enter();
   if (viewer) viewer.boxPaths = wb === 'cam';   // le cadre de sélection prend aussi les parcours d'usinage
   try { localStorage.setItem('fclite.wb', wb); } catch (e) { /* */ }
   buildToolbar();
+  if (was !== wb && (was === 'conception' || wb === 'conception') && viewer) { renderTree(); updateViewer(false); }
 }
 
 // ---------- Retour Android ----------
@@ -2255,13 +2320,14 @@ function contextMenuFor(id, x, y) {
   const ids = state.sels.length ? state.sels : [];
   const o = ids.length === 1 ? doc.get(ids[0]) : null;
   const multi = ids.length > 1;
+  const extra = solid?.active() ? solid.contextGroups(ids, state.face, x, y) : [];
   const viewItems = [
     { ic: 'iso', label: 'Vue isométrique', action: () => viewer.setView('iso') }, { ic: 'front', label: 'Vue de face', action: () => viewer.setView('front') },
     { ic: 'top', label: 'Vue de dessus', action: () => viewer.setView('top') }, { ic: 'fit', label: 'Tout afficher', action: () => viewer.fit() },
   ];
   if (!ids.length) {
     const hidden = doc.objects.filter((x2) => !x2.visible && x2.type !== 'Sketcher::Sketch');
-    showContextMenu(x, y, doc.data.name, [viewItems,
+    showContextMenu(x, y, doc.data.name, [...extra, viewItems,
       [{ ic: 'undo', label: 'Annuler', key: 'Ctrl+Z', disabled: !doc.undoStack.length, action: () => $('#btnUndo').click() }, { ic: 'redo', label: 'Rétablir', key: 'Ctrl+Y', disabled: !doc.redoStack.length, action: () => $('#btnRedo').click() }],
       [{ ic: 'box', label: 'Nouveau cube', action: () => create('Part::Box', primitiveAtFace('Part::Box')) }, { ic: 'cylinder', label: 'Nouveau cylindre', action: () => create('Part::Cylinder', primitiveAtFace('Part::Cylinder')) }, { ic: 'newsketch', label: 'Nouvelle esquisse', action: newSketch }, { ic: 'meshimp', label: 'Importer un maillage…', action: importMesh }],
       hidden.length ? [{ ic: 'eye', label: `Tout réafficher (${hidden.length})`, action: () => { doc.checkpoint(); hidden.forEach((h) => { h.visible = true; }); refresh(); } }] : null,
@@ -2278,6 +2344,7 @@ function contextMenuFor(id, x, y) {
   ] : [];
   const vis = ids.every((i) => doc.get(i)?.visible);
   showContextMenu(x, y, o ? o.name : `${ids.length} objets sélectionnés`, [
+    ...extra,
     edit,
     [{ ic: vis ? 'eyeoff' : 'eye', label: vis ? 'Masquer' : 'Afficher', action: () => { doc.checkpoint(); ids.forEach((i) => { const t = doc.get(i); if (t) t.visible = !vis; }); refresh(); } },
       { ic: 'duplicate', label: 'Dupliquer', action: duplicateSelected }, { ic: 'decompose', label: 'Décomposer', disabled: !solids.length && !ids.some((i) => doc.cache.get(i)?.mesh), action: decomposeSelected }],
@@ -2378,6 +2445,7 @@ async function boot() {
   }
   try { viewer = new Viewer3D($('#view3d'), {
     onPick: (hit, { add = false } = {}) => {
+      if (solid?.onPick(hit)) return;
       if (!hit) { if (!state.multi && !add) state.face = null; select(null, { fromView: true, toggle: add }); return; }
       state.face = hit;
       select(hit.id, { fromView: true, toggle: add });
@@ -2398,6 +2466,7 @@ async function boot() {
     changed: () => { autosave(); renderTree(); renderProps(); updateSketchStatus(); },
     message: (t, err) => toast(t, err),
     askNumber,
+    takeExpr: () => { const e = lastExpr; lastExpr = null; return e; },
     status: () => { updateSketchStatus(); },
     selectionChanged: () => renderProps(),
     contextMenu: (x, y) => sketchContextMenu(x, y),
@@ -2413,6 +2482,14 @@ async function boot() {
     boxSel: () => settings.boxSel,
   });
   window.fcDraft = { open: openDrawing, menuItems: draftMenuItems, ui: draft };
+  solid = createSolidUI({
+    doc, state, el, toast, refresh, select, selectMany, setSelection, renderTree, renderProps, updateStatus, buildToolbar, updateSketchStatus,
+    openSketch, leaveSketch, openDrawing, openDialog, closeDialog, askText, showContextMenu, contextMenuFor, typeIcon, displayIdOf, buildForm,
+    exportMesh, importMesh, importDXF, threadTool, tenonMortiseTool, alignDialog, newDrawingDialog, viewsDialog, camOp, camSimulate, camExport, cncDialog,
+    deleteSelection, create, setGizmo, duplicateSelected, setWorkbench, saveDocument, openFile, configDialog, showHelp, primitiveAtFace, meshOf, autosave,
+    isPickable: (o) => o.type !== 'App::Group' && !doc.isOff(o.id) && (is2D(o) || !doc.consumed(o.id)),
+    viewer: () => viewer, editor: () => editor,
+  });
   window.fcCam = { menuItems: camMenuItems };
   applySettings();
   $('#btnMenu').onclick = openMenu;
@@ -2431,6 +2508,16 @@ async function boot() {
   $('#panelToggle').onclick = () => { state.panelOpen = !state.panelOpen; document.body.classList.toggle('panel-closed', !state.panelOpen); setTimeout(() => { viewer.resize(); editor.resize(); }, 220); };
   window.addEventListener('keydown', (e) => {
     if (state.drafting) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveDocument(e.shiftKey); } return; }
+    // Atelier Conception : raccourcis (S recherche, E extrusion, H perçage, L/R/C/D en esquisse, Ctrl+1…8 vues…).
+    if (solid?.active()) {
+      const tag = e.target.tagName;
+      const menuOpen = !$('#menu').hidden || ($('#ctxMenu') && !$('#ctxMenu').hidden) || !!dialogClose;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+        if (!menuOpen && e.target.closest?.('#featPanel') && (e.key === 'Escape' || e.key === 'Enter') && solid.key(e)) e.preventDefault();
+        return;
+      }
+      if (!menuOpen && solid.key(e)) { e.preventDefault(); return; }
+    }
     if (e.target.tagName === 'INPUT') return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); $('#btnUndo').click(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveDocument(e.shiftKey); }
@@ -2460,6 +2547,7 @@ async function boot() {
   } else if (restored && settings.startup === 'empty') { doc.load({ version: 1, name: 'Sans nom', nextId: 1, objects: [], activeBody: null }); restored = 'empty'; }
   if (!restored || settings.startup === 'example') { doc.load(exampleFlange()); state.wb = 'partdesign'; }
   if (savedHash == null) state.markSaved = true;
+  if (state.wb === 'conception') solid.enter();
   buildToolbar();
   setTab('tree');
   refresh(true);
@@ -2501,6 +2589,6 @@ function setTab(tab) {
 }
 
 // Exposé pour les tests automatisés.
-window.fcApp = { doc, state, select, refresh, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, get draft() { return draft; }, newSketch, create, openDrawing, newDrawing, layoutViewsFor, camOp, camExport, handleFile, cncDialog };
+window.fcApp = { doc, state, select, selectMany, refresh, exampleFlange, openSketch, leaveSketch, setWorkbench, get editor() { return editor; }, get viewer() { return viewer; }, get draft() { return draft; }, get solid() { return solid; }, newSketch, create, openDrawing, newDrawing, layoutViewsFor, camOp, camExport, handleFile, cncDialog };
 
 boot();

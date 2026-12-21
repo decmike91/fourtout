@@ -1,10 +1,19 @@
-# FreeCAD Lite 1.11.0 pour Windows
+# FreeCAD Lite 1.12.0 pour Windows
 
 Application de bureau portable (sans installateur) : modeleur 3D paramétrique léger inspiré de FreeCAD, avec les
 ateliers **Part**, **Part Design**, **Sketcher**, **Dessin** (façon AutoCAD, DXF) et **Usinage** (G-code), l'ouverture et la modification de fichiers **.obj / .glb / .gltf**,
 les booléens (y compris sur surfaces ouvertes et esquisses), l'alignement et l'uniformisation des épaisseurs, les
 assemblages **tenon-mortaise** et un générateur de **filetages** ISO. C'est la même application que la version
 Android (même code, mêmes fichiers `.fcl`), adaptée au clavier, à la souris et aux fichiers de Windows.
+
+## Atelier Conception (1.12)
+
+Nouvel atelier **Conception** (liste des ateliers en haut) : interface et souris à la manière de SolidCraft
+(ruban à onglets, navigateur, historique en bas, panneau de fonction à droite, recherche de commandes avec `S`),
+sur le même document que les autres ateliers. Extrusion `E`, Perçage `H` (passage de vis, taraudé, lamage,
+fraisure), Révolution, Combiner, répétitions, Plan décalé, Mesurer, Vue en coupe, paramètres nommés et expressions
+(« `ep = 8` » dans un champ), retour arrière dans l'historique. Souris : bouton droit glissé = orbite, bouton du
+milieu = déplacer, gauche = sélection et cadre, appui long = sélectionner l'objet caché dessous.
 
 ## Envoi vers CNC Studio (1.8)
 

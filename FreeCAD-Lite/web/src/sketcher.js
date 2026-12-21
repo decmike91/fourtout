@@ -224,6 +224,8 @@ export class SketchEditor {
       const lab = this.pickLabel(p[0], p[1]);
       const pid = lab ? null : this.pickPoint(p[0], p[1], 18);
       if (pid !== null && pid !== ROOT) { g.type = 'drag'; g.pid = pid; }
+      // Atelier Conception : bouton gauche glissé dans le vide = cadre de sélection.
+      else if (this.leftBox && e.pointerType === 'mouse') Object.assign(g, { type: 'box', primary: true, button: e.button, cx: e.clientX, cy: e.clientY });
       else g.type = 'tap';
     } else {
       g.type = 'draw';
@@ -299,6 +301,7 @@ export class SketchEditor {
     if (g.type === 'mpan') { if (!g.moved && g.button !== 1) this.host.contextMenu?.(g.cx, g.cy); return; }
     if (g.type === 'box') {
       this.selBox = null;
+      if (!g.moved && g.primary) { this.tapSelect(p); this.render(); return; }
       if (!g.moved) { this.render(); this.host.contextMenu?.(g.cx, g.cy); return; }
       this.boxSelect(g.start, p, p[0] < g.start[0], e.shiftKey || e.ctrlKey || e.metaKey);
       return;
@@ -605,6 +608,8 @@ export class SketchEditor {
       const label = { distance: 'Distance', distanceX: 'Distance horizontale', distanceY: 'Distance verticale', radius: 'Rayon', diameter: 'Diamètre', angle: 'Angle' }[c.type];
       const v = await this.host.askNumber(label, Math.abs(+cur.toFixed(4)), unit);
       if (v === null || v === undefined || Number.isNaN(v)) return;
+      const ex = this.host.takeExpr?.();
+      if (ex) c.expr = ex;
       c.value = (c.type === 'distanceX' || c.type === 'distanceY' || c.type === 'angle') && cur < 0 ? -Math.abs(v) : v;
       if ((c.type === 'distance' || c.type === 'radius' || c.type === 'diameter') && v <= 0) { this.host.message('La valeur doit être positive.', true); return; }
     }
@@ -697,12 +702,14 @@ export class SketchEditor {
 
   async editDimension(c) {
     const unit = c.type === 'angle' ? '°' : 'mm';
-    const v = await this.host.askNumber('Modifier la cote', Math.abs(+c.value.toFixed(4)), unit);
+    const v = await this.host.askNumber('Modifier la cote', c.expr || Math.abs(+c.value.toFixed(4)), unit);
     if (v === null || v === undefined || Number.isNaN(v)) return;
+    const ex = this.host.takeExpr?.();
     if (v <= 0 && !['distanceX', 'distanceY', 'angle'].includes(c.type)) { this.host.message('La valeur doit être positive.', true); return; }
     this.host.checkpoint();
     const backup = this.copyState();
     const cc = this.sk.constraints.find((x) => x.id === c.id);
+    if (ex) cc.expr = ex; else delete cc.expr;
     cc.value = c.value < 0 && ['distanceX', 'distanceY', 'angle'].includes(c.type) ? -Math.abs(v) : v;
     if (!this.resolve()) {
       this.restoreState(backup); this.resolve(); this.host.cancelCheckpoint();
@@ -853,7 +860,7 @@ export class SketchEditor {
     for (const c of sk.constraints) {
       try {
         if (c.value !== undefined && c.type !== 'lock') {
-          let x, y, text = fmt(Math.abs(c.value)) + (c.type === 'angle' ? '°' : '');
+          let x, y, text = (c.expr ? 'ƒx: ' : '') + fmt(Math.abs(c.value)) + (c.type === 'angle' ? '°' : '');
           ctx.strokeStyle = 'rgba(255,90,90,0.7)'; ctx.lineWidth = 1;
           if (c.type === 'radius' || c.type === 'diameter') {
             const g = geoById(sk, c.g);

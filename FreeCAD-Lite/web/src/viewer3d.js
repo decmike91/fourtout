@@ -18,6 +18,8 @@ export class Viewer3D {
     this.onBox = onBox;
     this.hand = 'right';
     this.boxSel = true;
+    this.nav = 'default';   // 'solid' : souris de l'atelier Conception (droit = orbite, milieu = déplacer, gauche = sélection et cadre)
+    this.selColor = COL_SEL;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.scene = new THREE.Scene();
@@ -41,6 +43,8 @@ export class Viewer3D {
     this.scene.add(this.root);
     this.helpers = new THREE.Group();
     this.scene.add(this.helpers);
+    this.overlay = new THREE.Group();   // mesure, plan de l'origine sélectionné
+    this.scene.add(this.overlay);
     this.buildHelpers(50);
 
     this.items = new Map(); // id -> {group, mesh, edges, kind}
@@ -93,6 +97,7 @@ export class Viewer3D {
       this.light.position.copy(cam.position).add(new THREE.Vector3(0, 0, 1).multiplyScalar(this.size || 50));
       this.light.target.position.copy(this.controls.target);
       this.renderer.render(this.scene, cam);
+      this.onView?.(cam);
     });
   }
 
@@ -196,6 +201,42 @@ export class Viewer3D {
     this.applySelection();
   }
 
+  clearOverlay(tag) {
+    for (const o of this.overlay.children.filter((c) => c.userData.tag === tag)) { this.overlay.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
+  }
+  // Points de mesure (et segment entre eux), ou null.
+  showMeasure(pts) {
+    this.clearOverlay('measure');
+    if (pts && pts.length) {
+      const g = new THREE.Group(); g.userData.tag = 'measure';
+      const r = Math.max(0.3, (this.size || 50) / 120);
+      for (const p of pts) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffb000, depthTest: false }));
+        m.position.set(...p); m.renderOrder = 10; g.add(m);
+      }
+      if (pts.length === 2) {
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(...p))), new THREE.LineBasicMaterial({ color: 0xffb000, depthTest: false }));
+        l.renderOrder = 10; g.add(l);
+      }
+      this.overlay.add(g);
+    }
+    this.render();
+  }
+  // Plan de l'origine mis en évidence (matrice du plan), ou null.
+  showPlane(matrix, size = 50) {
+    this.clearOverlay('plane');
+    if (matrix) {
+      const g = new THREE.Group(); g.userData.tag = 'plane';
+      const s = size * 0.6;
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ color: 0x5b9dff, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(s, s)), new THREE.LineBasicMaterial({ color: 0x5b9dff }));
+      g.add(q, e);
+      g.matrixAutoUpdate = false; g.matrix.copy(matrix);
+      this.overlay.add(g);
+    }
+    this.render();
+  }
+
   // Course de la machine (boîte en pointillés), ou null pour l'effacer.
   showEnvelope(min, max, ok = true) {
     if (this.envelope) { this.root.remove(this.envelope); this.envelope.geometry.dispose(); this.envelope.material.dispose(); this.envelope = null; }
@@ -230,10 +271,10 @@ export class Viewer3D {
     for (const [id, it] of this.items) {
       const sel = this.selected.has(id);
       if (it.kind === 'shape') {
-        it.mesh.material.color.setHex(sel ? COL_SEL : it.base);
-        it.edges.material.color.setHex(sel ? 0x0b5e0b : COL_EDGE);
+        it.mesh.material.color.setHex(sel ? this.selColor : it.base);
+        it.edges.material.color.setHex(sel ? (this.selColor === COL_SEL ? 0x0b5e0b : 0x1d4fa8) : COL_EDGE);
       }
-      else it.group.children.forEach((l) => l.material.color.setHex(sel ? COL_SEL : l.userData.baseColor));
+      else it.group.children.forEach((l) => l.material.color.setHex(sel ? this.selColor : l.userData.baseColor));
     }
     this.render();
   }
@@ -244,10 +285,88 @@ export class Viewer3D {
   setHand(h, boxSel = this.boxSel) {
     this.hand = h === 'left' ? 'left' : 'right';
     this.boxSel = boxSel !== false;
+    if (this.nav === 'solid') {
+      // Atelier Conception : bouton secondaire glissé = orbite, milieu = déplacer, principal = sélection (cadre en glissant).
+      const prim = this.leftMode === 'orbit' ? THREE.MOUSE.ROTATE : this.leftMode === 'pan' ? THREE.MOUSE.PAN : -1;
+      this.controls.mouseButtons = this.hand === 'left'
+        ? { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: prim }
+        : { LEFT: prim, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+      return;
+    }
     const sec = this.boxSel ? -1 : THREE.MOUSE.PAN;   // -1 : OrbitControls ne fait rien, le cadre est géré ici
     this.controls.mouseButtons = this.hand === 'left'
       ? { LEFT: sec, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE }
       : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: sec };
+  }
+
+  // Navigation propre à l'atelier Conception ('solid') ou habituelle ('default').
+  setNav(mode) {
+    this.nav = mode === 'solid' ? 'solid' : 'default';
+    this.leftMode = null;
+    this.selColor = this.nav === 'solid' ? 0x5b9dff : COL_SEL;
+    this.setHand(this.hand, this.boxSel);
+    this.applySelection();
+  }
+  // Bouton principal : null (sélection), 'orbit' ou 'pan' (barre de navigation, utile au pavé tactile).
+  setLeftMode(m) { this.leftMode = m || null; this.setHand(this.hand, this.boxSel); }
+
+  zoomBy(f) {
+    this.camera.zoom = Math.max(1e-4, Math.min(1e5, this.camera.zoom * f));
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+    this.render();
+  }
+  // Rotation de la vue autour de la cible : az autour de Z, el autour de l'axe horizontal de l'écran (degrés).
+  orbitBy(az, el) {
+    const t = this.controls.target, cam = this.camera;
+    const off = cam.position.clone().sub(t);
+    off.applyAxisAngle(new THREE.Vector3(0, 0, 1), az * Math.PI / 180);
+    const right = new THREE.Vector3().crossVectors(off, cam.up).normalize();
+    if (right.lengthSq() > 0.5) {
+      const o2 = off.clone().applyAxisAngle(right, el * Math.PI / 180);
+      if (Math.abs(o2.clone().normalize().z) < 0.9999) off.copy(o2);
+    }
+    cam.position.copy(t).add(off);
+    cam.lookAt(t);
+    this.controls.update();
+    this.render();
+  }
+  // Déplacement de la vue d'une fraction de sa largeur / hauteur.
+  panBy(fx, fy) {
+    const cam = this.camera;
+    const w = (cam.right - cam.left) / cam.zoom, h = (cam.top - cam.bottom) / cam.zoom;
+    cam.updateMatrixWorld();
+    const x = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), y = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const d = x.multiplyScalar(-fx * w).add(y.multiplyScalar(fy * h));
+    cam.position.add(d); this.controls.target.add(d);
+    this.controls.update();
+    this.render();
+  }
+  // Regarder perpendiculairement à une face (normale vers l'observateur).
+  lookAlong(normal, point) {
+    const n = new THREE.Vector3(...normal).normalize();
+    if (point) this.controls.target.set(...point);
+    const t = this.controls.target;
+    if (Math.abs(n.z) > 0.999) n.y -= 1e-4;
+    this.camera.position.copy(t).addScaledVector(n.normalize(), 1000);
+    this.camera.lookAt(t);
+    this.controls.update();
+    this.render();
+  }
+  // Vue en coupe : plan normal à X, Y ou Z (null pour l'enlever) ; pos en mm, flip pour garder l'autre côté.
+  setSection(axis, pos = 0, flip = false) {
+    if (!axis) { this.renderer.clippingPlanes = []; this.section = null; this.render(); return; }
+    const n = new THREE.Vector3(axis === 'X' ? 1 : 0, axis === 'Y' ? 1 : 0, axis === 'Z' ? 1 : 0).multiplyScalar(flip ? 1 : -1);
+    const plane = new THREE.Plane(n, flip ? -pos : pos);
+    this.renderer.clippingPlanes = [plane];
+    this.section = { axis, pos, flip };
+    this.render();
+  }
+  // Direction des axes X, Y, Z à l'écran (pour le repère cliquable).
+  axesOnScreen() {
+    this.camera.updateMatrixWorld();
+    const inv = this.camera.matrixWorldInverse;
+    return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((a) => { const v = new THREE.Vector3(...a).transformDirection(inv); return [v.x, -v.y, v.z]; });
   }
 
   // Cadre de sélection dessiné par-dessus la vue (vers la droite : fenêtre, objets entièrement dedans ;
@@ -312,15 +431,26 @@ export class Viewer3D {
     const c = this.canvas;
     const secondary = () => (this.hand === 'left' ? 0 : 2);
     c.addEventListener('contextmenu', (e) => e.preventDefault());
+    let lastMid = 0;
     c.addEventListener('pointerdown', (e) => {
       this.gizmoUsed = false;
       clearTimeout(timer);
+      const solid = this.nav === 'solid';
+      const primary = this.hand === 'left' ? 2 : 0;
       down = { x: e.clientX, y: e.clientY, t: performance.now(), button: e.button, type: e.pointerType, long: false,
-        box: e.pointerType === 'mouse' && this.boxSel && e.button === secondary() && !!this.onBox };
+        box: e.pointerType === 'mouse' && !!this.onBox && (solid ? e.button === primary && !this.leftMode : this.boxSel && e.button === secondary()) };
       if (down.box) c.setPointerCapture?.(e.pointerId);
+      // Double clic du bouton du milieu : vue d'accueil (atelier Conception).
+      if (solid && e.pointerType === 'mouse' && e.button === 1) {
+        if (performance.now() - lastMid < 380) { lastMid = 0; this.onHome?.(); } else lastMid = performance.now();
+      }
       if (e.pointerType !== 'mouse') {
         const d = down;
         timer = setTimeout(() => { if (down === d && !this.gizmoUsed) { d.long = true; this.contextAt(d.x, d.y); } }, 550);
+      } else if (solid && e.button === primary && this.onSelectOther) {
+        // Appui long (0,5 s) sans bouger : liste de tout ce qui est sous le curseur.
+        const d = down;
+        timer = setTimeout(() => { if (down === d && !d.boxing && !this.gizmoUsed) { d.long = true; this.onSelectOther(this.hitsAt(d.x, d.y), d.x, d.y); } }, 500);
       }
     });
     c.addEventListener('pointermove', (e) => {
@@ -374,7 +504,47 @@ export class Viewer3D {
     return { id: h.object.userData.id, point: h.point.toArray(), normal, isFace: !!h.face };
   }
 
-  pickAt(cx, cy, add = false) { this.onPick?.(this.hitAt(cx, cy), { add }); }
+  pickAt(cx, cy, add = false) {
+    // Atelier Conception : un nouveau clic au même endroit sélectionne l'objet suivant en dessous.
+    if (this.nav === 'solid' && !add) {
+      const L = this._lastPick;
+      if (L && Math.hypot(L.x - cx, L.y - cy) < 4 && performance.now() - L.t < 4000 && L.hits.length > 1) {
+        L.i = (L.i + 1) % L.hits.length; L.t = performance.now();
+        this.onPick?.(L.hits[L.i], { add, cycled: true });
+        return;
+      }
+      const hits = this.hitsAt(cx, cy);
+      this._lastPick = { x: cx, y: cy, t: performance.now(), hits, i: 0 };
+      this.onPick?.(hits[0] || null, { add });
+      return;
+    }
+    this.onPick?.(this.hitAt(cx, cy), { add });
+  }
+
+  // Tous les objets sous le curseur, du plus proche au plus lointain (un par objet).
+  hitsAt(cx, cy) {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const scale = (this.camera.top - this.camera.bottom) / this.camera.zoom / (r.height || 1);
+    this.raycaster.params.Line.threshold = 10 * scale;
+    const targets = [];
+    for (const it of this.items.values()) {
+      if (it.kind === 'shape') targets.push(it.mesh); else if (it.kind !== 'path') targets.push(...it.group.children);
+    }
+    const planes = this.renderer.clippingPlanes;
+    const out = [];
+    for (const h of this.raycaster.intersectObjects(targets, false)) {
+      if (planes.length && planes.some((p) => p.distanceToPoint(h.point) < 0)) continue;
+      const id = h.object.userData.id;
+      if (id == null || out.some((o) => o.id === id)) continue;
+      const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).toArray() : null;
+      out.push({ id, point: h.point.toArray(), normal, isFace: !!h.face });
+    }
+    // Les traits d'esquisse passent devant les faces (comme hitAt).
+    out.sort((a, b) => (a.isFace === b.isFace ? 0 : a.isFace ? 1 : -1));
+    return out;
+  }
 
   // ---------- Poignée de manipulation (déplacer / tourner / étirer) ----------
   installGizmo() {

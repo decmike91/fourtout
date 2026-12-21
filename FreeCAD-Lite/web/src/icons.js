@@ -115,6 +115,15 @@ export const ICONS = {
   gcode: S('<path d="M4 4h12l4 4v12H4z"/><path d="M7 11h3M7 14h6M7 17h4" stroke="#ff9f1c"/><path d="M14 4v4h4"/>'),
   play: S('<circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z" fill="currentColor"/>'),
   machine: S('<path d="M3 21h18M5 21V9h14v12"/><path d="M5 9l2-5h10l2 5" /><path d="M12 9v6" stroke="#ff9f1c"/><path d="M10 15h4l-2 3z" fill="#9fb3c8"/><path d="M8 19h8" stroke="#e9a23b" stroke-width="2"/>'),
+  cancel: S('<path d="M6 6l12 12M18 6L6 18" stroke="#ff6b5e" stroke-width="2.2"/>'),
+  search: S('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'),
+  hole: S('<path d="M3 9l9-5 9 5-9 5z" fill="#e9a23b" fill-opacity=".35"/><path d="M3 9v6l9 5 9-5V9"/><ellipse cx="12" cy="9" rx="3.2" ry="1.7" fill="#1d2430"/><path d="M8.8 9v5M15.2 9v5" stroke-dasharray="1.5 1.5"/>'),
+  shell: S('<path d="M12 3l8 4v10l-8 4-8-4V7z" fill="#e9a23b" fill-opacity=".3"/><path d="M7 8.5l5 2.5 5-2.5M12 11v7" stroke-dasharray="2 1.5"/>'),
+  params: S('<text x="2.5" y="17" font-size="13" font-style="italic" font-family="serif" fill="currentColor" stroke="none">f</text><path d="M12 9l7 8M19 9l-7 8" stroke="#5fd3f3"/>'),
+  plane: S('<path d="M3 16l6-9h12l-6 9z" fill="#5b9dff" fill-opacity=".3"/><path d="M12 11.5v-8M12 3.5l-2 2M12 3.5l2 2"/>'),
+  home: S('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>'),
+  section: S('<path d="M12 3l8 4v10l-8 4-8-4V7z" fill="#e9a23b" fill-opacity=".25"/><path d="M2 13l10-5 10 5-10 5z" fill="#5b9dff" fill-opacity=".45" stroke="#5b9dff"/>'),
+  appearance: S('<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z" fill="#5b9dff" fill-opacity=".45"/>'),
   send: S('<path d="M3 11l18-8-8 18-2-8z" fill="#5fd3f3" fill-opacity=".25"/><path d="M11 13l10-10"/>'),
 };
 export const icon = (n) => ICONS[n] || ICONS.info;
