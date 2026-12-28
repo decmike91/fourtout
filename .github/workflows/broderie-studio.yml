@@ -2,7 +2,7 @@ name: Broderie Studio (Windows)
 
 on:
   push:
-    branches: [main]
+    branches: [main, broderie-studio]
     tags: ['broderie-studio-win-v*']
     paths: ['Broderie-Studio/**', '.github/workflows/broderie-studio.yml']
   pull_request:
