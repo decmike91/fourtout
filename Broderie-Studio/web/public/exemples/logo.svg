@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="90mm" height="70mm" viewBox="0 0 90 70">
+<defs><path id="f" d="M0 0C5-4 7-11 0-18C-7-11-5-4 0 0Z"/></defs>
+<circle cx="45" cy="27" r="24" fill="none" stroke="#c99a2e" stroke-width="2.4"/>
+<g transform="translate(45 27)" fill="#c8202f"><use href="#f"/><use href="#f" transform="rotate(72)"/><use href="#f" transform="rotate(144)"/><use href="#f" transform="rotate(216)"/><use href="#f" transform="rotate(288)"/></g>
+<circle cx="45" cy="27" r="4.6" fill="#f7d117"/>
+<path d="M12 40C2 30 4 16 14 10M78 40C88 30 86 16 76 10" fill="none" stroke="#2b9348" stroke-width="1.8" stroke-linecap="round"/>
+<text x="45" y="66" font-family="Segoe UI,DejaVu Sans,Arial,sans-serif" font-weight="700" font-size="12" text-anchor="middle" fill="#8cc7ea">ATELIER</text>
+</svg>

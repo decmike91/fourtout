@@ -1,0 +1,30 @@
+{
+  "name": "broderie-studio-windows",
+  "productName": "Broderie Studio",
+  "version": "1.0.0",
+  "description": "Broderie Studio pour Windows : dessins SVG, DXF, PNG et JPEG transformés en fichiers prêts à broder",
+  "main": "src/main/main.js",
+  "author": { "name": "decmike91", "url": "https://github.com/decmike91" },
+  "license": "UNLICENSED",
+  "scripts": {
+    "web": "node scripts/prepare-web.js",
+    "start": "node scripts/prepare-web.js && electron .",
+    "test": "node test/test_maj.js && node test/test_installation_windows.js",
+    "test:ui": "xvfb-run -a -s \"-screen 0 1440x900x24\" node test/ui_smoke.js",
+    "build:win": "node scripts/prepare-web.js && electron-builder --win dir --x64 --publish never"
+  },
+  "devDependencies": { "electron": "45.6.0", "electron-builder": "^26.0.12", "playwright-core": "^1.65.2" },
+  "repository": { "type": "git", "url": "https://github.com/decmike91/fourtout.git", "directory": "Broderie-Studio/windows" },
+  "bds": { "electron": "45.6.0", "note": "Version du moteur Electron : une mise à jour par app.asar n'est acceptée que si elle est identique à celle installée." },
+  "build": {
+    "appId": "fr.fourtout.broderiestudio",
+    "productName": "Broderie Studio",
+    "executableName": "Broderie_Studio",
+    "copyright": "© 2026 decmike91",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**/*", "package.json"],
+    "win": { "target": [{ "target": "dir", "arch": ["x64"] }], "icon": "build/icon.ico", "signAndEditExecutable": false },
+    "electronLanguages": ["fr", "en-US"],
+    "compression": "maximum"
+  }
+}

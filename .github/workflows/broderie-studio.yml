@@ -1,0 +1,162 @@
+name: Broderie Studio (Windows)
+
+on:
+  push:
+    branches: [main]
+    tags: ['broderie-studio-win-v*']
+    paths: ['Broderie-Studio/**', '.github/workflows/broderie-studio.yml']
+  pull_request:
+    paths: ['Broderie-Studio/**', '.github/workflows/broderie-studio.yml']
+  workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier la release Windows de la version en cours"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: 'Broderie-Studio/*/package-lock.json' }
+      - name: Moteur de points et lecture des dessins
+        working-directory: Broderie-Studio/web
+        run: npm ci && npm test && npm run build
+      - name: Mise à jour par zip
+        working-directory: Broderie-Studio/windows
+        run: npm ci && node node_modules/electron/install.js && npm test
+      - name: Essai de bout en bout (Electron sous Xvfb)
+        working-directory: Broderie-Studio/windows
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libgtk-3-0t64 libgbm1 libasound2t64 >/dev/null
+          BDS_SKIP_WEB_BUILD=1 node scripts/prepare-web.js
+          SHOTS=$RUNNER_TEMP/captures npm run test:ui
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with: { name: broderie-studio-captures, path: '${{ runner.temp }}/captures/*.png', if-no-files-found: ignore, retention-days: 1 }
+      - id: v
+        run: echo "version=$(node -p "require('./Broderie-Studio/windows/package.json').version")" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: tests
+    runs-on: windows-latest
+    permissions: { contents: write }
+    defaults: { run: { working-directory: Broderie-Studio/windows } }
+    env:
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/broderie-studio-win-v') && github.ref_name || inputs.publier && format('broderie-studio-win-v{0}', needs.tests.outputs.version) || '' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: 'Broderie-Studio/*/package-lock.json' }
+      - name: Interface commune
+        working-directory: Broderie-Studio/web
+        run: npm ci && npm run build
+      - run: npm ci
+      - name: Test réel du script d'installation des mises à jour (Windows)
+        run: node test/test_installation_windows.js
+      - name: Compilation (electron-builder, dossier portable)
+        env:
+          BDS_SKIP_WEB_BUILD: '1'
+        run: npm run build:win
+      - name: Assemblage du dossier Broderie_Studio
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Move-Item dist/win-unpacked package/Broderie_Studio
+          Copy-Item LISEZMOI.md package/Broderie_Studio/
+          Copy-Item build/icon.ico package/Broderie_Studio/Broderie_Studio.ico
+          # Programme = electron.exe OFFICIEL, non modifié (ni icône, ni version, ni fusibles) : même fichier à chaque version,
+          # donc la réputation / l'exclusion antivirus (Norton « Unproven.Insight ») reste acquise. Seul resources\app.asar change.
+          $ev = (Get-Content node_modules/electron/package.json | ConvertFrom-Json).version
+          # zip officiel d'Electron (release GitHub electron/electron), contrôlé avec le SHASUMS256.txt publié
+          gh release download "v$ev" -R electron/electron -p "electron-v$ev-win32-x64.zip" -p SHASUMS256.txt -D $env:RUNNER_TEMP --clobber
+          $zip = Join-Path $env:RUNNER_TEMP "electron-v$ev-win32-x64.zip"
+          $attendu = ((Get-Content (Join-Path $env:RUNNER_TEMP SHASUMS256.txt)) | Where-Object { $_ -match "electron-v$ev-win32-x64.zip$" }).Split(' ')[0].ToLower()
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $attendu) { throw "zip Electron officiel : empreinte inattendue" }
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP electron-officiel) -Force
+          $officiel = Join-Path $env:RUNNER_TEMP electron-officiel/electron.exe
+          Copy-Item $officiel package/Broderie_Studio/Broderie_Studio.exe -Force
+          $off = (Get-FileHash $officiel -Algorithm SHA256).Hash.ToLower()
+          $exe = (Get-FileHash package/Broderie_Studio/Broderie_Studio.exe -Algorithm SHA256).Hash.ToLower()
+          if ($off -ne $exe) { throw "Broderie_Studio.exe différent de electron.exe officiel" }
+          # les autres fichiers du moteur (DLL, .pak…) doivent aussi être ceux du zip officiel
+          $diff = @()
+          Get-ChildItem (Join-Path $env:RUNNER_TEMP electron-officiel) -File | Where-Object { $_.Extension -in '.dll', '.bin', '.dat', '.pak' } | ForEach-Object {
+            $cible = Join-Path package/Broderie_Studio $_.Name
+            if ((Test-Path $cible) -and ((Get-FileHash $cible).Hash -ne (Get-FileHash $_.FullName).Hash)) { $diff += $_.Name }
+          }
+          if ($diff.Count) { throw "Fichiers du moteur modifiés : $($diff -join ', ')" }
+          if (-not (Test-Path package/Broderie_Studio/resources/app.asar)) { throw "resources/app.asar absent" }
+          "EXE_SHA=$exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "ELECTRON_V=$ev" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "Broderie_Studio.exe = electron.exe officiel v$ev ($exe)"
+          Get-ChildItem package/Broderie_Studio | Select-Object Name, Length
+      - name: Démarrage réel sous Windows (fenêtre, marqueur de démarrage)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath package/Broderie_Studio/Broderie_Studio.exe -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 60; $i++) { Start-Sleep -Seconds 2; if (Test-Path package/Broderie_Studio/Broderie_Studio_donnees/demarrage_ok.txt) { $ok = $true; break } }
+          Get-Content package/Broderie_Studio/Broderie_Studio_donnees/journal.log -ErrorAction SilentlyContinue
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          Get-Process Broderie_Studio -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          if (-not $ok) { throw "Broderie_Studio.exe n'a pas démarré (pas de marqueur demarrage_ok.txt)" }
+          # le dossier de données du test n'est pas livré
+          Remove-Item -Recurse -Force package/Broderie_Studio/Broderie_Studio_donnees
+          Write-Host "Démarrage réel : OK"
+      - name: Archives zip (complète et mise à jour)
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -ne "broderie-studio-win-v$version") { throw "Le tag $env:RELEASE_TAG ne correspond pas à la version $version de package.json" }
+          $name = "Broderie_Studio-$version-windows-x64.zip"
+          Compress-Archive -Path package/Broderie_Studio -DestinationPath $name -CompressionLevel Optimal
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -Encoding ascii "$name.sha256"
+          "ZIP_NAME=$name" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          # Zip de mise à jour : uniquement Broderie_Studio\resources\app.asar, pas de programme .exe
+          $upd = "Broderie_Studio-$version-mise-a-jour.zip"
+          New-Item -ItemType Directory -Force -Path maj/Broderie_Studio/resources | Out-Null
+          Copy-Item package/Broderie_Studio/resources/app.asar maj/Broderie_Studio/resources/
+          Compress-Archive -Path maj/Broderie_Studio -DestinationPath $upd -CompressionLevel Optimal
+          $h2 = (Get-FileHash $upd -Algorithm SHA256).Hash.ToLower()
+          "$h2  $upd" | Out-File -Encoding ascii "$upd.sha256"
+          "UPD_NAME=$upd" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Get-ChildItem *.zip | Select-Object Name, Length
+      - name: Publication de la release Windows
+        if: env.RELEASE_TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Broderie Studio pour Windows ${{ env.VERSION }}
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            Broderie-Studio/windows/${{ env.ZIP_NAME }}
+            Broderie-Studio/windows/${{ env.ZIP_NAME }}.sha256
+            Broderie-Studio/windows/${{ env.UPD_NAME }}
+            Broderie-Studio/windows/${{ env.UPD_NAME }}.sha256
+            Broderie-Studio/windows/LISEZMOI.md
+          body: |
+            ## Broderie Studio pour Windows ${{ env.VERSION }}
+
+            Transforme un dessin **SVG, DXF, PNG ou JPEG** en fichier prêt à broder (**DST**, PES, EXP) : points et ordre automatiques, reprise à la main, profils par tissu, cadres et casquette, simulation, durée et prix.
+
+            **Première installation :** décompressez **${{ env.ZIP_NAME }}** dans un dossier (ex. `C:\Outils`), lancez `Broderie_Studio\Broderie_Studio.exe`, puis Réglages › « Créer un raccourci sur le Bureau ».
+
+            **Mise à jour :** Réglages › « Rechercher sur GitHub », ou « Installer depuis un fichier .zip… » avec **${{ env.UPD_NAME }}**, sans le décompresser.
+
+            **Antivirus :** `Broderie_Studio.exe` est l'`electron.exe` officiel v${{ env.ELECTRON_V }}, non modifié (SHA-256 `${{ env.EXE_SHA }}`), le même fichier que FreeCAD Lite et STL Studio.

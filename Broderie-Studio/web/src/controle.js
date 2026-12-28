@@ -1,0 +1,31 @@
+// Contrôle avant broderie : ce qu'un brodeur vérifie d'un coup d'œil.
+import { E, cadre, tissu, machine, objet, etapes, aiguilles, fil } from './etat.js';
+import { ecartCouleur } from './moteur/profils.js';
+import { POINT } from './moteur/aiguille.js';
+import { nb } from './outils.js';
+
+export function controler() {
+  const r = E.r, out = []; if (!r?.boite) return out; const c = cadre(), t = tissu(), m = machine(), b = r.boite, v = r.v, dire = (niveau, titre, texte, plus = {}) => out.push({ niveau, titre, texte, ...plus });
+  const mg = c.marge || 0; let dehors = 0, bord = 0; for (let i = 0; i < v.length; i += 3) { if (v[i + 2] !== POINT) continue; const x = Math.abs(v[i]), y = Math.abs(v[i + 1]); const d = c.forme === 'rond' ? c.l / 2 - Math.hypot(x, y) : Math.min(c.l / 2 - x, c.h / 2 - y); if (d < 0) dehors++; else if (d < mg) bord++; }
+  if (dehors) dire('stop', 'Le dessin sort du cadre', `${nb(b.l)} × ${nb(b.h)} mm pour un cadre de ${nb(c.l)} × ${nb(c.h)} mm. L’aiguille peut taper le cadre.`, { action: ['Adapter au cadre', 'adapter'] }); else if (bord) dire('stop', 'Trop près du bord du cadre', `Il faut garder ${mg} mm pour le passage du pied.`, { action: ['Adapter au cadre', 'adapter'] });
+  if (b.l > m.l || b.h > m.h) dire('stop', 'Plus grand que le champ de la machine', `${m.nom} : ${m.l} × ${m.h} mm au maximum.`);
+  if (c.conseilH && !dehors && b.h > c.conseilH) dire('attention', 'Motif haut pour une casquette', `${nb(b.h)} mm de haut ; ${c.conseilH} mm conseillés pour éviter les plis et la visière.`, { action: ['Adapter au cadre', 'adapter'] });
+  if (c.conseilL && b.l > c.conseilL) dire('attention', 'Motif large pour une casquette', `Au-delà de ${c.conseilL} mm, la broderie tourne sur les côtés : à faire seulement avec un cadre 270°.`);
+  if (c.forme === 'casquette' && !t.casquette) dire('attention', 'Cadre casquette, tissu différent', 'Choisissez « Casquette rigide » ou « Casquette souple » pour avoir les bons réglages.', { etape: 'tissu' }); if (t.casquette && c.forme !== 'casquette') dire('attention', 'Tissu casquette, cadre plat', 'Choisissez le cadre casquette.', { etape: 'cadre' });
+  const nf = new Set(etapes().map((e) => e.fil)).size; if (nf > m.aiguilles) dire('stop', `${nf} couleurs pour ${m.aiguilles} aiguilles`, 'Regroupez des couleurs proches, ou prévoyez un changement de bobine en cours de route.', { etape: 'fils' });
+  const u = new Map(); for (const [f, a] of aiguilles()) { if (a > m.aiguilles && nf <= m.aiguilles) dire('stop', `Aiguille ${a} inexistante`, `La machine a ${m.aiguilles} aiguilles.`, { etape: 'fils' }); if (u.has(a)) dire('stop', `Deux couleurs sur l’aiguille ${a}`, 'Donnez une aiguille différente à chaque couleur.', { etape: 'fils' }); u.set(a, f); }
+  for (const f of new Set(etapes().map((e) => e.fil))) if (ecartCouleur(fil(f).hex, t.fond) < 22) dire('attention', `Fil « ${fil(f).nom} » presque invisible`, 'Sa couleur est trop proche de celle du tissu. Changez le fil, ou indiquez la vraie couleur du tissu.', { etape: 'fils' });
+  const fins = Object.entries(r.infos).filter(([id, q]) => q.fin < t.mini && !['droit', 'triple'].includes(q.type) && objet(id)).map(([id]) => id); if (fins.length) dire('attention', `${fins.length} détail${fins.length > 1 ? 's' : ''} trop fin${fins.length > 1 ? 's' : ''}`, `Moins de ${nb(t.mini, 1)} mm de large : peu lisible sur ce tissu. Agrandissez le dessin, passez en point triple ou masquez-les.`, { objets: fins });
+  // Épaisseur de fil par carré de 3 mm
+  const g = new Map(); let px = 0, py = 0; for (let i = 0; i < v.length; i += 3) { const x = v[i], y = v[i + 1]; if (v[i + 2] === POINT) { const d = Math.hypot(x - px, y - py), n = Math.max(1, Math.ceil(d)); for (let k = 0; k < n; k++) { const q = (Math.floor((px + ((x - px) * (k + 0.5)) / n) / 3) + 5000) * 10000 + Math.floor((py + ((y - py) * (k + 0.5)) / n) / 3) + 5000; g.set(q, (g.get(q) || 0) + d / n); } } if (v[i + 2] <= 1) { px = x; py = y; } } let lourd = 0; for (const q of g.values()) if ((q * 0.4) / 9 > 5) lourd++;
+  if (lourd > 6) dire('attention', 'Zones très épaisses', `Environ ${nb((lourd * 9) / 100, 1)} cm² où le fil s’empile (risque de casse et de tissu cartonné). Écartez les points ou évitez de superposer les formes.`);
+  if (t.famille === 'Extensibles') { const gros = Object.entries(r.infos).filter(([id, q]) => q.type === 'tatami' && q.larg > 70).map(([id]) => id).filter(objet); if (gros.length) dire('attention', 'Grande surface pleine sur tissu extensible', 'Le tissu risque de plisser autour. Laissez du tissu visible, ou utilisez un appliqué.', { objets: gros }); }
+  if (t.id === 'eponge' && Object.values(r.infos).some((q) => q.type === 'droit')) dire('attention', 'Point droit sur éponge', 'Il disparaît dans les bouclettes. Préférez le satin.', { etape: 'points' });
+  const caches = E.p.objets.filter((o) => o.visible !== false && o.point !== 'aucun' && !r.infos[o.id]).map((o) => o.id); if (caches.length) dire('info', `${caches.length} forme${caches.length > 1 ? 's' : ''} non brodée${caches.length > 1 ? 's' : ''}`, 'Trop petite, ou entièrement cachée sous une autre couleur.', { objets: caches });
+  if (r.stats.coupes > 60 && r.stats.coupes > r.stats.points / 150) dire('info', `${r.stats.coupes} coupes de fil`, 'Beaucoup de petites formes séparées : cela rallonge la durée. Simplifiez l’image si possible.');
+  if (r.stats.stops) dire('info', `${r.stats.stops} arrêt${r.stats.stops > 1 ? 's' : ''} pendant la broderie`, 'Sur une machine multi-aiguilles, un arrêt est lu comme un changement de couleur : réglez l’étape suivante sur la même aiguille.');
+  if (t.dessus) dire('info', 'Film à poser sur le tissu', t.dessus + '.'); for (const q of r.blocs) if (q.erreur) dire('stop', 'Une forme n’a pas pu être brodée', 'Changez son type de point, ou masquez-la.', { objets: [q.id] });
+  return out.sort((a, q) => ['stop', 'attention', 'info'].indexOf(a.niveau) - ['stop', 'attention', 'info'].indexOf(q.niveau));
+}
+/** Nombre de couches d'entoilage conseillé, selon la densité du motif. */
+export function couches() { const t = tissu(), s = E.r?.stats; let n = t.couches || 1; if (s?.boite && t.famille !== 'Casquettes') { const d = s.points / ((s.boite.l * s.boite.h) / 100); if (s.points > 15000 && d > 180) n = Math.max(n, 2); } return n; }

@@ -1,0 +1,15 @@
+{
+  "name": "broderie-studio-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Interface et moteur de points de Broderie Studio",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test \"test/*.mjs\""
+  },
+  "devDependencies": {
+    "clipper-lib": "^6.4.2",
+    "esbuild": "^0.28.2"
+  }
+}
